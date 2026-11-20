@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "wedding-site-public",
+  "main": "./worker/public/index.ts",
+  "compatibility_date": "2026-11-20",
+  "send_metrics": false,
+  "assets": {
+    "not_found_handling": "none",
+    "run_worker_first": ["/api", "/api/*"]
+  }
+}
