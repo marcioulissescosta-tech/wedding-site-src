@@ -1,7 +1,187 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-paper: #faf7ef;
+  --color-panel: #fffdf7;
+  --color-ink: #293226;
+  --color-copy: #4d5345;
+  --color-accent: #4c593b;
+  --color-muted: #62644f;
+  --color-line: #d6d5c6;
+  --color-sage: #eeefe5;
+  --color-focus: #80562f;
+  --font-serif: Georgia, 'Times New Roman', serif;
+}
+
 @layer base {
-  body {
-    @apply bg-stone-100 font-sans text-stone-800;
+  body { @apply bg-paper font-sans text-copy antialiased; }
+
+  h1, h2 { @apply font-serif text-ink; }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
   }
+}
+
+@layer components {
+  .site-container {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+
+  .site-layout { @apply flex min-h-dvh flex-col; }
+  .site-layout main { @apply grow; }
+  .site-layout main:focus-visible { outline-offset: -3px; }
+
+  .skip-link {
+    @apply absolute start-4 top-3 z-10 rounded-sm bg-panel px-4 py-3 font-semibold text-ink;
+    transform: translateY(calc(-100% - 1rem));
+  }
+
+  .skip-link:focus { transform: none; }
+
+  .site-header { @apply border-b border-line; }
+  .header-inner {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4;
+    grid-template-rows: minmax(4.5rem, auto);
+  }
+
+  .header-inner > .wordmark { @apply justify-self-start; }
+
+  .wordmark {
+    @apply inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap font-serif text-xl text-ink sm:text-2xl;
+    letter-spacing: -0.035em;
+  }
+
+  .wordmark span { @apply italic; }
+
+  .menu-toggle {
+    @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line px-3 text-sm font-semibold text-ink lg:hidden;
+  }
+
+  .menu-glyph {
+    @apply grid w-4 gap-1;
+  }
+
+  .menu-glyph::before, .menu-glyph::after {
+    content: '';
+    height: 2px;
+    background: currentColor;
+  }
+
+  .menu-toggle[aria-expanded='true'] .menu-glyph::before { transform: translateY(3px) rotate(45deg); }
+  .menu-toggle[aria-expanded='true'] .menu-glyph::after { transform: translateY(-3px) rotate(-45deg); }
+
+  .site-nav { @apply col-span-2 pb-3 lg:col-span-1 lg:pb-0; }
+  .site-nav[data-open='false'] { @apply hidden lg:block; }
+
+  .site-nav ul {
+    @apply grid border-t border-line pt-2 lg:flex lg:items-center lg:gap-3 lg:border-0 lg:pt-0 xl:gap-5;
+  }
+
+  .site-nav a {
+    @apply flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-copy lg:px-0;
+  }
+
+  .site-nav a:hover, .site-nav a[aria-current='page'] {
+    @apply text-ink underline decoration-accent underline-offset-5;
+  }
+
+  .site-nav .invitation-link {
+    @apply mt-2 w-fit border border-accent px-3 font-semibold text-accent lg:mt-0 lg:ml-2;
+  }
+
+  .hero {
+    @apply grid items-center gap-11 pt-12 pb-14 md:grid-cols-[1fr_0.9fr] md:gap-12 md:py-18 lg:gap-20 lg:py-20;
+  }
+
+  .hero-copy { @apply min-w-0; }
+
+  .eyebrow {
+    @apply mb-5 text-sm font-semibold text-accent uppercase;
+    letter-spacing: 0.2em;
+  }
+
+  .hero h1 {
+    font-size: clamp(3.1rem, 8.6vw + 0.5rem, 7.4rem);
+    line-height: 0.98;
+    letter-spacing: -0.065em;
+  }
+
+  .hero h1 span { @apply block; }
+  .hero h1 em { @apply font-normal text-accent; }
+  .hero-welcome { @apply mt-7 text-xl text-ink sm:mt-8 sm:text-2xl; }
+  .hero-note { @apply mt-1 text-sm text-muted; }
+
+  .button-primary {
+    @apply mt-6 inline-flex min-h-12 items-center justify-center rounded-sm bg-accent px-5 py-3 text-center text-sm font-semibold text-panel hover:bg-ink;
+  }
+
+  .hero-art {
+    @apply relative mx-auto w-full max-w-[28rem] p-2.5;
+  }
+
+  .hero-art::before {
+    @apply pointer-events-none absolute inset-0 border border-line;
+    content: '';
+    border-radius: 50% 50% 2px 2px / 36% 36% 2px 2px;
+  }
+
+  .hero-art img {
+    @apply aspect-[4/4.6] h-auto w-full bg-sage object-cover;
+    border-radius: 50% 50% 1px 1px / 35% 35% 1px 1px;
+  }
+
+  .home-overview { @apply border-y border-line bg-sage py-12 sm:py-16; }
+  .home-overview h2 { @apply mb-6 text-3xl sm:text-4xl; }
+  .overview-grid { @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3; }
+  .overview-grid li { @apply min-w-0; }
+
+  .overview-link {
+    @apply flex h-full flex-col gap-1 rounded-sm border border-line bg-panel px-5 py-4;
+  }
+
+  .overview-link strong { @apply font-serif text-xl font-normal text-ink; }
+  .overview-link span { @apply text-sm leading-relaxed; }
+  .overview-link:hover strong { @apply underline underline-offset-4; }
+
+  .inner-page { @apply max-w-4xl pt-12 pb-18 sm:pt-16 sm:pb-24; }
+  .page-heading { @apply mb-8 border-b border-line pb-7 sm:mb-10 sm:pb-9; }
+
+  .page-heading h1 {
+    @apply break-words;
+    font-size: clamp(2.65rem, 5.4vw + 0.35rem, 5.1rem);
+    line-height: 1.07;
+    letter-spacing: -0.045em;
+  }
+
+  .page-heading p { @apply mt-4 max-w-[62ch] text-lg leading-relaxed; }
+  .content-panel { @apply rounded-sm border border-line bg-panel p-5 sm:p-8; }
+  .content-panel h2, .faq h2 { @apply text-2xl text-ink sm:text-3xl; }
+  .content-panel p { @apply mt-3 max-w-[65ch] leading-relaxed; }
+  .placeholder { @apply border-s-3 border-s-accent; }
+
+  .event-details { @apply my-6 grid gap-3 sm:grid-cols-2; }
+  .event-details div { @apply rounded-sm bg-sage p-4; }
+  .event-details dt { @apply font-semibold text-ink; }
+  .event-details dd { @apply mt-1; }
+
+  .text-link, .faq a { @apply font-semibold text-accent underline underline-offset-4; }
+  .text-link { @apply mt-4 inline-flex min-h-11 items-center; }
+  .faq { @apply mt-8 sm:mt-10; }
+  .faq > p { @apply mt-1 mb-4 text-sm text-muted; }
+  .faq details { @apply border-b border-line; }
+  .faq details:first-of-type { @apply border-t; }
+  .faq summary { @apply min-h-11 cursor-pointer rounded-sm py-3 font-semibold text-ink; }
+  .faq details p { @apply pb-4 leading-relaxed; }
+
+  .site-footer { @apply bg-ink text-paper; }
+
+  .footer-inner {
+    @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 sm:py-7;
+  }
+
+  .site-footer .wordmark { @apply text-paper; }
+  .site-footer a { @apply inline-flex min-h-11 items-center rounded-sm underline underline-offset-4; }
+  .site-footer a:focus-visible { outline-color: var(--color-paper); }
 }

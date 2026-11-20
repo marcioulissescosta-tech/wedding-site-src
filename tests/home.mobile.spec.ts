@@ -1,17 +1,27 @@
 import { expect, test } from '@playwright/test'
 
-test('opens the health endpoint by touch on the mobile layout', async ({ page }) => {
+test('opens, closes and navigates the menu by touch', async ({ page }) => {
   await page.goto('/')
+  const button = page.getByRole('button', { name: 'Menu' })
+  const navigation = page.getByRole('navigation', { name: 'Principal' })
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await expect(navigation).toBeHidden()
+  const closedButton = await button.boundingBox()
+  expect(closedButton?.height).toBeGreaterThanOrEqual(44)
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Luzia e Marcio' })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    page.viewportSize()!.width,
-  )
-  const link = page.getByRole('link', { name: 'Consultar status da API' })
+  await button.tap()
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await expect(navigation).toBeVisible()
+  expect((await button.boundingBox())?.y).toBe(closedButton?.y)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await button.tap()
+  await expect(navigation).toBeHidden()
+
+  await button.tap()
+  const link = navigation.getByRole('link', { name: 'Meu convite' })
   expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
-
-  const health = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/health')
   await link.tap()
-  expect((await health).status()).toBe(200)
-  await expect(page).toHaveURL(/\/api\/health$/)
+  await expect(page).toHaveURL(/\/convite$/)
+  await expect(page.getByRole('heading', { name: 'Em preparação' })).toBeVisible()
+  await expect(navigation).toBeHidden()
 })

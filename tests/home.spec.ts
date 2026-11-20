@@ -1,33 +1,106 @@
 import { expect, test } from '@playwright/test'
 
-for (const [width, height] of [[320, 640], [375, 667], [390, 844], [844, 390], [768, 1024], [1280, 800]]) {
-  test(`keeps the home usable at ${width} × ${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height })
-    await page.goto('/')
+const pages = [
+  ['/', 'Luzia e Marcio'],
+  ['/nossa-historia', 'Nossa história'],
+  ['/evento', 'O evento'],
+  ['/hospedagem', 'Hospedagem'],
+  ['/galeria', 'Galeria'],
+  ['/presentes', 'Presentes'],
+  ['/privacidade', 'Privacidade'],
+  ['/convite', 'Meu convite'],
+] as const
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Luzia e Marcio' })).toBeVisible()
-    const event = page.getByRole('region', { name: 'Informações do evento' })
-    await expect(event.getByText('Data e horário', { exact: true })).toBeVisible()
-    await expect(event.getByText('Local', { exact: true })).toBeVisible()
-    await expect(event.getByText('A definir', { exact: true })).toHaveCount(2)
-    const link = page.getByRole('link', { name: 'Consultar status da API' })
-    await link.scrollIntoViewIfNeeded()
-    await expect(link).toBeInViewport()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+for (const [width, height] of [[320, 640], [375, 667], [390, 844], [844, 390], [768, 1024], [1280, 800]]) {
+  test(`keeps public pages usable at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+
+    for (const [path, heading] of pages) {
+      const response = await page.goto(path)
+      expect(response?.status()).toBe(200)
+      await expect(page.getByRole('banner')).toBeVisible()
+      await expect(page.getByRole('contentinfo')).toBeVisible()
+      const main = page.getByRole('main')
+      await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1)
+      await expect(main.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(width)
+    }
   })
 }
 
-test('shows keyboard focus and opens the health endpoint', async ({ page }) => {
+test('connects the home, public navigation, FAQ and footer with native links', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  const link = page.getByRole('link', { name: 'Consultar status da API' })
-  await expect(link).toBeVisible()
+  await expect(page).toHaveTitle('Luzia e Marcio | Nosso casamento')
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Luzia e Marcio | Nosso casamento')
+  await expect(page.getByText('Mensagem de boas-vindas provisória')).toBeVisible()
+  await page.getByRole('link', { name: 'Informações do evento', exact: true }).click()
+  await expect(page).toHaveURL(/\/evento$/)
+  await expect(page).toHaveTitle('O evento | Luzia e Marcio')
+  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'O evento' })).toHaveAttribute('aria-current', 'page')
+
+  const event = page.getByRole('region', { name: 'Informações do evento' })
+  await expect(event.getByText('A definir', { exact: true })).toHaveCount(2)
+  await expect(event.getByText('Data e horário', { exact: true })).toBeVisible()
+  await expect(event.getByText('Local', { exact: true })).toBeVisible()
+  await expect(event.getByRole('link')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Ver hospedagem e perguntas frequentes' }).click()
+  await expect(page).toHaveURL(/\/hospedagem$/)
+  const question = page.getByText('Onde vou encontrar o endereço e o horário?', { exact: true })
+  await question.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Perguntas frequentes' }).getByRole('link', { name: 'O evento' })).toBeVisible()
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacidade' }).click()
+  await expect(page.getByText(/três meses de calendário após a data efetiva/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Privacidade', level: 1 })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/hospedagem$/)
+})
+
+test('offers a visible skip link and a keyboard-operated mobile menu', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/')
+  const menu = page.getByRole('button', { name: 'Menu' })
+  const navigation = page.getByRole('navigation', { name: 'Principal' })
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(navigation).toBeHidden()
 
   await page.keyboard.press('Tab')
-  await expect(link).toBeFocused()
-  await expect(link).toHaveCSS('outline-style', 'solid')
-
-  const health = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/health')
+  const skip = page.getByRole('link', { name: 'Pular para o conteúdo' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  await expect(skip).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Enter')
-  expect((await health).status()).toBe(200)
-  await expect(page).toHaveURL(/\/api\/health$/)
+  await expect(page.getByRole('main')).toBeFocused()
+
+  await page.goto('/')
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(menu).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.keyboard.press('Tab')
+  await expect(navigation.getByRole('link', { name: 'Início' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(navigation).toBeHidden()
+  await expect(menu).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+
+  await menu.click()
+  await navigation.getByRole('link', { name: 'Nossa história' }).click()
+  await expect(page.getByRole('heading', { name: 'Nossa história', level: 1 })).toBeVisible()
+  await expect(navigation).toBeHidden()
+})
+
+test('only displays editorial states for gallery, gifts and invitation', async ({ page }) => {
+  for (const path of ['/galeria', '/presentes', '/convite']) {
+    await page.goto(path)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
+    await expect(main.locator('img, form, input, button, iframe, a')).toHaveCount(0)
+  }
 })
