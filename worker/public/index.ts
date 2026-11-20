@@ -1,4 +1,9 @@
 import { HEALTH_PATH, healthResponse } from '../../shared/health'
+import { publicPath } from '../../shared/publicRoutes'
+
+interface PublicWorkerEnv {
+  ASSETS: { fetch(request: Request): Promise<Response> }
+}
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -7,10 +12,15 @@ const headers = {
 }
 
 export default {
-  fetch(request: Request): Response {
+  fetch(request: Request, env: PublicWorkerEnv): Response | Promise<Response> {
     const { pathname } = new URL(request.url)
 
     if (pathname !== HEALTH_PATH) {
+      // Only the declared public pages can resolve to the React shell.
+      if (publicPath(pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
+        return env.ASSETS.fetch(new Request(new URL('/', request.url), { method: request.method }))
+      }
+
       return Response.json({ error: 'not_found' }, { status: 404, headers })
     }
 
