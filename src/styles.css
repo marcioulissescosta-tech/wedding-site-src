@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+
+@layer base {
+  body {
+    @apply bg-stone-100 font-sans text-stone-800;
+  }
+}
