@@ -4,9 +4,19 @@
   "main": "./worker/public/index.ts",
   "compatibility_date": "2026-11-20",
   "send_metrics": false,
+  "observability": { "enabled": false },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wedding-rsvp-local",
+      "database_id": "rsvp-local-only",
+      "migrations_dir": "migrations",
+      "remote": false
+    }
+  ],
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": ["/api", "/api/*"]
+    "run_worker_first": ["/api", "/api/*", "/convite", "/convite/*"]
   }
 }

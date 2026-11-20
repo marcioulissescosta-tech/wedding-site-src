@@ -1,6 +1,6 @@
 # Site de casamento de Luzia e Marcio
 
-O HANDOFF-002 usa a base React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets do HANDOFF-001 para apresentar as páginas públicas do casamento. A identidade visual e os textos provisórios estão disponíveis para revisão local.
+O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O HANDOFF-003 integra convites e confirmação de presença à estrutura visual existente, com persistência D1 emulada.
 
 Baseline consultada em `wedding-site-sdd/main`: [`82525faa53451912e3e64caeb6dbb3a21e9e9f3d`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/82525faa53451912e3e64caeb6dbb3a21e9e9f3d).
 
@@ -32,9 +32,43 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 | `/galeria` | Estado vazio enquanto as fotos aguardam aprovação |
 | `/presentes` | Apresentação da futura lista simbólica |
 | `/privacidade` | Informações provisórias sobre o aviso e o encerramento do site (DEC-011) |
-| `/convite` | Aviso de que a consulta e a confirmação estão em preparação |
+| `/convite` | Orientação de acesso ou RSVP para a sessão ativa daquela aba |
+| `/convite/:token` | Entrada por link direto válido no formato da rota. O navegador limpa o caminho assim que o app inicia |
 
-As páginas têm URLs próprias e navegáveis por links nativos. A lista compartilhada em `shared/publicRoutes.ts` permite que o Worker sirva o mesmo HTML de entrada apenas nos caminhos públicos declarados. Assim, links diretos e recargas usam o mesmo layout e a mesma navegação. A API, caminhos privados e URLs de convite com segmentos adicionais continuam respondendo com erro quando a rota solicitada não existe.
+As páginas têm URLs próprias e navegáveis por links nativos. O Worker serve o HTML de entrada nos caminhos públicos declarados e na rota dinâmica com um único token bem formado. Caminhos desconhecidos inclusive sob `/api` retornam `404` em JSON.
+
+## Convites e D1 local
+
+```powershell
+npm.cmd run db:migrate
+npm.cmd run db:seed
+npm.cmd run dev
+```
+
+O binding `DB` usa o identificador explícito `rsvp-local-only` e estado persistido em `.wrangler/state`. A migration é versionada e reaplicá-la no mesmo banco é seguro. O seed imprime cinco links **fictícios** no terminal local para testar convite aberto, somente leitura, revogado, expirado e grupo independente. Para limpar a massa e recomeçar, execute `npm.cmd run db:reset` e depois `npm.cmd run db:seed`. O reset remove somente eventos marcados como fixtures e seus registros dependentes. Os testes aplicam a migration a um banco isolado em `.wrangler/rsvp-test-*` por execução.
+
+### Contrato HTTP do RSVP
+
+Todos os caminhos abaixo ficam sob `/api/invitations` e retornam respostas com `Cache-Control: no-store` e `Referrer-Policy: no-referrer`. Operações de escrita exigem `Origin` igual à origem do Worker e os payloads aceitos como JSON têm limite de 2048 bytes.
+
+| Método e caminho | Entrada e resposta |
+| --- | --- |
+| `POST /session` | `Authorization: Bearer` com o token de 256 bits, sem corpo. Retorna `200` e `{context}` com cookie de sessão |
+| `GET /current` | Cookie e cabeçalho `X-RSVP-Context`. Retorna `200` com grupo, cotas, vagas disponíveis, estado de leitura e participantes ativos com versão |
+| `POST /guests` | Cookie, contexto e `{name}`. Cria `ADDITIONAL` pendente e retorna `201` |
+| `PATCH /guests/:id` | Cookie, contexto, `version` e `action`. `respond` exige `status` (`PENDING`, `CONFIRMED`, `DECLINED`). `rename` e `replace` exigem `name`. `remove` exige apenas a ação e a versão. Retorna `204` |
+| `DELETE /session` | Cookie e contexto. Revoga a sessão e retorna `204` |
+
+`400` indica entrada inválida, `403` origem recusada e `405` método incorreto. `404` é genérico para convites indisponíveis e para participantes fora do escopo autorizado. `409` distingue prazo encerrado, cota atingida ou versão antiga para orientar a interface. Os nomes são normalizados em NFC e limitados a 120 caracteres Unicode. A versão impede que uma tela antiga altere a resposta de um acompanhante recém-substituído.
+
+### Sessão, concorrência e prazo
+
+- Emita preferencialmente links no formato `/convite#<token>`. O fragmento fica no navegador. A rota `/convite/<token>` também funciona, mas o token chega à infraestrutura que recebe a requisição inicial antes de o navegador limpar o histórico. Antes de habilitar essa forma em produção, revisar qualquer registro de URL ou cabeçalho na infraestrutura, inclusive proxies, logs de borda e relatórios de erro. Os links são credenciais que devem ser compartilhadas somente com o grupo.
+- O app troca o token por sessão de até 30 minutos. O cookie é `HttpOnly`, `SameSite=Strict`, restrito ao caminho da API e `Secure` em HTTPS. HTTP é aceito apenas em loopback para desenvolvimento. Apenas o identificador de contexto, que não autoriza acesso sem o cookie, fica no `sessionStorage` da aba para permitir recarga. Abrir um novo convite pode invalidar a sessão visual da aba anterior porque o navegador mantém um cookie por origem. Se a sessão terminar, reabra o link original.
+- D1 guarda somente hashes SHA-256 dos tokens e credenciais de sessão. Cada operação revalida o convite, o evento, a expiração e o vínculo com o hash vigente. As escritas combinam autorização, prazo, tipo de participante e versão no próprio SQL. Triggers verificam as duas cotas e gravam o histórico na mesma instrução. Se a cota falhar, D1 desfaz a alteração e a auditoria daquele comando. O histórico registra referências, ação, estado anterior/novo e instante, sem nomes. Remover um adicional apaga seu nome do registro ativo e reutiliza somente a sua vaga adicional.
+- Datas de prazo, expiração e retenção são instantes Unix em milissegundos UTC. O evento guarda também o fuso IANA. A entrada administrativa futura deve resolver o horário civil nesse fuso, com offset explícito. A API usa o instante de recebimento no Worker. Em `agora >= prazo`, o convite válido permanece somente para leitura. As datas reais continuam pendentes pela DEC-010.
+
+Antes da publicação, configurar rate limiting de borda para troca de sessão e mutações, inclusive tentativas inválidas, com limites por origem e por convite/sessão sem expor o token. Avaliar Turnstile server-side para abuso de sessão, configurar redação de logs e verificar as proteções em produção mediante aprovação. Também ficam pendentes o Worker administrativo com Access/JWT/allowlist, o aviso definitivo de privacidade e a operação de expurgo segundo a DEC-011. O esquema prevê encerramento e retenção e bloqueia acesso após esses marcos quando configurados. Reverter o código local mantém o banco em disco. Para dados de produção, uma futura migração deve ter backup e plano aprovado de reversão e retenção.
 
 ## Proposta visual para revisão
 
@@ -59,7 +93,7 @@ npm.cmd run test
 npm.cmd run build
 ```
 
-O `test` compila a aplicação e executa um preview local em `127.0.0.1:4173`. A suíte cobre o contrato HTTP, recarga e navegação das páginas públicas, ausência de overflow de 320 a 1280 px, teclado e toque em Chromium, Firefox e WebKit. Use `npm.cmd run test -- --project=api` para executar apenas os casos HTTP, sem instalar navegadores. Os perfis Android e iOS usam emulação. A verificação em aparelhos físicos continua pendente. O build gera os assets e o Worker em `dist/`.
+O `test` compila a aplicação e executa um preview local em `127.0.0.1:4173`. A suíte cobre contrato HTTP, D1 emulado, concorrência de escritas, regressão das páginas públicas e RSVP por toque e teclado em Chromium, Firefox e WebKit. Use `npm.cmd run test -- --project=api` para executar API e integração D1 sem instalar navegadores. Os perfis Android e iOS usam emulação. A verificação em aparelhos físicos continua pendente. O build gera os assets e o Worker em `dist/`.
 
 Execute `npm.cmd run preview` depois do build para abrir uma prévia local do bundle. Execute `npm.cmd run cf-typegen` ao precisar regenerar `worker-configuration.d.ts` a partir do `wrangler.jsonc`.
 
@@ -71,6 +105,7 @@ Execute `npm.cmd run preview` depois do build para abrir uma prévia local do bu
 | `public/_headers` | Cabeçalhos dos assets estáticos |
 | `public/visual/` | Ilustração provisória da abertura |
 | `worker/public/` | Entrada e rotas HTTP do Worker público |
+| `migrations/`, `scripts/` | Esquema do D1 e ferramentas de massa fictícia local |
 | `shared/` | Contratos compartilhados por frontend e Worker |
 | `tests/` | Testes HTTP, de layout e de interação no navegador |
 | `vite.config.ts`, `wrangler.jsonc` | Integração do build e do runtime local |
@@ -79,6 +114,6 @@ Execute `npm.cmd run preview` depois do build para abrir uma prévia local do bu
 
 A execução local dispensa contas, bindings e segredos. Mantenha configurações locais sensíveis em arquivos ignorados pelo Git, como `.dev.vars` ou `.env`, e fora de variáveis `VITE_*` expostas ao navegador.
 
-O Worker público ocupa `worker/public/`. O Worker administrativo futuro terá entrada e configuração próprias. RSVP, presentes/Pix, galeria, mensagens, IA, administração e persistência ficam para handoffs específicos. A DEC-009 reserva produção como único ambiente remoto. Publicação, migrações em produção, alterações de domínio e ativação de serviços com custo dependem de aprovação explícita.
+O Worker público ocupa `worker/public/`. Emissão administrativa, presentes/Pix, galeria, mensagens e IA ficam para handoffs específicos. A DEC-009 reserva produção como único ambiente remoto. Publicação, migrações em produção, alterações de domínio e ativação de serviços com custo dependem de aprovação explícita.
 
 As alterações locais podem ser revertidas no Git antes da publicação. O plano de reversão de produção será validado no handoff de infraestrutura.

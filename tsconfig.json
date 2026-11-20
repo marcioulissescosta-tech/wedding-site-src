@@ -8,8 +8,9 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "shared", "tests", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "shared", "scripts", "tests", "vite.config.ts", "playwright.config.ts"]
 }
