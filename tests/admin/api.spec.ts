@@ -45,9 +45,11 @@ test('rejects JWT variants, absent bindings and alternate origins before touchin
   const [head, claims, signature] = credentials.valid.split('.')
   const altered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(claims, 'base64url').toString()), sub: 'synthetic-altered' })).toString('base64url')
   const none = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${claims}.`
-  const cases = [null, ...Object.entries(credentials).filter(([name]) => !['valid', 'second'].includes(name)).map(([, token]) => token),
+  const validIdentities = ['valid', 'second', 'sameAccount', 'staleSecond']
+  const cases = [null, ...Object.entries(credentials).filter(([name]) => !validIdentities.includes(name)).map(([, token]) => token),
     `${head}.${altered}.${signature}`, none, 'malformed']
   for (const jwt of cases) expect((await call('/invitations', { jwt })).status).toBe(403)
+  for (const name of validIdentities) expect((await call('/invitations', { jwt: credentials[name] })).status).toBe(200)
 
   let accesses = 0
   for (const [requestOrigin, assertion, config] of [

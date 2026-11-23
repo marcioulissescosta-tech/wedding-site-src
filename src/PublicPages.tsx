@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { RsvpPanel } from './rsvp/RsvpPanel'
+import { GiftsPanel } from './gifts/GiftsPanel'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -136,8 +137,8 @@ function GalleryPage() {
 
 function GiftsPage() {
   return (
-    <Page title="Presentes" intro="Este espaço será dedicado à lista de presentes simbólicos.">
-      <Placeholder><p>A apresentação da lista e as instruções para convidados serão publicadas após revisão.</p></Placeholder>
+    <Page title="Presentes" intro="Escolha um presente simbólico. O mesmo item pode ser escolhido por mais de uma pessoa.">
+      <GiftsPanel />
     </Page>
   )
 }

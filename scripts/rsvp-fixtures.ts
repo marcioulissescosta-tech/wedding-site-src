@@ -2,6 +2,7 @@ import { resolve, join } from 'node:path'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { createToken, tokenHash } from '../worker/public/rsvp/security.ts'
 import type { GuestType, RsvpStatus } from '../shared/rsvp.ts'
+import type { GiftBucket } from '../worker/gifts/storage.ts'
 
 const localDatabaseId = 'rsvp-local-only'
 export const defaultState = resolve('.wrangler/state')
@@ -13,6 +14,7 @@ export function createFixtureRuntime(state = defaultState) {
       modules: true,
       script: 'export default { fetch() { return new Response(null, { status: 404 }) } }',
       d1Databases: { DB: localDatabaseId },
+      r2Buckets: { GIFT_MEDIA: 'wedding-gifts-local-only' },
       resourcePersistencePath: join(state, 'v3'),
     }),
     logRequests: false,
@@ -20,6 +22,11 @@ export function createFixtureRuntime(state = defaultState) {
 }
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>
+
+export async function fixtureGiftBucket(runtime: Miniflare): Promise<GiftBucket & { head(key: string): Promise<unknown> }> {
+  // Miniflare v5 beta incorrectly substitutes Request for its R2 proxy type.
+  return await runtime.getR2Bucket('GIFT_MEDIA') as unknown as GiftBucket & { head(key: string): Promise<unknown> }
+}
 
 export async function seedGroup(db: Database, key: string, options: {
   now?: number

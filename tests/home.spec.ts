@@ -96,8 +96,8 @@ test('offers a visible skip link and a keyboard-operated mobile menu', async ({ 
   await expect(navigation).toBeHidden()
 })
 
-test('only displays editorial states for gallery and gifts', async ({ page }) => {
-  for (const path of ['/galeria', '/presentes']) {
+test('only displays editorial states for the gallery', async ({ page }) => {
+  for (const path of ['/galeria']) {
     await page.goto(path)
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()

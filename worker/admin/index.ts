@@ -3,10 +3,12 @@ import { problem, sensitiveHeaders } from '../public/responses'
 import { accessConfig, authorize, type AccessBindings } from './access'
 import { adminApi } from './api'
 import type { AdminDatabase } from './repository'
+import { ADMIN_GIFTS_API } from '../../shared/gifts'
+import { adminGiftApi, type GiftAdminEnv } from '../gifts/admin'
 
-interface AdminEnv extends AccessBindings {
+interface AdminEnv extends AccessBindings, GiftAdminEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
-  DB: AdminDatabase
+  DB: AdminDatabase & GiftAdminEnv['DB']
 }
 
 function protect(response: Response): Response {
@@ -15,7 +17,7 @@ function protect(response: Response): Response {
   headers.set('Cache-Control', 'private, no-store')
   headers.set('X-Robots-Tag', 'noindex, nofollow')
   headers.set('X-Frame-Options', 'DENY')
-  headers.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   return new Response(response.body, { status: response.status, headers })
 }
 
@@ -24,11 +26,14 @@ export default {
     const url = new URL(request.url)
     const config = accessConfig(env)
     if (!config || url.origin !== config.origin) return protect(problem(403, 'access_denied'))
-    const actor = await authorize(request, config)
-    if (!actor) return protect(problem(403, 'access_denied'))
+    const identity = await authorize(request, config)
+    if (!identity) return protect(problem(403, 'access_denied'))
 
+    if (url.pathname === ADMIN_GIFTS_API || url.pathname.startsWith(`${ADMIN_GIFTS_API}/`)) {
+      return protect(await adminGiftApi(request, url, env, identity))
+    }
     if (url.pathname.startsWith(`${ADMIN_API}/`)) {
-      return protect(await adminApi(request, url, env.DB, actor, config.publicOrigin))
+      return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin))
     }
     if (url.pathname === '/' || /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return protect(problem(405, 'method_not_allowed', { Allow: 'GET, HEAD' }))

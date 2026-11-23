@@ -13,6 +13,11 @@ try {
     const page = await context.newPage()
     await page.goto(admin.origin)
     await page.getByText('Sessão administrativa autenticada').waitFor()
+    if (!smoke && process.argv.includes('--dual')) {
+      const other = await browser.newContext()
+      await signedBrowser(other, admin.origin, await admin.issue({ sub: 'operador-sintetico-B', email: admin.accounts[1] }))
+      await (await other.newPage()).goto(admin.origin)
+    }
     if (smoke) {
       console.log('Worker e painel locais verificados com JWT assinado.')
     } else {
