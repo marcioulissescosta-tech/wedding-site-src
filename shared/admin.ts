@@ -1,0 +1,53 @@
+import type { Guest, RsvpStatus } from './rsvp'
+
+export const ADMIN_API = '/api/admin'
+export const ACCESS_ASSERTION_HEADER = 'Cf-Access-Jwt-Assertion'
+export const INVITE_STATES = ['ACTIVE', 'EXPIRED', 'REVOKED'] as const
+export type InviteState = typeof INVITE_STATES[number]
+
+export interface EventOption {
+  id: string
+  timeZone: string
+  deadline: number
+  version: number
+}
+
+export interface AdminSummary {
+  invitations: number
+  confirmed: number
+  declined: number
+  pending: number
+}
+
+export interface AdminInvitation {
+  id: string
+  eventId: string
+  groupName: string
+  version: number
+  state: InviteState
+  expiresAt: number
+  maxAttendees: number
+  maxAdditionalGuests: number
+  confirmed: number
+  declined: number
+  pending: number
+  additional: number
+}
+
+export type AdminGuest = Guest
+
+export interface AdminAuditEntry {
+  id: number
+  source: 'ADMIN' | 'RSVP'
+  actor: string | null
+  action: string
+  invitationId: string | null
+  targetId: string | null
+  occurredAt: number
+  result: 'SUCCESS' | 'REJECTED' | 'FAILED'
+  previousStatus: RsvpStatus | null
+  newStatus: RsvpStatus | null
+}
+
+export interface Page<T> { items: T[]; hasMore: boolean }
+export interface IssuedInvitation { id: string; link: string }

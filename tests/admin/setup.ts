@@ -1,0 +1,50 @@
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { localAdmin, migrateLocal } from '../../scripts/admin-local'
+import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+
+export default async function setup() {
+  const root = resolve('.wrangler')
+  mkdirSync(root, { recursive: true })
+  const state = mkdtempSync(join(root, 'admin-test-'))
+  migrateLocal(state)
+  process.env.ADMIN_TEST_STATE = state
+  const fixtureRuntime = createFixtureRuntime(state)
+  try {
+    const db = await fixtureRuntime.getD1Database('DB')
+    const fixtures = {
+      closed: await seedGroup(db, 'Administrativo encerrado', { deadline: Date.now() - HOUR, maxAttendees: 1,
+        guests: [{ name: 'Pessoa síntese A', type: 'REGISTERED' }, { name: 'Pessoa síntese B', type: 'REGISTERED' }] }),
+      read: await seedGroup(db, 'Relatório ação', { guests: [{ type: 'REGISTERED', name: '="Ação"' }] }),
+      deadline: await seedGroup(db, 'Editar prazo'),
+      'admin-chromium': await seedGroup(db, 'Chromium admin'),
+      'admin-firefox': await seedGroup(db, 'Firefox admin'),
+      'admin-webkit': await seedGroup(db, 'WebKit admin'),
+      'admin-android': await seedGroup(db, 'Android admin'),
+      'admin-ios': await seedGroup(db, 'iOS admin'),
+    }
+    process.env.ADMIN_TEST_FIXTURES = JSON.stringify(fixtures)
+  } finally { await fixtureRuntime.dispose() }
+
+  const admin = await localAdmin(state, undefined, 4173)
+  try {
+    const now = Math.floor(Date.now() / 1000)
+    const credentials = {
+      valid: await admin.issue(),
+      second: await admin.issue({ sub: 'operador-sintetico-B', email: admin.accounts[1].toUpperCase() }),
+      outside: await admin.issue({ email: 'terceiro@example.invalid' }),
+      badSignature: await admin.issue({}, 'wrong-key'),
+      missingKey: await admin.issue({}, 'key-not-in-jwks'),
+      wrongAlgorithm: await admin.issue({}, 'wrong-algorithm'),
+      issuer: await admin.issue({ iss: 'https://outra-equipe.example.invalid' }),
+      audience: await admin.issue({ aud: 'b'.repeat(64) }),
+      multipleAudiences: await admin.issue({ aud: ['a'.repeat(64), 'b'.repeat(64)] }),
+      expired: await admin.issue({ exp: now - 1 }),
+      future: await admin.issue({ nbf: now + 3600 }),
+      unverified: await admin.issue({ email_verified: false }),
+      service: await admin.issue({ type: 'service' }),
+    }
+    process.env.ADMIN_TEST_RUNTIME = JSON.stringify({ origin: admin.origin, bindings: admin.bindings, credentials })
+    return () => admin.stop()
+  } catch (error) { await admin.stop(); throw error }
+}

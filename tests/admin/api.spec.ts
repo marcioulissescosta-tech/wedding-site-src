@@ -1,0 +1,231 @@
+import { expect, test } from '@playwright/test'
+import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
+import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
+import adminWorker from '../../worker/admin/index'
+import publicWorker from '../../worker/public/index'
+import { invitationApi } from '../../worker/public/rsvp/api'
+import { tokenHash } from '../../worker/public/rsvp/security'
+import { createFixtureRuntime, HOUR } from '../../scripts/rsvp-fixtures'
+import { call, fixture, runtime } from './helpers'
+
+test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
+  const { origin, credentials } = runtime()
+  const headers = { [ACCESS_ASSERTION_HEADER]: credentials.valid }
+  const shell = await fetch(origin, { headers })
+  expect(shell.status).toBe(200)
+  expect(shell.headers.get('cache-control')).toBe('private, no-store')
+  expect(shell.headers.get('referrer-policy')).toBe('no-referrer')
+  const asset = (await shell.text()).match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
+  expect(Boolean(asset)).toBe(true)
+  for (const path of ['/', asset!, `${ADMIN_API}/summary`, `${ADMIN_API}/export`]) {
+    for (const jwt of [undefined, credentials.outside]) {
+      const result = await fetch(origin + path, { headers: jwt ? { [ACCESS_ASSERTION_HEADER]: jwt } : { 'Cf-Access-Authenticated-User-Email': 'operador-a@example.invalid', 'X-Admin-User': 'operador-a@example.invalid' } })
+      expect(result.status).toBe(403)
+      expect(await result.json()).toEqual({ error: 'access_denied' })
+    }
+  }
+  const js = await fetch(origin + asset, { headers })
+  expect(js.status).toBe(200)
+  expect(js.headers.get('cache-control')).toBe('private, no-store')
+  expect((await call('/session', { jwt: credentials.second })).status).toBe(200)
+  const unknown = await call('/unknown')
+  expect(unknown.status).toBe(404)
+  expect(await unknown.json()).toEqual({ error: 'not_found' })
+  expect((await call('/export', { method: 'POST', body: { q: '', invitationId: null, status: null }, jwt: null })).status).toBe(403)
+
+  for (const path of ['/admin', `${ADMIN_API}/summary`, asset!]) {
+    const response = await publicWorker.fetch(new Request(`http://127.0.0.1:4173${path}`, { headers }),
+      new Proxy({} as Parameters<typeof publicWorker.fetch>[1], { get() { throw new Error('Private asset or data was requested by the public Worker.') } }))
+    expect(response.status).toBe(404)
+  }
+})
+
+test('rejects JWT variants, absent bindings and alternate origins before touching D1 or assets', async () => {
+  const { origin, credentials, bindings } = runtime()
+  const [head, claims, signature] = credentials.valid.split('.')
+  const altered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(claims, 'base64url').toString()), sub: 'synthetic-altered' })).toString('base64url')
+  const none = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${claims}.`
+  const cases = [null, ...Object.entries(credentials).filter(([name]) => !['valid', 'second'].includes(name)).map(([, token]) => token),
+    `${head}.${altered}.${signature}`, none, 'malformed']
+  for (const jwt of cases) expect((await call('/invitations', { jwt })).status).toBe(403)
+
+  let accesses = 0
+  for (const [requestOrigin, assertion, config] of [
+    [origin, credentials.missingKey, bindings],
+    [origin, credentials.expired, bindings],
+    [origin, credentials.valid, { ...bindings, ACCESS_JWKS_URL: undefined }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-a@example.invalid"]' }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-b@example.invalid","operador-c@example.invalid"]' }],
+    ['https://alternate.example.invalid', credentials.valid, bindings],
+  ] as const) {
+    const env = new Proxy(config as Parameters<typeof adminWorker.fetch>[1], { get(target, key, receiver) {
+      if (key === 'DB' || key === 'ASSETS') { accesses++; throw new Error('The guard accessed a sensitive binding.') }
+      return Reflect.get(target, key, receiver)
+    } })
+    const response = await adminWorker.fetch(new Request(`${requestOrigin}${ADMIN_API}/invitations`, {
+      headers: { [ACCESS_ASSERTION_HEADER]: assertion },
+    }), env)
+    expect(response.status).toBe(403)
+  }
+  expect(accesses).toBe(0)
+  expect((await call('/invitations', { method: 'POST', body: {}, origin: 'https://outside.example.invalid' })).status).toBe(403)
+})
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const dbState = () => {
+  if (!process.env.ADMIN_TEST_STATE) throw new Error('Missing isolated D1 state.')
+  return createFixtureRuntime(process.env.ADMIN_TEST_STATE)
+}
+
+async function publicSession(db: Parameters<typeof invitationApi>[2], token: string) {
+  const origin = runtime().bindings.PUBLIC_ORIGIN!
+  const url = new URL(`${INVITATION_API}/session`, origin)
+  const response = await invitationApi(new Request(url, { method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}` } }), url, db)
+  const headers = new Headers({ Origin: origin })
+  if (response.ok) {
+    const { context } = await response.json() as { context: string }
+    headers.set(RSVP_CONTEXT_HEADER, context)
+    headers.set('Cookie', response.headers.get('Set-Cookie')!.split(';')[0])
+  }
+  return { status: response.status, current: async () => {
+    const currentUrl = new URL(`${INVITATION_API}/current`, origin)
+    return invitationApi(new Request(currentUrl, { headers }), currentUrl, db)
+  }, update: async (guest: string) => {
+    const path = new URL(`${INVITATION_API}/guests/${guest}`, origin)
+    return invitationApi(new Request(path, { method: 'PATCH', headers: new Headers([...headers, ['Content-Type', 'application/json']]),
+      body: JSON.stringify({ action: 'respond', status: 'DECLINED', version: 1 }) }), path, db)
+  } }
+}
+
+test('issues a link once, stores only its hash and invalidates existing sessions on rotation, expiry and revocation', async () => {
+  const runtimeDb = dbState()
+  try {
+    const db = await runtimeDb.getD1Database('DB')
+    const settings = { groupName: 'Grupo sintético gestão', maxAttendees: 3, maxAdditionalGuests: 1, expiresAt: iso(Date.now() + HOUR) }
+    const initial = await call('/invitations', { method: 'POST', body: { ...settings, eventId: fixture('read').eventId, registered: ['Nominal sintético'] } })
+    expect(initial.status).toBe(201)
+    const created = await initial.json() as IssuedInvitation
+    const link = new URL(created.link)
+    expect(link.pathname).toBe('/convite')
+    expect(link.origin).toBe(runtime().bindings.PUBLIC_ORIGIN)
+    const token = link.hash.slice(1)
+    expect(isInvitationToken(token)).toBe(true)
+    const hash = await db.prepare('SELECT token_hash FROM invitations WHERE id = ?').bind(created.id).first() as { token_hash: string }
+    expect(hash.token_hash === await tokenHash(token)).toBe(true)
+    const base = `/invitations/${created.id}`
+    const result = await call(base)
+    const raw = await result.text()
+    expect([token, hash.token_hash].some(secret => raw.includes(secret))).toBe(false)
+    const guests = await (await call(`${base}/guests`)).json() as Page<AdminGuest>
+    expect(guests.items).toMatchObject([{ type: 'REGISTERED', name: 'Nominal sintético', status: 'PENDING' }])
+    const old = await publicSession(db, token)
+    expect(old.status).toBe(200)
+
+    const rotation = await call(`${base}/rotate`, { method: 'POST', body: { version: 1, expiresAt: null } })
+    expect(rotation.status).toBe(200)
+    const rotated = new URL(((await rotation.json()) as IssuedInvitation).link).hash.slice(1)
+    expect(rotated !== token && isInvitationToken(rotated)).toBe(true)
+    expect((await old.current()).status).toBe(404)
+    expect((await old.update(guests.items[0].id)).status).toBe(404)
+    const live = await publicSession(db, rotated)
+    expect(live.status).toBe(200)
+    const expiry = await call(base, { method: 'PATCH', body: { ...settings, version: 2, expiresAt: iso(Date.now() - HOUR) } })
+    expect(expiry.status).toBe(204)
+    expect((await live.current()).status).toBe(404)
+    expect((await call(base, { method: 'PATCH', body: { ...settings, version: 3 } })).status).toBe(409)
+    const renewed = await call(`${base}/rotate`, { method: 'POST', body: { version: 3, expiresAt: settings.expiresAt } })
+    expect(renewed.status).toBe(200)
+    const newToken = new URL(((await renewed.json()) as IssuedInvitation).link).hash.slice(1)
+    const active = await publicSession(db, newToken)
+    expect(active.status).toBe(200)
+    expect((await call(`${base}/revoke`, { method: 'POST', body: { version: 4 } })).status).toBe(204)
+    expect((await active.current()).status).toBe(404)
+    expect((await active.update(guests.items[0].id)).status).toBe(404)
+    const audit = await (await call(`/audit?invitationId=${created.id}`)).text()
+    expect([newToken, token, rotated, hash.token_hash].some(secret => audit.includes(secret))).toBe(false)
+    expect(audit.includes('INVITE_REVOKE')).toBe(true)
+  } finally { await runtimeDb.dispose() }
+})
+
+test('writes after the guest deadline, respects concurrent limits and keeps audit and records consistent', async () => {
+  const data = fixture('closed')
+  const base = `/invitations/${data.invitationId}`
+  const runtimeDb = dbState()
+  try {
+    const db = await runtimeDb.getD1Database('DB')
+    const guest = await publicSession(db, data.token)
+    expect((await guest.update(data.guests[0].id)).status).toBe(409)
+    const results = await Promise.all(data.guests.map(person => call(`${base}/guests/${person.id}`, { method: 'PATCH', body: {
+      action: 'update', name: person.name, status: 'CONFIRMED', version: 1,
+    } })))
+    expect(results.map(response => response.status).sort()).toEqual([204, 409])
+    const additions = await Promise.all(['Adicional sintético A', 'Adicional sintético B'].map(name => call(`${base}/guests`, { method: 'POST', body: { name, type: 'ADDITIONAL' } })))
+    expect(additions.map(response => response.status).sort()).toEqual([201, 409])
+    const invitation = await (await call(base)).json() as AdminInvitation
+    expect(invitation).toMatchObject({ confirmed: 1, additional: 1 })
+    for (const limits of [{ maxAttendees: 0, maxAdditionalGuests: 1 }, { maxAttendees: 1, maxAdditionalGuests: 0 }]) {
+      expect((await call(base, { method: 'PATCH', body: { ...limits, version: 1, groupName: invitation.groupName, expiresAt: iso(invitation.expiresAt) } })).status).toBe(409)
+    }
+    const saved = await (await call(`${base}/guests`)).json() as Page<AdminGuest>
+    const confirmed = saved.items.find(item => item.status === 'CONFIRMED')!
+    const additional = saved.items.find(item => item.type === 'ADDITIONAL')!
+    expect((await call(`${base}/guests/${additional.id}`, { method: 'PATCH', body: { action: 'replace', version: additional.version, name: 'Substituição sintética', status: 'PENDING' } })).status).toBe(204)
+    expect((await call(`${base}/guests/${confirmed.id}`, { method: 'PATCH', body: { action: 'remove', version: confirmed.version } })).status).toBe(204)
+    const publicView = await (await guest.current()).text()
+    expect(publicView.includes(confirmed.name!) || publicView.includes('ADDITIONAL_REPLACED')).toBe(false)
+    const audit = await (await call(`/audit?invitationId=${data.invitationId}`)).json() as Page<AdminAuditEntry>
+    const writes = audit.items.filter(item => item.action === 'GUEST_UPDATE')
+    expect(writes.filter(item => item.result === 'SUCCESS')).toHaveLength(2)
+    expect(writes.filter(item => item.result === 'REJECTED')).toHaveLength(1)
+    expect(writes.every(item => item.actor?.length === 64 && item.invitationId === data.invitationId && item.occurredAt > 0)).toBe(true)
+    expect(audit.items.some(item => item.action === 'ADDITIONAL_REPLACED')).toBe(true)
+  } finally { await runtimeDb.dispose() }
+})
+
+test('filters and paginates responses, validates deadlines and exports an audited UTF-8 CSV', async () => {
+  const list = await (await call('/invitations?limit=1&state=ACTIVE')).json() as Page<AdminInvitation>
+  expect(list.items).toHaveLength(1)
+  expect(list.hasMore).toBe(true)
+  expect((await call('/invitations?limit=51')).status).toBe(400)
+  const data = fixture('deadline')
+  const date = `/events/${data.eventId}/deadline`
+  expect((await call(date, { method: 'PATCH', body: { version: 1, deadline: '2030-02-03T20:30:00' } })).status).toBe(400)
+  expect((await call(date, { method: 'PATCH', body: { version: 1, deadline: '2030-02-03T20:30:00-03:00' } })).status).toBe(204)
+  expect((await call(date, { method: 'PATCH', body: { version: 1, deadline: '2030-02-03T20:30:00-03:00' } })).status).toBe(409)
+  const events = await (await call('/events')).json() as EventOption[]
+  expect(iso(events.find(event => event.id === data.eventId)!.deadline)).toBe('2030-02-03T23:30:00.000Z')
+
+  const report = fixture('read')
+  const csv = await call('/export', { method: 'POST', body: { q: 'Relatório', invitationId: report.invitationId, status: 'PENDING' } })
+  expect(csv.status).toBe(200)
+  expect(csv.headers.get('content-type')).toBe('text/csv; charset=utf-8')
+  expect(csv.headers.get('content-disposition')).toContain('attachment')
+  expect(csv.headers.get('cache-control')).toBe('private, no-store')
+  const bytes = new Uint8Array(await csv.arrayBuffer())
+  expect(Array.from(bytes.slice(0, 3))).toEqual([239, 187, 191])
+  const text = new TextDecoder().decode(bytes)
+  expect(text).toContain('"Grupo fictício Relatório ação"')
+  expect(text).toContain(`"'=""Ação"""`)
+  expect(text).toContain(report.guests[0].id)
+  expect(text.includes(report.token) || text.includes(await tokenHash(report.token))).toBe(false)
+  const log = await (await call(`/audit?invitationId=${report.invitationId}`)).json() as Page<AdminAuditEntry>
+  expect(log.items.some(entry => entry.action === 'RSVP_EXPORT' && entry.result === 'SUCCESS' && entry.actor)).toBe(true)
+})
+
+test('blocks writes at the configured shutdown and hides data after the retention deadline', async () => {
+  const data = fixture('deadline')
+  const runtimeDb = dbState()
+  try {
+    const db = await runtimeDb.getD1Database('DB')
+    const now = Date.now()
+    await db.prepare('UPDATE events SET rsvp_deadline_at = ?, event_at = ?, shutdown_at = ?, purge_deadline_at = ? WHERE id = ?')
+      .bind(now - 2000, now - 1000, now - 500, now + HOUR, data.eventId).run()
+    const base = `/invitations/${data.invitationId}`
+    expect((await call(`${base}/guests`, { method: 'POST', body: { name: 'Pessoa fictícia', type: 'REGISTERED' } })).status).toBe(409)
+    expect((await call(base)).status).toBe(200)
+    await db.prepare('UPDATE events SET purge_deadline_at = ? WHERE id = ?').bind(now - 1, data.eventId).run()
+    expect((await call(base)).status).toBe(404)
+    const csv = await call('/export', { method: 'POST', body: { q: '', invitationId: data.invitationId, status: null } })
+    expect(await csv.text()).not.toContain(data.groupName)
+  } finally { await runtimeDb.dispose() }
+})

@@ -52,10 +52,9 @@ export async function emptyBody(request: Request): Promise<boolean> {
 }
 
 // Cap actual bytes even if Content-Length was absent or incorrect.
-export async function readJson(request: Request): Promise<Fields | undefined> {
+export async function readJson(request: Request, limit = 2048): Promise<Fields | undefined> {
   const contentType = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
   if (contentType !== 'application/json' || !request.body) return
-  const limit = 2048
   if (Number(request.headers.get('content-length')) > limit) return
   const reader = request.body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })

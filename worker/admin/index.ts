@@ -1,0 +1,39 @@
+import { ADMIN_API } from '../../shared/admin'
+import { problem, sensitiveHeaders } from '../public/responses'
+import { accessConfig, authorize, type AccessBindings } from './access'
+import { adminApi } from './api'
+import type { AdminDatabase } from './repository'
+
+interface AdminEnv extends AccessBindings {
+  ASSETS: { fetch(request: Request): Promise<Response> }
+  DB: AdminDatabase
+}
+
+function protect(response: Response): Response {
+  const headers = new Headers(response.headers)
+  for (const [key, value] of Object.entries(sensitiveHeaders)) headers.set(key, value)
+  headers.set('Cache-Control', 'private, no-store')
+  headers.set('X-Robots-Tag', 'noindex, nofollow')
+  headers.set('X-Frame-Options', 'DENY')
+  headers.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  return new Response(response.body, { status: response.status, headers })
+}
+
+export default {
+  async fetch(request: Request, env: AdminEnv): Promise<Response> {
+    const url = new URL(request.url)
+    const config = accessConfig(env)
+    if (!config || url.origin !== config.origin) return protect(problem(403, 'access_denied'))
+    const actor = await authorize(request, config)
+    if (!actor) return protect(problem(403, 'access_denied'))
+
+    if (url.pathname.startsWith(`${ADMIN_API}/`)) {
+      return protect(await adminApi(request, url, env.DB, actor, config.publicOrigin))
+    }
+    if (url.pathname === '/' || /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return protect(problem(405, 'method_not_allowed', { Allow: 'GET, HEAD' }))
+      return protect(await env.ASSETS.fetch(new Request(new URL(url.pathname, config.origin), { method: request.method })))
+    }
+    return protect(problem(404, 'not_found'))
+  },
+}

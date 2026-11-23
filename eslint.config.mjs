@@ -5,6 +5,8 @@ export default [
   {
     ignores: [
       'dist/**',
+      'admin/dist/**',
+      'admin/.wrangler/**',
       '.wrangler/**',
       'coverage/**',
       'playwright-report/**',

@@ -9,17 +9,21 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:admin": "npm run build:admin && node scripts/admin-dev.ts",
     "build": "vite build",
+    "build:admin": "vite build --config vite.admin.config.ts",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
     "lint": "eslint .",
     "test": "playwright test",
+    "test:admin": "npm run build:admin && playwright test --config playwright.admin.config.ts",
     "cf-typegen": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:seed": "node scripts/rsvp-local.ts seed",
     "db:reset": "node scripts/rsvp-local.ts reset"
   },
   "dependencies": {
+    "jose": "6.2.18",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -1,6 +1,6 @@
 # Site de casamento de Luzia e Marcio
 
-O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O HANDOFF-003 integra convites e confirmação de presença à estrutura visual existente, com persistência D1 emulada.
+O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O HANDOFF-004 adiciona o painel administrativo em um Worker separado. Os dois Workers compartilham o D1 emulado para convites e RSVP.
 
 Baseline consultada em `wedding-site-sdd/main`: [`82525faa53451912e3e64caeb6dbb3a21e9e9f3d`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/82525faa53451912e3e64caeb6dbb3a21e9e9f3d).
 
@@ -68,7 +68,22 @@ Todos os caminhos abaixo ficam sob `/api/invitations` e retornam respostas com `
 - D1 guarda somente hashes SHA-256 dos tokens e credenciais de sessão. Cada operação revalida o convite, o evento, a expiração e o vínculo com o hash vigente. As escritas combinam autorização, prazo, tipo de participante e versão no próprio SQL. Triggers verificam as duas cotas e gravam o histórico na mesma instrução. Se a cota falhar, D1 desfaz a alteração e a auditoria daquele comando. O histórico registra referências, ação, estado anterior/novo e instante, sem nomes. Remover um adicional apaga seu nome do registro ativo e reutiliza somente a sua vaga adicional.
 - Datas de prazo, expiração e retenção são instantes Unix em milissegundos UTC. O evento guarda também o fuso IANA. A entrada administrativa futura deve resolver o horário civil nesse fuso, com offset explícito. A API usa o instante de recebimento no Worker. Em `agora >= prazo`, o convite válido permanece somente para leitura. As datas reais continuam pendentes pela DEC-010.
 
-Antes da publicação, configurar rate limiting de borda para troca de sessão e mutações, inclusive tentativas inválidas, com limites por origem e por convite/sessão sem expor o token. Avaliar Turnstile server-side para abuso de sessão, configurar redação de logs e verificar as proteções em produção mediante aprovação. Também ficam pendentes o Worker administrativo com Access/JWT/allowlist, o aviso definitivo de privacidade e a operação de expurgo segundo a DEC-011. O esquema prevê encerramento e retenção e bloqueia acesso após esses marcos quando configurados. Reverter o código local mantém o banco em disco. Para dados de produção, uma futura migração deve ter backup e plano aprovado de reversão e retenção.
+Antes da publicação, configurar rate limiting de borda para troca de sessão e mutações, inclusive tentativas inválidas, com limites por origem e por convite/sessão sem expor o token. Avaliar Turnstile server-side para abuso de sessão, configurar redação de logs e verificar as proteções em produção mediante aprovação. A integração real do Worker administrativo com Google/Access/MFA, o aviso definitivo de privacidade e a operação de expurgo da DEC-011 seguem pendentes.
+
+## Painel administrativo local
+
+```powershell
+npm.cmd exec -- playwright install chromium firefox webkit
+npm.cmd run db:migrate
+npm.cmd run db:seed
+npm.cmd run dev:admin
+```
+
+`dev:admin` compila os bundles separados em `admin/dist`, inicia o Worker em `127.0.0.1:5174` e abre um Chromium isolado. O processo auxiliar gera uma chave RSA efêmera, publica só o JWKS no loopback e injeta o JWT sintético apenas nas requisições desse contexto de navegador para o Worker. Feche o Chromium para encerrar a sessão local. A opção `npm.cmd run dev:admin -- --smoke` valida o painel em modo headless e termina automaticamente. Uma aba comum sem JWT recebe `403`.
+
+O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica `0001` e `0002` a um banco limpo ou adiciona `0002` a uma base existente. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
+
+O runbook descreve os bindings de Access, o contrato administrativo, a ordem da migration e as verificações que ainda exigem autorização em produção. [Runbook administrativo](docs/admin-access.md)
 
 ## Proposta visual para revisão
 
@@ -105,6 +120,7 @@ Execute `npm.cmd run preview` depois do build para abrir uma prévia local do bu
 | `public/_headers` | Cabeçalhos dos assets estáticos |
 | `public/visual/` | Ilustração provisória da abertura |
 | `worker/public/` | Entrada e rotas HTTP do Worker público |
+| `admin/`, `worker/admin/` | Frontend, configuração e rotas do Worker administrativo |
 | `migrations/`, `scripts/` | Esquema do D1 e ferramentas de massa fictícia local |
 | `shared/` | Contratos compartilhados por frontend e Worker |
 | `tests/` | Testes HTTP, de layout e de interação no navegador |
@@ -114,6 +130,6 @@ Execute `npm.cmd run preview` depois do build para abrir uma prévia local do bu
 
 A execução local dispensa contas, bindings e segredos. Mantenha configurações locais sensíveis em arquivos ignorados pelo Git, como `.dev.vars` ou `.env`, e fora de variáveis `VITE_*` expostas ao navegador.
 
-O Worker público ocupa `worker/public/`. Emissão administrativa, presentes/Pix, galeria, mensagens e IA ficam para handoffs específicos. A DEC-009 reserva produção como único ambiente remoto. Publicação, migrações em produção, alterações de domínio e ativação de serviços com custo dependem de aprovação explícita.
+Presentes/Pix, galeria, mensagens, IA e gerenciamento de conteúdo ficam para handoffs específicos. A DEC-009 reserva produção como único ambiente remoto. Publicação, migrações em produção, alterações de domínio e ativação de serviços com custo dependem de aprovação explícita.
 
 As alterações locais podem ser revertidas no Git antes da publicação. O plano de reversão de produção será validado no handoff de infraestrutura.
