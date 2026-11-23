@@ -26,7 +26,7 @@ export interface PixPublic {
 
 export interface GiftDetail extends Gift { pix: PixPublic | null }
 export interface Sender { id: string; name: string }
-export interface GiftProtection { mode: 'local' | 'turnstile' | 'disabled'; siteKey?: string }
+export interface GiftProtection { mode: 'local' | 'turnstile' | 'disabled'; siteKey?: string; suggestion?: boolean }
 
 export interface AdminGift extends Gift {
   eventId: string

@@ -6,8 +6,9 @@ import { defineConfig } from 'vite'
 // Local traces can retain the original URL of a dynamic invitation link.
 process.env.X_LOCAL_OBSERVABILITY = 'false'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), cloudflare({
+    ...(mode === 'messages-local' ? { config: { main: './scripts/messages-local-worker.ts' }, remoteBindings: false } : {}),
     persistState: process.env.RSVP_TEST_STATE ? { path: process.env.RSVP_TEST_STATE } : true,
   })],
-})
+}))

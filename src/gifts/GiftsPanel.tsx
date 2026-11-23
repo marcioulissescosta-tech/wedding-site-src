@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'qrcode'
 import { GIFTS_API, INVITED_GIFTS_API, type Gift, type GiftDetail, type GiftProtection, type PixPublic, type Sender } from '../../shared/gifts'
-import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
+import type { MessageInput } from '../../shared/messages'
 import { invitationContext } from '../rsvp/client'
 import { giftChallenge } from './challenge'
+import { fetchGift } from './client'
+import { GiftMural, MessageComposer } from './Messages'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messages: Record<string, string> = {
@@ -18,19 +20,6 @@ const messages: Record<string, string> = {
 function errorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : ''
   return Object.hasOwn(messages, code) ? messages[code] : 'Não foi possível concluir a solicitação. Tente novamente.'
-}
-
-async function fetchGift<T>(path: string, body?: object, invited = false): Promise<T> {
-  const headers = new Headers()
-  if (body) headers.set('Content-Type', 'application/json')
-  if (invited) {
-    const context = invitationContext()
-    if (context) headers.set(RSVP_CONTEXT_HEADER, context)
-  }
-  const result = await fetch(path, { ...body && { method: 'POST', body: JSON.stringify(body) }, headers,
-    mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'origin' })
-  if (!result.ok) throw new Error(((await result.json().catch(() => ({}))) as { error?: string }).error)
-  return result.json() as Promise<T>
 }
 
 function CopyValue({ id, label, value }: { id: string; label: string; value: string }) {
@@ -82,9 +71,13 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<{ message: boolean; receipt: string }>()
+  const [adding, setAdding] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const emptyMessage: MessageInput = { body: '', consent: false, mode: 'MANUAL' }
+  const [message, setMessage] = useState<MessageInput>(emptyMessage)
   const pending = useRef(false)
-  const operation = useRef<{ sender: string; id: string } | undefined>(undefined)
+  const operation = useRef<{ sender: string; id: string; receipt: string } | undefined>(undefined)
   const captcha = useRef<HTMLDivElement>(null)
 
   async function run(action: () => Promise<void>) {
@@ -110,13 +103,22 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
       const sender = mode === 'invited' ? guestId : name.trim()
       if (!sender) throw new Error('invalid_input')
       const selection = `${mode}:${sender}`
-      if (operation.current?.sender !== selection) operation.current = { sender: selection, id: crypto.randomUUID() }
+      if (operation.current?.sender !== selection) {
+        const receipt = Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('')
+        operation.current = { sender: selection, id: crypto.randomUUID(), receipt }
+      }
+      const attachment = saved && adding
+      const finalMessage = message.body.trim() ? message : null
+      if (attachment && !finalMessage) throw new Error('invalid_input')
       const challenge = await giftChallenge(protection, captcha.current!, 'gift_submit')
-      const body = { ...(mode === 'invited' ? { guestId } : { name: sender }), operationId: operation.current.id, challenge }
+      const { id, receipt } = operation.current
+      const body = { ...(mode === 'invited' ? { guestId } : attachment ? {} : { name: sender }),
+        operationId: id, receipt, message: finalMessage, challenge }
       const prefix = mode === 'invited' ? INVITED_GIFTS_API : GIFTS_API
-      await fetchGift(`${prefix}/${giftId}/contributions`, body, mode === 'invited')
-      operation.current = undefined
-      setSaved(true)
+      const result = await fetchGift<{ messageSaved?: boolean }>(
+        `${prefix}/${giftId}/${attachment ? 'message' : 'contributions'}`, body, mode === 'invited')
+      setSaved({ message: Boolean(result.messageSaved), receipt: finalMessage?.consent ? receipt : '' })
+      setAdding(false)
     })
   }
 
@@ -125,10 +127,25 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
     <p>O registro informa aos noivos a sua declaração. O recebimento do Pix é uma etapa separada.</p>
     {protection.mode === 'disabled' && <p role="status">O registro de contribuições está temporariamente indisponível.</p>}
     {error && <p role="alert" className="rsvp-message">{error}</p>}
-    {saved ? <>
-      <p role="status"><strong>Declaração registrada.</strong> O recebimento do Pix não foi confirmado.</p>
-      <button className="rsvp-button" onClick={() => { setSaved(false); setName(''); selectGuest('') }}>Registrar outra declaração</button>
-    </> : <form onSubmit={event => void submit(event)}>
+    {saved && !adding ? <>
+      <p role="status"><strong>{saved.message ? 'Declaração e mensagem registradas.' : 'Declaração registrada.'}</strong> O recebimento do Pix não foi confirmado.</p>
+      {saved.receipt && <>
+        <p>Guarde o comprovante em local privado. Ele permite <a href="#retirar-autorizacao">retirar a autorização no mural</a>.</p>
+        <CopyValue id="gift-receipt" label="comprovante privado" value={saved.receipt} />
+      </>}
+      {!saved.message && <button className="rsvp-button" onClick={() => setAdding(true)}>Adicionar mensagem a esta declaração</button>}
+      <button className="rsvp-button" onClick={() => {
+        operation.current = undefined
+        setSaved(undefined); setName(''); selectGuest(''); setMessage(emptyMessage)
+      }}>Registrar outra declaração</button>
+    </> : saved ? <form onSubmit={event => void submit(event)}>
+      <fieldset disabled={busy || protection.mode === 'disabled'} className="gift-form">
+        <legend>Mensagem para a declaração registrada</legend>
+        <MessageComposer value={message} onChange={setMessage} giftId={giftId} protection={protection} setGenerating={setGenerating} />
+        <button className="rsvp-button" disabled={generating || !message.body.trim()}>Enviar mensagem para esta declaração</button>
+        <button className="rsvp-button" type="button" disabled={generating} onClick={() => { setAdding(false); setError('') }}>Voltar à declaração</button>
+      </fieldset>
+    </form> : <form onSubmit={event => void submit(event)}>
       <fieldset disabled={busy || protection.mode === 'disabled'} className="gift-form">
         <legend>Identificação do remetente</legend>
         {context && <label className="gift-choice"><input type="radio" name="sender-mode" checked={mode === 'invited'}
@@ -143,16 +160,18 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
           </select></div>}
         {mode === 'free' && <div className="gift-field"><label htmlFor="gift-name">Seu nome</label>
           <input id="gift-name" value={name} maxLength={120} required onChange={event => setName(event.target.value)} /></div>}
-        {(mode === 'free' || !!people?.length) && <button className="rsvp-button">Registrar declaração</button>}
+        {(mode === 'free' || !!people?.length) && <>
+          <MessageComposer value={message} onChange={setMessage} giftId={giftId} protection={protection} setGenerating={setGenerating} />
+          <button className="rsvp-button" disabled={generating}>Registrar declaração</button>
+        </>}
       </fieldset>
     </form>}
     <div ref={captcha} />
     {busy && <p role="status">Aguarde a validação…</p>}
-    <p>Mensagem de votos em preparação.</p>
   </section>
 }
 
-export function GiftsPanel() {
+function GiftCatalog() {
   const [items, setItems] = useState<Gift[]>()
   const [more, setMore] = useState(false)
   const [selected, select] = useState('')
@@ -204,4 +223,8 @@ export function GiftsPanel() {
       <button className="rsvp-button" disabled={!more || offset + 24 > 10000} onClick={() => { setItems(undefined); setError(''); setOffset(offset + 24) }}>Próxima</button>
     </div>}
   </div>
+}
+
+export function GiftsPanel() {
+  return <div className="gift-stack"><p><a href="#mural">Ir ao mural de votos</a></p><GiftCatalog /><GiftMural /></div>
 }

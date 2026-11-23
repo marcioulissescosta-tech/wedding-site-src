@@ -4,6 +4,8 @@ import { accessConfig, authorize, type AccessBindings } from './access'
 import { adminApi } from './api'
 import type { AdminDatabase } from './repository'
 import { ADMIN_GIFTS_API } from '../../shared/gifts'
+import { ADMIN_MESSAGES_API } from '../../shared/messages'
+import { adminMessages } from '../gifts/admin-messages'
 import { adminGiftApi, type GiftAdminEnv } from '../gifts/admin'
 
 interface AdminEnv extends AccessBindings, GiftAdminEnv {
@@ -29,6 +31,9 @@ export default {
     const identity = await authorize(request, config)
     if (!identity) return protect(problem(403, 'access_denied'))
 
+    if (url.pathname === ADMIN_MESSAGES_API || url.pathname.startsWith(`${ADMIN_MESSAGES_API}/`)) {
+      return protect(await adminMessages(request, url, env.DB, identity.actor))
+    }
     if (url.pathname === ADMIN_GIFTS_API || url.pathname.startsWith(`${ADMIN_GIFTS_API}/`)) {
       return protect(await adminGiftApi(request, url, env, identity))
     }

@@ -17,3 +17,18 @@ export async function seedGift(db: Database, eventId: string, title: string, opt
   await db.batch(statements)
   return { id, title }
 }
+
+export async function seedGiftMessage(db: Database, giftId: string, body: string, consent: boolean) {
+  const gift = await db.prepare("SELECT id FROM gifts WHERE id = ? AND event_id GLOB 'fixture-*'").bind(giftId).first()
+  if (!gift) throw new Error('O seed de mensagens exige um presente fictício.')
+  const contribution = crypto.randomUUID()
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  await db.batch([
+    db.prepare('INSERT INTO gift_contributions(id, gift_id, sender_name, declared_at) VALUES (?, ?, ?, ?)').bind(contribution, giftId, 'Pessoa fictícia', now),
+    db.prepare(`INSERT INTO gift_messages(id, gift_contribution_id, body, creation_mode, publication_consent_at,
+      moderation_status, created_at, updated_at) VALUES (?, ?, ?, 'MANUAL', ?, ?, ?, ?)`)
+      .bind(id, contribution, body, consent ? now : null, consent ? 'PENDING_REVIEW' : 'PRIVATE', now, now),
+  ])
+  return id
+}

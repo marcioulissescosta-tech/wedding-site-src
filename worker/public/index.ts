@@ -6,13 +6,17 @@ import { invitationApi } from './rsvp/api'
 import type { RsvpDatabase } from './rsvp/repository'
 import { GIFTS_API, INVITED_GIFTS_API } from '../../shared/gifts'
 import { publicGiftApi, type GiftPublicEnv } from '../gifts/public'
+import { GIFT_AI_API, MURAL_API, REVOKE_API } from '../../shared/messages'
+import { mural, revokeMessage } from '../gifts/messages'
+import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../gifts/ai'
+import type { MessageGenerationService } from '../gifts/message-generation'
 
-interface PublicWorkerEnv extends GiftPublicEnv {
+interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings {
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: GiftPublicEnv['DB'] & RsvpDatabase
 }
 
-export default {
+export function createPublicWorker(fake?: MessageGenerationService) { return {
   async fetch(request: Request, env: PublicWorkerEnv): Promise<Response> {
     const url = new URL(request.url)
     const { pathname } = url
@@ -20,6 +24,10 @@ export default {
     if (pathname === HEALTH_PATH) {
       return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
     }
+    if (pathname === GIFT_AI_API) return suggestGiftMessage(request, url, env, fake)
+    if (pathname === MURAL_API) return mural(request, url, env)
+    if (pathname === REVOKE_API) return revokeMessage(request, url, env)
+    if (pathname === `${GIFTS_API}/protection` && request.method === 'GET' && !url.search) return protectionResponse(request, url, env, fake)
     if (pathname.startsWith(`${GIFTS_API}/`) || pathname.startsWith(`${INVITED_GIFTS_API}/`)) return publicGiftApi(request, url, env)
     if (pathname.startsWith(`${INVITATION_API}/`)) return invitationApi(request, url, env.DB)
 
@@ -27,16 +35,21 @@ export default {
     const invitation = page === INVITATION_PAGE || invitationEntryToken(pathname) !== undefined
     if ((page || invitation) && (request.method === 'GET' || request.method === 'HEAD')) {
       const asset = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }))
-      if (!invitation) return asset
+      const gifts = page === '/presentes'
+      if (!invitation && !gifts) return asset
       const headers = new Headers(asset.headers)
       for (const [key, value] of Object.entries(sensitiveHeaders)) headers.set(key, value)
-      headers.set('X-Robots-Tag', 'noindex, nofollow')
+      headers.set('X-Robots-Tag', gifts ? 'noindex, nofollow, noarchive' : 'noindex, nofollow')
       headers.set('X-Frame-Options', 'DENY')
       if (url.protocol === 'https:') {
-        headers.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
+        headers.set('Content-Security-Policy', gifts ? `${policy}; ${challenge}` : policy)
       }
       return new Response(asset.body, { status: asset.status, headers })
     }
     return problem(404, 'not_found')
   },
-}
+} }
+
+export default createPublicWorker()
