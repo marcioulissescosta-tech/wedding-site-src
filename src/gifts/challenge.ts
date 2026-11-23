@@ -24,7 +24,7 @@ function loadTurnstile(): Promise<Widget> {
   return loading
 }
 
-export async function giftChallenge(protection: GiftProtection, container: HTMLElement, action: 'gift_sender' | 'gift_submit') {
+export async function giftChallenge(protection: GiftProtection, container: HTMLElement, action: 'gift_sender' | 'gift_submit' | 'gift_ai' | 'gift_revoke') {
   if (protection.mode === 'local') return null
   if (protection.mode !== 'turnstile' || !protection.siteKey) throw new Error('protection_unavailable')
   const api = await loadTurnstile()

@@ -4,7 +4,9 @@ import { json, problem } from '../public/responses'
 import { readSession } from '../public/rsvp/api'
 import { authorizedSession } from '../public/rsvp/repository'
 import { exactFields, guestName, readJson } from '../public/rsvp/validation'
-import { checkGiftAbuse, giftProtection, type GiftAbuseBindings } from './abuse'
+import { checkGiftAbuse, type GiftAbuseBindings } from './abuse'
+import { attachDeclarationMessage, recordDeclaration, switchedGift, validGuest } from './declarations'
+import { submissionIntent } from './message-input'
 import { pixCode, pixKey, pixLabel } from './pix'
 import { giftFields, giftIdentity, imageHeaders, loopback, publicGift, type GiftBucket, type GiftDatabase } from './storage'
 
@@ -12,16 +14,12 @@ export interface GiftPublicEnv extends GiftAbuseBindings {
   DB: GiftDatabase
   GIFT_MEDIA?: GiftBucket
   GIFTS_PIX_LIVE_ENABLED?: string
+  GIFT_MURAL_LIVE_ENABLED?: string
 }
 
-const switchedGift = publicGift.replaceAll('?1', '?3')
-const validGuest = 'p.removed_at IS NULL AND p.admin_removed = 0 AND p.display_name IS NOT NULL'
 const missing = () => problem(404, 'not_found')
 const invalid = () => problem(400, 'invalid_input')
 const unavailable = () => problem(404, 'invitation_unavailable')
-const replay = `ON CONFLICT(id) DO UPDATE SET id = excluded.id WHERE gift_contributions.gift_id = excluded.gift_id
-  AND gift_contributions.invitation_id IS excluded.invitation_id AND gift_contributions.guest_id IS excluded.guest_id
-  AND (excluded.guest_id IS NOT NULL OR gift_contributions.sender_name = excluded.sender_name) RETURNING id`
 
 export async function publicGiftApi(request: Request, url: URL, env: GiftPublicEnv): Promise<Response> {
   const invited = url.pathname.startsWith(`${INVITED_GIFTS_API}/`)
@@ -29,11 +27,10 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
   const db = env.DB
   const now = Date.now()
   if (rest.length || !name) return missing()
-  const isSubmission = isOpaqueId(name) && (subpath === 'contributions' || (invited && subpath === 'senders'))
+  const isSubmission = isOpaqueId(name) && (subpath === 'contributions' || subpath === 'message' || (invited && subpath === 'senders'))
   if (isSubmission && request.method !== 'POST') return problem(405, 'method_not_allowed', { Allow: 'POST' })
   try {
     if (request.method === 'GET' && !invited) {
-      if (name === 'protection' && subpath === undefined && !url.search) return json(giftProtection(url, env))
       if (name === 'catalog' && subpath === undefined) {
         const skip = url.searchParams.get('offset') ?? '0'
         if (!/^\d{1,5}$/.test(skip) || Number(skip) > 10000 || url.searchParams.size !== Number(url.searchParams.has('offset'))) return invalid()
@@ -68,11 +65,18 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
     }
     if (!isSubmission) return missing()
     if (url.search || request.headers.get('origin') !== url.origin) return problem(403, 'request_denied')
-    const fields = await readJson(request, 4096)
+    const fields = await readJson(request, 8192)
     if (!fields) return invalid()
     const senders = subpath === 'senders'
-    if (!exactFields(fields, senders ? ['challenge'] : ['challenge', 'operationId', invited ? 'guestId' : 'name'])) return invalid()
-    if (!senders && (typeof fields.operationId !== 'string' || !isOpaqueId(fields.operationId))) return invalid()
+    const attach = subpath === 'message'
+    const enhanced = attach || Object.hasOwn(fields, 'message') || Object.hasOwn(fields, 'receipt')
+    const keys = senders ? ['challenge'] : ['challenge', 'operationId', ...(invited ? ['guestId'] : attach ? [] : ['name']),
+      ...(enhanced ? ['receipt', 'message'] : [])]
+    if (!exactFields(fields, keys)) return invalid()
+    const operation = fields.operationId
+    if (!senders && (typeof operation !== 'string' || !isOpaqueId(operation))) return invalid()
+    const intent = enhanced ? await submissionIntent(fields.receipt, fields.message, attach) : undefined
+    if (enhanced && !intent) return invalid()
     const abuse = await checkGiftAbuse(request, url, db, env, senders ? 'gift_sender' : 'gift_submit', fields.challenge, now)
     if (abuse) return problem(abuse, abuse === 429 ? 'rate_limited' : abuse === 403 ? 'challenge_denied' : 'protection_unavailable')
     if (invited) {
@@ -89,19 +93,19 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
         return json({ senders: identified })
       }
       if (typeof fields.guestId !== 'string' || !isOpaqueId(fields.guestId)) return invalid()
-      const registered = await db.prepare(`WITH auth AS (${authorizedSession})
-        INSERT INTO gift_contributions(id, gift_id, invitation_id, guest_id, sender_name, declared_at)
-        SELECT ?5, g.id, a.id, p.id, p.display_name, ?3 FROM auth a JOIN gifts g ON g.event_id = a.event_id
-        JOIN events e ON e.id = g.event_id JOIN guests p ON p.invitation_id = a.id
-        WHERE g.id = ?4 AND p.id = ?6 AND ${validGuest} AND ${switchedGift} ${replay}`)
-        .bind(session.context, session.hash, now, name, fields.operationId as string, fields.guestId).first()
-      return registered ? json({ status: 'DECLARED' }, 201) : unavailable()
+      const sender = { ...session, guestId: fields.guestId }
+      const registered = attach
+        ? await attachDeclarationMessage(db, name, operation as string, now, intent!, sender)
+        : await recordDeclaration(db, name, operation as string, sender, now, intent)
+      return registered ? declared(Boolean(intent?.input)) : unavailable()
     }
+    if (attach) return await attachDeclarationMessage(db, name, operation as string, now, intent!)
+      ? declared(true) : problem(409, 'declaration_unavailable')
     const visitor = guestName(fields.name)
     if (!visitor) return invalid()
-    const inserted = await db.prepare(`INSERT INTO gift_contributions(id, gift_id, sender_name, declared_at)
-      SELECT ?3, g.id, ?4, ?1 FROM gifts g JOIN events e ON e.id = g.event_id
-      WHERE g.id = ?2 AND ${publicGift} ${replay}`).bind(now, name, fields.operationId as string, visitor).first()
-    return inserted ? json({ status: 'DECLARED' }, 201) : problem(409, 'declaration_unavailable')
+    const inserted = await recordDeclaration(db, name, operation as string, { name: visitor }, now, intent)
+    return inserted ? declared(Boolean(intent?.input)) : problem(409, 'declaration_unavailable')
   } catch { return problem(503, 'temporarily_unavailable') }
 }
+
+const declared = (message: boolean) => json(message ? { status: 'DECLARED', messageSaved: true } : { status: 'DECLARED' }, 201)

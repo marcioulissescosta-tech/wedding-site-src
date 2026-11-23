@@ -1,0 +1,26 @@
+export const GIFT_AI_API = '/api/ai/gift-message'
+export const MURAL_API = '/api/gifts/mural'
+export const REVOKE_API = '/api/gifts/messages/revoke'
+export const ADMIN_MESSAGES_API = '/api/admin/gifts/messages'
+export const MESSAGE_LIMIT = 500
+export const messageTones = {
+  romantico: 'Romântico',
+  divertido: 'Divertido',
+  emocionante: 'Emocionante',
+  elegante: 'Elegante',
+} as const
+export type MessageTone = keyof typeof messageTones
+export const messageStates = ['PRIVATE', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'UNPUBLISHED'] as const
+export type MessageState = typeof messageStates[number]
+export interface MessageInput { body: string; consent: boolean; mode: 'MANUAL' | 'AI_ASSISTED' }
+export interface MuralEntry { body: string; author: string }
+export interface AdminMessage extends MessageInput {
+  id: string
+  title: string
+  sender: string
+  status: MessageState
+  revokedAt: number | null
+  createdAt: number
+  version: number
+}
+export const isMessageReceipt = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{64}$/.test(value)

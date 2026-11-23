@@ -56,3 +56,4 @@ button:disabled, fieldset:disabled button { opacity: .65; cursor: default; }
 .feedback { position: sticky; inset-block-start: .25rem; z-index: 2; }
 dialog { color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: .4rem; padding: 1rem; width: min(calc(100% - 2rem), 32rem); max-height: calc(100% - 2rem); overflow: auto; }
 dialog::backdrop { background: #1722149e; }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-inline: 0; }

@@ -87,6 +87,8 @@ O runbook descreve os bindings de Access, o contrato administrativo, a ordem da 
 
 O HANDOFF-005 usa `npm.cmd run dev:admin -- --dual` para testar aprovação de Pix com duas identidades sintéticas. [Operação local de presentes e Pix](docs/presentes-pix.md)
 
+O HANDOFF-006 usa `npm.cmd run dev:messages` para experimentar mensagens e sugestões simuladas. A moderação usa o painel administrativo local existente. [Mensagens, consentimento e IA](docs/mensagens-votos-ia.md)
+
 ## Proposta visual para revisão
 
 A proposta usa fundo marfim, verde oliva, Georgia nos títulos e a fonte do sistema no texto. As cores e regras de composição ficam em `src/styles.css`, e os textos em `src/PublicPages.tsx`. A ilustração decorativa de abertura foi criada com ImageGen e está em `public/visual/`, em duas resoluções WebP servidas localmente.

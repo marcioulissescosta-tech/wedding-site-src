@@ -219,3 +219,9 @@
   .site-footer a { @apply inline-flex min-h-11 items-center rounded-sm underline underline-offset-4; }
   .site-footer a:focus-visible { outline-color: var(--color-paper); }
 }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-inline: 0; }
+.message-suggestions { min-width: 0; }
+.message-suggestions > summary { cursor: pointer; padding-block: .5rem; }
+.message-suggestions > button { margin: .25rem .375rem .25rem 0; }
+.mural-list { padding: 0; list-style: none; display: grid; gap: .75rem; }
+.mural-list li + li { border-top: 1px solid currentColor; padding-top: .75rem; }
