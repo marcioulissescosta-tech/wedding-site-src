@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import QRCode from 'qrcode'
+import { GIFTS_API, INVITED_GIFTS_API, type Gift, type GiftDetail, type GiftProtection, type PixPublic, type Sender } from '../../shared/gifts'
+import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
+import { invitationContext } from '../rsvp/client'
+import { giftChallenge } from './challenge'
+
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const messages: Record<string, string> = {
+  invitation_unavailable: 'Seu convite está indisponível para este presente. Reabra o link do convite ou escolha informar seu nome.',
+  invalid_input: 'Confira o nome ou a pessoa selecionada e tente novamente.',
+  challenge_denied: 'Não foi possível validar a proteção contra abuso. Tente novamente.',
+  protection_unavailable: 'O registro de contribuições está temporariamente indisponível.',
+  rate_limited: 'Muitas tentativas. Aguarde um minuto e tente novamente.',
+  declaration_unavailable: 'A declaração não pôde ser registrada. Confira se o presente segue disponível.',
+}
+
+function errorMessage(error: unknown) {
+  const code = error instanceof Error ? error.message : ''
+  return Object.hasOwn(messages, code) ? messages[code] : 'Não foi possível concluir a solicitação. Tente novamente.'
+}
+
+async function fetchGift<T>(path: string, body?: object, invited = false): Promise<T> {
+  const headers = new Headers()
+  if (body) headers.set('Content-Type', 'application/json')
+  if (invited) {
+    const context = invitationContext()
+    if (context) headers.set(RSVP_CONTEXT_HEADER, context)
+  }
+  const result = await fetch(path, { ...body && { method: 'POST', body: JSON.stringify(body) }, headers,
+    mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'origin' })
+  if (!result.ok) throw new Error(((await result.json().catch(() => ({}))) as { error?: string }).error)
+  return result.json() as Promise<T>
+}
+
+function CopyValue({ id, label, value }: { id: string; label: string; value: string }) {
+  const input = useRef<HTMLTextAreaElement>(null)
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setMessage('Copiado.')
+    } catch {
+      input.current?.focus()
+      input.current?.select()
+      setMessage('Cópia automática indisponível. Use a seleção para copiar manualmente.')
+    }
+  }
+  return <div className="gift-field">
+    <label htmlFor={id}>{label}</label><textarea ref={input} id={id} value={value} readOnly rows={id === 'pix-key' ? 2 : 3} spellCheck={false} />
+    <button type="button" className="rsvp-button" onClick={() => void copy()}>Copiar {label}</button>
+    {message && <p role="status">{message}</p>}
+  </div>
+}
+
+function PixInstructions({ pix }: { pix: PixPublic | null }) {
+  const code = useRef<HTMLCanvasElement>(null)
+  const [qrFailed, setQrFailed] = useState(false)
+  const payload = pix?.copyCode
+  useEffect(() => {
+    if (!payload || !code.current) return
+    void QRCode.toCanvas(code.current, payload, { width: 240, margin: 4, errorCorrectionLevel: 'M' }).catch(() => setQrFailed(true))
+  }, [payload])
+  if (!pix) return <section className="content-panel"><h2>Instruções de Pix em preparação</h2></section>
+  return <section className="content-panel" aria-labelledby="gift-pix-instructions">
+    <h2 id="gift-pix-instructions">Instruções de Pix</h2>
+    {pix.testOnly && <p><strong>Simulação local. Estes dados de teste não são pagáveis.</strong></p>}
+    <p>Recebedor cadastrado {pix.receiver} · {pix.city}</p>
+    <p>Confira o nome do recebedor no aplicativo bancário antes de autorizar qualquer transferência.</p>
+    <canvas ref={code} role="img" aria-label="QR Code Pix" hidden={qrFailed} className="gift-qr" />
+    {qrFailed && <p>Use o código de texto para copiar o Pix.</p>}
+    <CopyValue id="pix-key" label="chave Pix" value={pix.key} />
+    <CopyValue id="pix-copy" label="Pix Copia e Cola" value={pix.copyCode} />
+  </section>
+}
+
+function Declaration({ giftId, protection }: { giftId: string; protection: GiftProtection }) {
+  const context = invitationContext()
+  const [mode, setMode] = useState<'invited' | 'free'>(context ? 'invited' : 'free')
+  const [people, setPeople] = useState<Sender[]>()
+  const [guestId, selectGuest] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const pending = useRef(false)
+  const operation = useRef<{ sender: string; id: string } | undefined>(undefined)
+  const captcha = useRef<HTMLDivElement>(null)
+
+  async function run(action: () => Promise<void>) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try { await action() } catch (failure) { setError(errorMessage(failure)) }
+    finally { pending.current = false; setBusy(false) }
+  }
+
+  async function loadPeople() {
+    await run(async () => {
+      const challenge = await giftChallenge(protection, captcha.current!, 'gift_sender')
+      const result = await fetchGift<{ senders: Sender[] }>(`${INVITED_GIFTS_API}/${giftId}/senders`, { challenge }, true)
+      setPeople(result.senders)
+    })
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await run(async () => {
+      const sender = mode === 'invited' ? guestId : name.trim()
+      if (!sender) throw new Error('invalid_input')
+      const selection = `${mode}:${sender}`
+      if (operation.current?.sender !== selection) operation.current = { sender: selection, id: crypto.randomUUID() }
+      const challenge = await giftChallenge(protection, captcha.current!, 'gift_submit')
+      const body = { ...(mode === 'invited' ? { guestId } : { name: sender }), operationId: operation.current.id, challenge }
+      const prefix = mode === 'invited' ? INVITED_GIFTS_API : GIFTS_API
+      await fetchGift(`${prefix}/${giftId}/contributions`, body, mode === 'invited')
+      operation.current = undefined
+      setSaved(true)
+    })
+  }
+
+  return <section className="content-panel" aria-labelledby="gift-declare">
+    <h2 id="gift-declare">Declarar contribuição</h2>
+    <p>O registro informa aos noivos a sua declaração. O recebimento do Pix é uma etapa separada.</p>
+    {protection.mode === 'disabled' && <p role="status">O registro de contribuições está temporariamente indisponível.</p>}
+    {error && <p role="alert" className="rsvp-message">{error}</p>}
+    {saved ? <>
+      <p role="status"><strong>Declaração registrada.</strong> O recebimento do Pix não foi confirmado.</p>
+      <button className="rsvp-button" onClick={() => { setSaved(false); setName(''); selectGuest('') }}>Registrar outra declaração</button>
+    </> : <form onSubmit={event => void submit(event)}>
+      <fieldset disabled={busy || protection.mode === 'disabled'} className="gift-form">
+        <legend>Identificação do remetente</legend>
+        {context && <label className="gift-choice"><input type="radio" name="sender-mode" checked={mode === 'invited'}
+          onChange={() => { setMode('invited'); setError('') }} /> Usar meu convite</label>}
+        <label className="gift-choice"><input type="radio" name="sender-mode" checked={mode === 'free'}
+          onChange={() => { setMode('free'); setError(''); setPeople(undefined); selectGuest('') }} /> Informar meu nome</label>
+        {mode === 'invited' && !people && <button className="rsvp-button" type="button" onClick={() => void loadPeople()}>Carregar participantes do meu grupo</button>}
+        {mode === 'invited' && people?.length === 0 && <p>O grupo não tem participantes identificados para selecionar.</p>}
+        {mode === 'invited' && !!people?.length && <div className="gift-field"><label htmlFor="gift-sender">Remetente do grupo</label>
+          <select id="gift-sender" value={guestId} onChange={event => selectGuest(event.target.value)} required>
+            <option value="">Selecione uma pessoa</option>{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></div>}
+        {mode === 'free' && <div className="gift-field"><label htmlFor="gift-name">Seu nome</label>
+          <input id="gift-name" value={name} maxLength={120} required onChange={event => setName(event.target.value)} /></div>}
+        {(mode === 'free' || !!people?.length) && <button className="rsvp-button">Registrar declaração</button>}
+      </fieldset>
+    </form>}
+    <div ref={captcha} />
+    {busy && <p role="status">Aguarde a validação…</p>}
+    <p>Mensagem de votos em preparação.</p>
+  </section>
+}
+
+export function GiftsPanel() {
+  const [items, setItems] = useState<Gift[]>()
+  const [more, setMore] = useState(false)
+  const [selected, select] = useState('')
+  const [detail, setDetail] = useState<GiftDetail>()
+  const [offset, setOffset] = useState(0)
+  const [error, setError] = useState('')
+  const [protection, setProtection] = useState<GiftProtection>({ mode: 'disabled' })
+  const focus = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    let active = true
+    void fetchGift<{ items: Gift[]; hasMore: boolean }>(`${GIFTS_API}/catalog?offset=${offset}`).then(result => {
+      if (active) { setItems(result.items); setMore(result.hasMore) }
+    }, failure => { if (active) setError(errorMessage(failure)) })
+    return () => { active = false }
+  }, [offset])
+  useEffect(() => {
+    let active = true
+    if (selected) {
+      void fetchGift<GiftDetail>(`${GIFTS_API}/${selected}`).then(gift => { if (active) setDetail(gift) }, failure => { if (active) setError(errorMessage(failure)) })
+      void fetchGift<GiftProtection>(`${GIFTS_API}/protection`).then(config => { if (active) setProtection(config) }, () => undefined)
+    }
+    return () => { active = false }
+  }, [selected])
+  useEffect(() => { if (detail) focus.current?.focus() }, [detail])
+  if (selected) return <div className="gift-stack">
+    <button className="rsvp-button rsvp-secondary" onClick={() => { select(''); setDetail(undefined); setError('') }}>Voltar ao catálogo</button>
+    {error && <p role="alert">{error}</p>}
+    {!detail && !error && <p role="status">Carregando presente…</p>}
+    {detail && <>
+      <section className="content-panel">
+        <h2 tabIndex={-1} ref={focus}>{detail.title}</h2>
+        <p>{detail.description}</p><p>Valor sugerido {currency.format(detail.suggestedCents / 100)}</p>
+      </section>
+      <Declaration key={detail.id} giftId={detail.id} protection={protection} />
+      <PixInstructions key={detail.id} pix={detail.pix} />
+    </>}
+  </div>
+  return <div className="gift-stack">
+    {error && <p role="alert">{error}</p>}
+    {!items && !error && <p role="status">Carregando catálogo…</p>}
+    {items?.length === 0 && <section className="content-panel"><h2>Em preparação</h2><p>Ainda não há presentes publicados.</p></section>}
+    {items && items.length > 0 && <ul className="gift-grid">{items.map(gift => <li className="content-panel" key={gift.id}>
+      {gift.mediaId && <img className="gift-photo" src={`${GIFTS_API}/media/${gift.mediaId}`} alt={gift.alt ?? ''} loading="lazy" />}
+      <h2>{gift.title}</h2><p>{gift.description}</p><p>Valor sugerido {currency.format(gift.suggestedCents / 100)}</p>
+      <button className="rsvp-button" onClick={() => { setError(''); setDetail(undefined); select(gift.id) }} aria-label={`Ver presente ${gift.title}`}>Ver presente</button>
+    </li>)}</ul>}
+    {(offset > 0 || more) && <div className="gift-pagination">
+      <button className="rsvp-button" disabled={!offset} onClick={() => { setItems(undefined); setError(''); setOffset(offset - 24) }}>Anterior</button>
+      <button className="rsvp-button" disabled={!more || offset + 24 > 10000} onClick={() => { setItems(undefined); setError(''); setOffset(offset + 24) }}>Próxima</button>
+    </div>}
+  </div>
+}

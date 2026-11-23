@@ -21,7 +21,7 @@ function sessionCookie(url: URL, value: string, age: number): string {
   return `${cookieName(url)}=${value}; Path=${INVITATION_API}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
 }
 
-async function readSession(request: Request, url: URL): Promise<Session | undefined> {
+export async function readSession(request: Request, url: URL): Promise<Session | undefined> {
   const context = request.headers.get(RSVP_CONTEXT_HEADER) ?? ''
   if (!isOpaqueId(context)) return
   const prefix = `${cookieName(url)}=`

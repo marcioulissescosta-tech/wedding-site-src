@@ -1,6 +1,6 @@
 # Site de casamento de Luzia e Marcio
 
-O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O HANDOFF-004 adiciona o painel administrativo em um Worker separado. Os dois Workers compartilham o D1 emulado para convites e RSVP.
+O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O painel administrativo roda em um Worker separado. Os dois Workers usam D1 local para convites, RSVP e presentes e R2 local privado para imagens do catálogo.
 
 Baseline consultada em `wedding-site-sdd/main`: [`82525faa53451912e3e64caeb6dbb3a21e9e9f3d`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/82525faa53451912e3e64caeb6dbb3a21e9e9f3d).
 
@@ -30,7 +30,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 | `/evento` | Data, horário e local com «A definir». O mapa depende do endereço aprovado (DEC-010) |
 | `/hospedagem` | Espaço para hospedagem e transporte, com perguntas frequentes provisórias |
 | `/galeria` | Estado vazio enquanto as fotos aguardam aprovação |
-| `/presentes` | Apresentação da futura lista simbólica |
+| `/presentes` | Catálogo simbólico, declaração identificada e instruções Pix quando aprovadas |
 | `/privacidade` | Informações provisórias sobre o aviso e o encerramento do site (DEC-011) |
 | `/convite` | Orientação de acesso ou RSVP para a sessão ativa daquela aba |
 | `/convite/:token` | Entrada por link direto válido no formato da rota. O navegador limpa o caminho assim que o app inicia |
@@ -81,9 +81,11 @@ npm.cmd run dev:admin
 
 `dev:admin` compila os bundles separados em `admin/dist`, inicia o Worker em `127.0.0.1:5174` e abre um Chromium isolado. O processo auxiliar gera uma chave RSA efêmera, publica só o JWKS no loopback e injeta o JWT sintético apenas nas requisições desse contexto de navegador para o Worker. Feche o Chromium para encerrar a sessão local. A opção `npm.cmd run dev:admin -- --smoke` valida o painel em modo headless e termina automaticamente. Uma aba comum sem JWT recebe `403`.
 
-O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica `0001` e `0002` a um banco limpo ou adiciona `0002` a uma base existente. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
+O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica as migrations `0001` a `0003` ou só as pendentes. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
 
 O runbook descreve os bindings de Access, o contrato administrativo, a ordem da migration e as verificações que ainda exigem autorização em produção. [Runbook administrativo](docs/admin-access.md)
+
+O HANDOFF-005 usa `npm.cmd run dev:admin -- --dual` para testar aprovação de Pix com duas identidades sintéticas. [Operação local de presentes e Pix](docs/presentes-pix.md)
 
 ## Proposta visual para revisão
 

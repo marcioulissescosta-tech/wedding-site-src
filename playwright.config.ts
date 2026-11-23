@@ -3,12 +3,14 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 
 const baseURL = 'http://127.0.0.1:4173'
+const browserProject = { dependencies: ['api'] }
 const localRoot = resolve('.wrangler')
 mkdirSync(localRoot, { recursive: true })
 process.env.RSVP_TEST_STATE ??= mkdtempSync(join(localRoot, 'rsvp-test-'))
 
 export default defineConfig({
   testDir: './tests',
+  testIgnore: '**/admin/**',
   globalSetup: './tests/rsvp-setup.ts',
   use: { baseURL },
   webServer: {
@@ -17,30 +19,38 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: 'api', testMatch: ['health.spec.ts', 'rsvp.api.spec.ts'] },
+    // API tests also open the local SQLite database through a separate emulator process.
+    { name: 'api', workers: 1, testMatch: ['health.spec.ts', 'rsvp.api.spec.ts', 'gifts.api.spec.ts'] },
     {
       name: 'chromium',
-      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts'],
+      ...browserProject,
+      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
+    ...(process.env.TEST_EDGE === '1' ? [{ name: 'edge', ...browserProject, testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
+      use: { ...devices['Desktop Edge'], channel: 'msedge' as const } }] : []),
     {
       name: 'firefox',
-      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts'],
+      ...browserProject,
+      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts'],
+      ...browserProject,
+      testMatch: ['home.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
       use: { ...devices['Desktop Safari'] },
     },
     {
       name: 'android',
-      testMatch: ['home.mobile.spec.ts', 'rsvp.browser.spec.ts'],
+      ...browserProject,
+      testMatch: ['home.mobile.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
       use: { ...devices['Pixel 7'] },
     },
     {
       name: 'ios',
-      testMatch: ['home.mobile.spec.ts', 'rsvp.browser.spec.ts'],
+      ...browserProject,
+      testMatch: ['home.mobile.spec.ts', 'rsvp.browser.spec.ts', 'gifts.browser.spec.ts'],
       use: { ...devices['iPhone 13'] },
     },
   ],

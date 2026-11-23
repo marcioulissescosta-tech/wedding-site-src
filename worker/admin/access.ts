@@ -60,7 +60,9 @@ export function accessConfig(env: AccessBindings): AccessConfig | undefined {
 
 let keySource: { url: string; getKey: JWTVerifyGetKey } | undefined
 
-export async function authorize(request: Request, config: AccessConfig): Promise<string | undefined> {
+export interface AccessIdentity { actor: string; account: string; issuedAt: number }
+
+export async function authorize(request: Request, config: AccessConfig): Promise<AccessIdentity | undefined> {
   const assertion = request.headers.get(ACCESS_ASSERTION_HEADER)
   if (!assertion || assertion.length > 8192 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(assertion)) return
   if (keySource?.url !== config.jwks.href) {
@@ -81,6 +83,8 @@ export async function authorize(request: Request, config: AccessConfig): Promise
     if (!verifiedEmail || !config.allowlist.includes(verifiedEmail)
       || (payload.email_verified !== undefined && payload.email_verified !== true)) return
     if (typeof payload.sub !== 'string' || !/^[\w-]{1,128}$/.test(payload.sub)) return
-    return tokenHash(`${config.issuer}\n${payload.sub}`)
+    const [actor, account] = await Promise.all([tokenHash(`${config.issuer}\n${payload.sub}`),
+      tokenHash(`${config.issuer}\n${verifiedEmail}`)])
+    return { actor, account, issuedAt: Number(payload.iat) * 1000 }
   } catch { return }
 }

@@ -33,7 +33,7 @@ const availableInvitation = `i.state = 'ACTIVE' AND i.expires_at > ?3
   AND (e.shutdown_at IS NULL OR e.shutdown_at > ?3)
   AND (e.purge_deadline_at IS NULL OR e.purge_deadline_at > ?3)`
 
-const authorizedSession = `SELECT i.id, i.group_name, i.max_attendees, i.max_additional_guests, e.rsvp_deadline_at
+export const authorizedSession = `SELECT i.id, i.event_id, i.group_name, i.max_attendees, i.max_additional_guests, e.rsvp_deadline_at
   FROM invitation_sessions s JOIN invitations i ON i.id = s.invitation_id
   JOIN events e ON e.id = i.event_id
   WHERE s.context = ?1 AND s.session_hash = ?2 AND s.expires_at > ?3

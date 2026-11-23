@@ -1,16 +1,22 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const browserTests = ['browser.spec.ts', 'gifts.browser.spec.ts']
+const browserProject = { testMatch: browserTests, dependencies: ['admin-api'] }
+
 export default defineConfig({
   testDir: './tests/admin',
   outputDir: './test-results/admin',
   globalSetup: './tests/admin/setup.ts',
   use: { trace: 'off', video: 'off', screenshot: 'off' },
   projects: [
-    { name: 'admin-api', testMatch: 'api.spec.ts' },
-    { name: 'admin-chromium', testMatch: 'browser.spec.ts', use: devices['Desktop Chrome'] },
-    { name: 'admin-firefox', testMatch: 'browser.spec.ts', use: devices['Desktop Firefox'] },
-    { name: 'admin-webkit', testMatch: 'browser.spec.ts', use: devices['Desktop Safari'] },
-    { name: 'admin-android', testMatch: 'browser.spec.ts', use: devices['Pixel 7'] },
-    { name: 'admin-ios', testMatch: 'browser.spec.ts', use: devices['iPhone 13'] },
+    // API tests open the persisted emulator separately for assertions and fault injection.
+    { name: 'admin-api', workers: 1, testMatch: ['api.spec.ts', 'gifts.api.spec.ts'] },
+    { name: 'admin-chromium', ...browserProject, use: devices['Desktop Chrome'] },
+    ...(process.env.TEST_EDGE === '1' ? [{ name: 'admin-edge', ...browserProject,
+      use: { ...devices['Desktop Edge'], channel: 'msedge' as const } }] : []),
+    { name: 'admin-firefox', ...browserProject, use: devices['Desktop Firefox'] },
+    { name: 'admin-webkit', ...browserProject, use: devices['Desktop Safari'] },
+    { name: 'admin-android', ...browserProject, use: devices['Pixel 7'] },
+    { name: 'admin-ios', ...browserProject, use: devices['iPhone 13'] },
   ],
 })

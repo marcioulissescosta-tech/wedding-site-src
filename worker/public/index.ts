@@ -4,10 +4,12 @@ import { INVITATION_API, INVITATION_PAGE, invitationEntryToken } from '../../sha
 import { json, problem, sensitiveHeaders } from './responses'
 import { invitationApi } from './rsvp/api'
 import type { RsvpDatabase } from './rsvp/repository'
+import { GIFTS_API, INVITED_GIFTS_API } from '../../shared/gifts'
+import { publicGiftApi, type GiftPublicEnv } from '../gifts/public'
 
-interface PublicWorkerEnv {
+interface PublicWorkerEnv extends GiftPublicEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
-  DB: RsvpDatabase
+  DB: GiftPublicEnv['DB'] & RsvpDatabase
 }
 
 export default {
@@ -18,6 +20,7 @@ export default {
     if (pathname === HEALTH_PATH) {
       return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
     }
+    if (pathname.startsWith(`${GIFTS_API}/`) || pathname.startsWith(`${INVITED_GIFTS_API}/`)) return publicGiftApi(request, url, env)
     if (pathname.startsWith(`${INVITATION_API}/`)) return invitationApi(request, url, env.DB)
 
     const page = publicPath(pathname)

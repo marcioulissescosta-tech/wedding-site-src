@@ -1,0 +1,55 @@
+import { INVITATION_API } from './rsvp'
+
+export const GIFTS_API = '/api/gifts'
+export const INVITED_GIFTS_API = `${INVITATION_API}/gifts`
+export const ADMIN_GIFTS_API = '/api/admin/gifts'
+export const PIX_CONFIRMATION = 'CONFIRMO A CONFIGURAÇÃO PIX'
+export const IMAGE_MAX_BYTES = 3 * 1024 * 1024
+export const IMAGE_MAX_SIDE = 1200
+
+export interface Gift {
+  id: string
+  title: string
+  description: string
+  suggestedCents: number
+  mediaId: string | null
+  alt: string | null
+}
+
+export interface PixPublic {
+  key: string
+  receiver: string
+  city: string
+  copyCode: string
+  testOnly: boolean
+}
+
+export interface GiftDetail extends Gift { pix: PixPublic | null }
+export interface Sender { id: string; name: string }
+export interface GiftProtection { mode: 'local' | 'turnstile' | 'disabled'; siteKey?: string }
+
+export interface AdminGift extends Gift {
+  eventId: string
+  version: number
+  sortOrder: number
+  published: number
+  deletedAt: number | null
+}
+
+export interface GiftContributionRow {
+  id: string
+  giftId: string
+  title: string
+  senderName: string
+  mode: 'INVITED' | 'FREE'
+  declaredAt: number
+  status: 'DECLARED'
+}
+
+export interface PixAdmin {
+  version: number
+  current: { receiver: string; city: string; published: number; testOnly: number } | null
+  proposal: { id: string; receiver: string; city: string; published: number; createdAt: number; own: boolean } | null
+}
+
+export interface GiftAuditRow { id: number; action: string; targetId: string; actor: string; occurredAt: number; result: string }

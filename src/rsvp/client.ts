@@ -4,6 +4,12 @@ import {
 } from '../../shared/rsvp'
 
 const contextKey = 'rsvp-session-context'
+export function invitationContext(): string | undefined {
+  try {
+    const saved = sessionStorage.getItem(contextKey)
+    return saved && isOpaqueId(saved) ? saved : undefined
+  } catch { return }
+}
 let context: string | undefined
 let entryToken: string | undefined
 let exchange: Promise<void> | undefined

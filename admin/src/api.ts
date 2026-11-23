@@ -9,6 +9,10 @@ const messages: Record<string, string> = {
   additional_limit: 'O limite de acompanhantes adicionais foi atingido.',
   export_too_large: 'A exportação excedeu 2.000 linhas. Restrinja os filtros e tente novamente.',
   not_found: 'Registro indisponível.',
+  invalid_image: 'Escolha uma imagem válida PNG, JPEG ou WebP de até 3 MB e informe o texto alternativo.',
+  pix_session_stale: 'A sessão Access é antiga para editar Pix. Entre novamente antes de continuar.',
+  pix_production_locked: 'A configuração Pix está bloqueada até a validação de produção.',
+  media_cleanup_pending: 'Algumas imagens ainda aguardam limpeza. Tente novamente mais tarde.',
 }
 
 export function messageFor(error: unknown) {
