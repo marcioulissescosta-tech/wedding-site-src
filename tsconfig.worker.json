@@ -4,5 +4,5 @@
     "lib": ["ES2022", "WebWorker"],
     "types": []
   },
-  "include": ["worker/public", "shared"]
+  "include": ["worker", "shared"]
 }

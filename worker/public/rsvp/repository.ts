@@ -76,7 +76,7 @@ export class RsvpRepository {
       WITH authorized AS (${authorizedSession})
       SELECT a.group_name, a.max_attendees, a.max_additional_guests, a.rsvp_deadline_at,
         g.id AS guest_id, g.display_name, g.guest_type, g.rsvp_status, g.version
-      FROM authorized a LEFT JOIN guests g ON g.invitation_id = a.id AND g.removed_at IS NULL
+      FROM authorized a LEFT JOIN guests g ON g.invitation_id = a.id AND g.removed_at IS NULL AND g.admin_removed = 0
       ORDER BY g.guest_type DESC, g.created_at, g.id
     `).bind(session.context, session.hash, now).all<InvitationRow>()
     const invitation = results[0]
@@ -113,7 +113,7 @@ export class RsvpRepository {
     const row = await this.db.prepare(`
       WITH authorized AS (${authorizedSession})
       UPDATE guests SET ${assignments[change.action]}, updated_at = ?3, version = version + 1
-      WHERE invitation_id IN (${writableInvitation}) AND id = ?4 AND version = ?5 AND removed_at IS NULL
+      WHERE invitation_id IN (${writableInvitation}) AND id = ?4 AND version = ?5 AND removed_at IS NULL AND admin_removed = 0
         AND (?7 = 'respond' OR guest_type = 'ADDITIONAL')
         AND (?7 <> 'respond' OR ?6 <> 'CONFIRMED' OR display_name IS NOT NULL)
       RETURNING id

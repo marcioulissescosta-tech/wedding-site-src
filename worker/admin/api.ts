@@ -1,0 +1,142 @@
+import { ADMIN_API } from '../../shared/admin'
+import { INVITATION_PAGE, isOpaqueId } from '../../shared/rsvp'
+import { json, problem, sensitiveHeaders } from '../public/responses'
+import { createToken, tokenHash } from '../public/rsvp/security'
+import { exactFields, guestName, readJson } from '../public/rsvp/validation'
+import { rsvpCsv } from './csv'
+import { CSV_LIMIT, eventId, exportFilters, instant, integer, inviteFields, inviteState, pagination, registeredNames, search, status, type Fields } from './inputs'
+import { AdminRepository, type AdminDatabase } from './repository'
+
+const invitationKeys = ['groupName', 'expiresAt', 'maxAttendees', 'maxAdditionalGuests']
+const invalid = () => problem(400, 'invalid_input')
+const missing = () => problem(404, 'not_found')
+const conflict = () => problem(409, 'mutation_conflict')
+const editResult = (saved: boolean) => saved ? new Response(null, { status: 204, headers: sensitiveHeaders }) : conflict()
+
+function issueResponse(id: string, token: string, origin: string, code: number) {
+  return json({ id, link: `${origin}${INVITATION_PAGE}#${token}` }, code)
+}
+
+async function read(repo: AdminRepository, parts: string[], query: URLSearchParams): Promise<Response> {
+  const [collection, id, child] = parts
+  if (parts.length === 1 && !query.size) {
+    if (collection === 'summary') return json(await repo.summary())
+    if (collection === 'events') return json((await repo.events()).results)
+    if (collection === 'session') return json({ authenticated: true })
+  }
+  if (parts.length === 1 && collection === 'invitations') {
+    const page = pagination(query, ['q', 'state'])
+    const q = search(query.get('q'))
+    const state = query.get('state')
+    if (!page || q === undefined || (state !== null && !inviteState(state))) return invalid()
+    return json(await repo.invitations(q, state, page))
+  }
+  if (parts.length === 1 && collection === 'audit') {
+    const page = pagination(query, ['invitationId'])
+    const target = query.get('invitationId')
+    if (!page || (target !== null && !isOpaqueId(target))) return invalid()
+    return json(await repo.history(target, page))
+  }
+  if (collection === 'invitations' && id && isOpaqueId(id)) {
+    if (parts.length === 2 && !query.size) {
+      const invitation = await repo.invitation(id)
+      return invitation ? json(invitation) : missing()
+    }
+    if (parts.length === 3 && child === 'guests') {
+      const page = pagination(query, ['status'])
+      const selected = query.get('status')
+      if (!page || (selected !== null && !status(selected))) return invalid()
+      return json(await repo.guests(id, selected, page))
+    }
+  }
+  return missing()
+}
+
+async function create(repo: AdminRepository, parts: string[], fields: Fields, now: number, origin: string): Promise<Response> {
+  const [collection, id, child] = parts
+  if (parts.length === 1 && collection === 'invitations') {
+    const settings = inviteFields(fields)
+    const names = registeredNames(fields.registered)
+    if (!settings || settings.expiresAt <= now || !names || !eventId(fields.eventId)
+      || !exactFields(fields, [...invitationKeys, 'registered', 'eventId'])) return invalid()
+    if (!(await repo.mayCreate(fields.eventId))) return missing()
+    const invitationId = crypto.randomUUID()
+    const token = createToken()
+    await repo.create(invitationId, fields.eventId, settings, names, await tokenHash(token))
+    return issueResponse(invitationId, token, origin, 201)
+  }
+  if (parts.length === 1 && collection === 'export') {
+    const filters = exportFilters(fields)
+    if (!filters) return invalid()
+    const rows = await repo.export(filters, CSV_LIMIT)
+    if (!rows) return problem(409, 'export_too_large')
+    return new Response(rsvpCsv(rows), { headers: { ...sensitiveHeaders, 'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="rsvp.csv"' } })
+  }
+  if (collection !== 'invitations' || parts.length !== 3 || !id || !isOpaqueId(id)) return missing()
+  if (child === 'guests') {
+    const name = guestName(fields.name)
+    const { type } = fields
+    if (!name || (type !== 'REGISTERED' && type !== 'ADDITIONAL') || !exactFields(fields, ['name', 'type'])) return invalid()
+    return (await repo.addGuest(id, name, type)) ? json({ saved: true }, 201) : conflict()
+  }
+  if (child === 'revoke') {
+    if (!exactFields(fields, ['version']) || !integer(fields.version, 1)) return invalid()
+    return editResult(await repo.revoke(id, fields.version))
+  }
+  if (child === 'rotate') {
+    const expiresAt = fields.expiresAt === null ? null : instant(fields.expiresAt)
+    if (!exactFields(fields, ['version', 'expiresAt']) || !integer(fields.version, 1) || expiresAt === undefined
+      || (expiresAt !== null && expiresAt <= now)) return invalid()
+    const token = createToken()
+    return (await repo.rotate(id, fields.version, await tokenHash(token), expiresAt)) ? issueResponse(id, token, origin, 200) : conflict()
+  }
+  return missing()
+}
+
+async function edit(repo: AdminRepository, parts: string[], fields: Fields): Promise<Response> {
+  const [collection, id, child, guest] = parts
+  if (collection === 'events' && parts.length === 3 && id && eventId(id) && child === 'deadline') {
+    const deadline = instant(fields.deadline)
+    if (!exactFields(fields, ['version', 'deadline']) || !integer(fields.version, 1) || deadline === undefined) return invalid()
+    return editResult(await repo.deadline(id, fields.version, deadline))
+  }
+  if (collection !== 'invitations' || !id || !isOpaqueId(id)) return missing()
+  if (parts.length === 2) {
+    const settings = inviteFields(fields)
+    if (!settings || !exactFields(fields, [...invitationKeys, 'version']) || !integer(fields.version, 1)) return invalid()
+    return editResult(await repo.update(id, fields.version, settings))
+  }
+  if (parts.length !== 4 || child !== 'guests' || !guest || !isOpaqueId(guest)) return missing()
+  if (!integer(fields.version, 1)) return invalid()
+  if (fields.action === 'remove') {
+    if (!exactFields(fields, ['version', 'action'])) return invalid()
+    return editResult(await repo.removeGuest(id, guest, fields.version))
+  }
+  const name = fields.name === null ? null : guestName(fields.name)
+  const replace = fields.action === 'replace'
+  if ((fields.action !== 'update' && !replace) || !exactFields(fields, ['version', 'action', 'name', 'status'])
+    || name === undefined || !status(fields.status) || (name === null && fields.status === 'CONFIRMED')
+    || (replace && (!name || fields.status !== 'PENDING'))) return invalid()
+  return editResult(await repo.updateGuest(id, guest, fields.version, name, fields.status, replace))
+}
+
+export async function adminApi(request: Request, url: URL, db: AdminDatabase, actor: string, publicOrigin: string) {
+  const parts = url.pathname.slice(ADMIN_API.length + 1).split('/')
+  const now = Date.now()
+  const repo = new AdminRepository(db, actor, now)
+  try {
+    if (request.method === 'GET') return await read(repo, parts, url.searchParams)
+    if (request.method !== 'POST' && request.method !== 'PATCH') return problem(405, 'method_not_allowed', { Allow: 'GET, POST, PATCH' })
+    if (request.headers.get('origin') !== url.origin) return problem(403, 'request_denied')
+    if (url.search) return invalid()
+    const fields = await readJson(request, 32 * 1024)
+    if (!fields) return invalid()
+    return request.method === 'POST' ? await create(repo, parts, fields, now, publicOrigin) : await edit(repo, parts, fields)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (message.includes('rsvp_additional_limit')) return problem(409, 'additional_limit')
+    if (message.includes('rsvp_confirmed_limit')) return problem(409, 'attendee_limit')
+    return problem(503, 'temporarily_unavailable')
+  }
+}

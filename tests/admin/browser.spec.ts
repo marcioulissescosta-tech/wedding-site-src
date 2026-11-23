@@ -1,0 +1,85 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
+import { isInvitationToken } from '../../shared/rsvp'
+import { fixture, runtime } from './helpers'
+
+test('manages a group and RSVP with keyboard or touch and responsive forms', async ({ page, hasTouch }, info) => {
+  const { origin, credentials } = runtime()
+  const synthetic = fixture(info.project.name)
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto(origin)
+  await expect(page.getByRole('heading', { name: 'Administração do casamento' })).toBeVisible()
+  await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Pular para o painel' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Sair pelo Access' })).toHaveAttribute('href', '/cdn-cgi/access/logout')
+
+  const groupName = `Grupo de teste ${info.project.name}`
+  const create = page.getByRole('region', { name: 'Novo convite' })
+  await create.getByLabel('Evento', { exact: true }).selectOption(synthetic.eventId)
+  await create.getByLabel('Nome do grupo').fill(groupName)
+  await create.getByLabel('Expiração do convite (ISO)').fill('data inválida')
+  await create.getByLabel('Limite de presenças').fill('1')
+  await create.getByLabel('Vagas adicionais').fill('1')
+  await create.getByLabel('Participantes nominais (um nome por linha)').fill('Nominal síntese A\nNominal síntese B')
+  await activate(create.getByRole('button', { name: 'Criar convite' }))
+  await expect(page.getByRole('alert')).toContainText('Confira os valores')
+  await create.getByLabel('Expiração do convite (ISO)').fill(new Date(Date.now() + 3_600_000).toISOString())
+  await activate(create.getByRole('button', { name: 'Criar convite' }))
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  const link = await dialog.getByLabel('Link de acesso').inputValue()
+  expect(isInvitationToken(new URL(link).hash.slice(1))).toBe(true)
+  expect(await page.evaluate(value => !location.href.includes(value) && !Object.values(localStorage).includes(value)
+    && !Object.values(sessionStorage).includes(value), link)).toBe(true)
+  await activate(dialog.getByRole('button', { name: 'Fechar link' }))
+  await expect(page.getByLabel('Link de acesso')).toHaveCount(0)
+
+  await page.getByLabel('Buscar grupo').fill(groupName)
+  await activate(page.getByRole('button', { name: 'Buscar', exact: true }))
+  await activate(page.getByRole('button', { name: `Abrir grupo ${groupName}` }))
+  const detail = page.getByRole('region', { name: 'Editar grupo' })
+  await expect(detail.getByRole('heading', { name: 'Participantes e RSVP' })).toBeVisible()
+  await expect(detail.getByRole('heading', { name: 'Editar grupo' })).toBeFocused()
+  for (const width of [320, 375, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 780 })
+  const guest = detail.locator('details').filter({ hasText: 'Nominal síntese A' })
+  const disclosure = guest.locator('summary')
+  if (hasTouch) await disclosure.tap()
+  else { await disclosure.focus(); await page.keyboard.press('Enter') }
+  await guest.getByLabel('Resposta do participante').selectOption('CONFIRMED')
+  await activate(guest.getByRole('button', { name: 'Salvar participante' }))
+  await expect(guest.locator('summary')).toContainText('Confirmado')
+  await detail.getByLabel('Filtrar respostas do grupo').selectOption('CONFIRMED')
+  await expect(detail.locator('details')).toHaveCount(1)
+
+  await activate(detail.getByRole('button', { name: 'Rotacionar link' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Rotacionar link?')
+  await activate(dialog.getByRole('button', { name: 'Confirmar' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Link do convite')
+  const rotated = await dialog.getByLabel('Link de acesso').inputValue()
+  expect(rotated !== link && isInvitationToken(new URL(rotated).hash.slice(1))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await activate(detail.getByRole('button', { name: 'Revogar convite' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Revogar convite?')
+  await activate(dialog.getByRole('button', { name: 'Cancelar' }))
+  await expect(detail.getByRole('button', { name: 'Revogar convite' })).toBeVisible()
+
+  await page.getByLabel('Respostas para exportar').selectOption('CONFIRMED')
+  await activate(page.getByRole('button', { name: 'Exportar CSV' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Exportar respostas?')
+  const download = page.waitForEvent('download')
+  await activate(dialog.getByRole('button', { name: 'Confirmar' }))
+  expect((await download).suggestedFilename()).toBe('rsvp.csv')
+  await expect(page.getByRole('region', { name: 'Auditoria' }).getByRole('heading', { name: 'INVITE_ROTATE' }).first()).toBeVisible()
+})
