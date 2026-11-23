@@ -175,6 +175,25 @@
   .faq summary { @apply min-h-11 cursor-pointer rounded-sm py-3 font-semibold text-ink; }
   .faq details p { @apply pb-4 leading-relaxed; }
 
+  .rsvp-panel > * + * { @apply mt-5; }
+  .rsvp-panel { overflow-wrap: anywhere; }
+  .rsvp-message { @apply rounded-sm border border-line bg-sage px-4 py-3 text-ink; }
+  .rsvp-guests { @apply mt-4 grid gap-3; }
+  .rsvp-guests:empty { @apply hidden; }
+  .rsvp-guest { @apply min-w-0 rounded-sm border border-line p-4; }
+  .rsvp-guest h3 { @apply font-serif text-xl text-ink; }
+  .rsvp-guest p { @apply mt-1; }
+  .rsvp-form { @apply mt-4 grid min-w-0 gap-2; }
+  .rsvp-form label { @apply font-semibold text-ink; }
+  .rsvp-form input, .rsvp-form select {
+    @apply min-h-11 w-full min-w-0 rounded-sm border border-accent bg-panel px-3 py-2 text-base text-ink;
+  }
+  .rsvp-form select { @apply max-w-full; }
+  .rsvp-button {
+    @apply min-h-11 w-fit cursor-pointer rounded-sm bg-accent px-4 py-2 font-semibold text-panel hover:bg-ink disabled:cursor-default disabled:bg-sage disabled:text-copy;
+  }
+  .rsvp-secondary { @apply mt-3 border border-accent bg-panel text-accent hover:bg-sage; }
+
   .site-footer { @apply bg-ink text-paper; }
 
   .footer-inner {

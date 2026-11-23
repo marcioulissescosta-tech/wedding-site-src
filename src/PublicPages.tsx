@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
+import { RsvpPanel } from './rsvp/RsvpPanel'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -8,7 +9,7 @@ const highlights = [
   { href: '/hospedagem', description: 'Orientações para planejar a viagem e a estadia.' },
   { href: '/galeria', description: 'O espaço reservado às fotografias que forem aprovadas.' },
   { href: '/presentes', description: 'Informações sobre a lista simbólica.' },
-  { href: '/convite', description: 'Consulta e confirmação de presença em preparação.' },
+  { href: '/convite', description: 'Consulte seu grupo e responda pelo link do convite.' },
 ] as const
 
 export function HomePage() {
@@ -155,7 +156,7 @@ function PrivacyPage() {
 function InvitationPage() {
   return (
     <Page title="Meu convite">
-      <Placeholder><p>A consulta ao convite e a confirmação de presença ainda estão indisponíveis.</p></Placeholder>
+      <RsvpPanel />
     </Page>
   )
 }

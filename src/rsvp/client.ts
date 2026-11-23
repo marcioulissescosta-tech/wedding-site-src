@@ -1,0 +1,101 @@
+import {
+  INVITATION_API, INVITATION_PAGE, RSVP_CONTEXT_HEADER, invitationEntryToken, isInvitationToken, isOpaqueId,
+  type GuestChange, type InvitationView,
+} from '../../shared/rsvp'
+
+const contextKey = 'rsvp-session-context'
+let context: string | undefined
+let entryToken: string | undefined
+let exchange: Promise<void> | undefined
+
+export class RsvpError extends Error {
+  constructor(readonly code: string) {
+    super(code)
+  }
+}
+
+function rememberContext(value?: string) {
+  context = value
+  try {
+    if (value) sessionStorage.setItem(contextKey, value)
+    else sessionStorage.removeItem(contextKey)
+  } catch {
+    // When storage is blocked, the current document can still use the session.
+  }
+}
+
+export function prepareInvitationEntry() {
+  const { pathname, hash, search } = window.location
+  const pathToken = invitationEntryToken(pathname)
+  const hasInvitationFragment = [INVITATION_PAGE, `${INVITATION_PAGE}/`].includes(pathname)
+    && Boolean(hash) && hash !== '#conteudo'
+  if (pathToken || hasInvitationFragment) {
+    entryToken = pathToken ?? hash.slice(1)
+    history.replaceState(null, '', INVITATION_PAGE)
+    rememberContext()
+  } else if (pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
+    if (search) history.replaceState(null, '', INVITATION_PAGE + hash)
+    try {
+      const saved = sessionStorage.getItem(contextKey)
+      if (saved && isOpaqueId(saved)) context = saved
+    } catch {
+      // The application remains usable from the original invitation link.
+    }
+  }
+}
+
+async function request(path: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(options.headers)
+  if (context) headers.set(RSVP_CONTEXT_HEADER, context)
+  const response = await fetch(`${INVITATION_API}${path}`, {
+    ...options, headers, mode: 'same-origin', credentials: 'same-origin',
+    // Only the origin is sent to our API. Firefox/WebKit null the Origin header
+    // on same-origin writes when the request policy is no-referrer.
+    cache: 'no-store', redirect: 'error', referrerPolicy: 'origin',
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({})) as { error?: string }
+    if (problem.error === 'invitation_unavailable') rememberContext()
+    throw new RsvpError(problem.error ?? 'temporarily_unavailable')
+  }
+  return response
+}
+
+async function exchangeToken(token: string): Promise<void> {
+  if (!isInvitationToken(token)) throw new RsvpError('invitation_unavailable')
+  const response = await request('/session', {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  })
+  const result = await response.json() as { context: string }
+  rememberContext(result.context)
+}
+
+export async function loadInvitation(): Promise<InvitationView | null> {
+  if (entryToken !== undefined) {
+    exchange = exchangeToken(entryToken)
+    entryToken = undefined
+  }
+  await exchange
+  if (!context) return null
+  return (await request('/current')).json() as Promise<InvitationView>
+}
+
+export async function saveGuest(name: string): Promise<void> {
+  await request('/guests', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+  })
+}
+
+export async function changeGuest(id: string, change: GuestChange): Promise<void> {
+  await request(`/guests/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+  })
+}
+
+export async function leaveInvitation(): Promise<void> {
+  try {
+    if (context) await request('/session', { method: 'DELETE' })
+  } finally {
+    rememberContext()
+  }
+}

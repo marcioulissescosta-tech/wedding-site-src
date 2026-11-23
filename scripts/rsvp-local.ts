@@ -1,0 +1,32 @@
+import { createFixtureRuntime, HOUR, seedGroup } from './rsvp-fixtures.ts'
+
+async function main() {
+  const command = process.argv[2]
+  if (!['seed', 'reset'].includes(command)) throw new Error('Comando local inválido.')
+  const runtime = createFixtureRuntime()
+  try {
+    const db = await runtime.getD1Database('DB')
+    if (command === 'reset') {
+      await db.prepare("DELETE FROM events WHERE id GLOB 'fixture-*'").run()
+      console.log('Registros fictícios locais removidos.')
+      return
+    }
+    const now = Date.now()
+    const fixtures = await Promise.all([
+      seedGroup(db, 'aberto', { now }),
+      seedGroup(db, 'somente leitura', { now, deadline: now - HOUR }),
+      seedGroup(db, 'revogado', { now, state: 'REVOKED' }),
+      seedGroup(db, 'expirado', { now, expiry: now - HOUR }),
+      seedGroup(db, 'independente', { now, guests: [{ name: 'Pessoa fictícia C', type: 'REGISTERED' }] }),
+    ])
+    console.log('Links fictícios apenas para uso neste terminal local.')
+    for (const { groupName, token } of fixtures) console.log(`${groupName}  http://127.0.0.1:5173/convite#${token}`)
+  } finally {
+    await runtime.dispose()
+  }
+}
+
+void main().catch(() => {
+  console.error('Não foi possível preparar as fixtures locais. Execute npm run db:migrate e confira a configuração local.')
+  process.exitCode = 1
+})

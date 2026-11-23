@@ -1,36 +1,39 @@
 import { HEALTH_PATH, healthResponse } from '../../shared/health'
 import { publicPath } from '../../shared/publicRoutes'
+import { INVITATION_API, INVITATION_PAGE, invitationEntryToken } from '../../shared/rsvp'
+import { json, problem, sensitiveHeaders } from './responses'
+import { invitationApi } from './rsvp/api'
+import type { RsvpDatabase } from './rsvp/repository'
 
 interface PublicWorkerEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
-}
-
-const headers = {
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
+  DB: RsvpDatabase
 }
 
 export default {
-  fetch(request: Request, env: PublicWorkerEnv): Response | Promise<Response> {
-    const { pathname } = new URL(request.url)
+  async fetch(request: Request, env: PublicWorkerEnv): Promise<Response> {
+    const url = new URL(request.url)
+    const { pathname } = url
 
-    if (pathname !== HEALTH_PATH) {
-      // Only the declared public pages can resolve to the React shell.
-      if (publicPath(pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
-        return env.ASSETS.fetch(new Request(new URL('/', request.url), { method: request.method }))
+    if (pathname === HEALTH_PATH) {
+      return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
+    }
+    if (pathname.startsWith(`${INVITATION_API}/`)) return invitationApi(request, url, env.DB)
+
+    const page = publicPath(pathname)
+    const invitation = page === INVITATION_PAGE || invitationEntryToken(pathname) !== undefined
+    if ((page || invitation) && (request.method === 'GET' || request.method === 'HEAD')) {
+      const asset = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }))
+      if (!invitation) return asset
+      const headers = new Headers(asset.headers)
+      for (const [key, value] of Object.entries(sensitiveHeaders)) headers.set(key, value)
+      headers.set('X-Robots-Tag', 'noindex, nofollow')
+      headers.set('X-Frame-Options', 'DENY')
+      if (url.protocol === 'https:') {
+        headers.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
       }
-
-      return Response.json({ error: 'not_found' }, { status: 404, headers })
+      return new Response(asset.body, { status: asset.status, headers })
     }
-
-    if (request.method !== 'GET') {
-      return Response.json(
-        { error: 'method_not_allowed' },
-        { status: 405, headers: { ...headers, Allow: 'GET' } },
-      )
-    }
-
-    return Response.json(healthResponse, { headers })
+    return problem(404, 'not_found')
   },
 }

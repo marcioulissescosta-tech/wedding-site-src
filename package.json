@@ -14,7 +14,10 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
     "lint": "eslint .",
     "test": "playwright test",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:seed": "node scripts/rsvp-local.ts seed",
+    "db:reset": "node scripts/rsvp-local.ts reset"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -30,6 +33,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "eslint": "10.15.0",
+    "miniflare": "5.20261117.0-beta",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
