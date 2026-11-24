@@ -63,7 +63,7 @@ async function exclusive(task: () => Promise<void>) {
   try { writeFileSync(lease, JSON.stringify({ pid: process.pid }), { flag: 'wx', mode: 0o600 }) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST')
-      throw new Error('A demonstração está em uso. Encerre com demo:stop ou siga a recuperação no guia.', { cause: error })
+      throw new Error('Há um controle local registrado. Execute npm.cmd run demo:stop antes de tentar novamente.', { cause: error })
     throw error
   }
   try { await task() } finally { unlinkSync(lease) }
@@ -86,15 +86,57 @@ async function requestControl(route: string, method: 'POST' | 'GET') {
   const local = readControl()
   const response = await fetch(local.portal + route, {
     method, headers: { 'X-Demo-Control': local.key }, redirect: 'error', signal: AbortSignal.timeout(35_000),
-  }).catch(cause => { throw new Error('Controle indisponível. Confira o terminal que iniciou a demonstração.', { cause }) })
+  }).catch(cause => { throw new Error('Controle indisponível. Confira o terminal original ou execute npm.cmd run demo:stop.', { cause }) })
   if (!response.ok) throw new Error('O controle local não conseguiu concluir o comando.')
   return { local, response }
+}
+
+function readLease() {
+  try { return readFileSync(lease, 'utf8') }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    return undefined
+  }
+}
+
+function releaseStaleControl(snapshot: string) {
+  const { pid } = JSON.parse(snapshot) as { pid: number }
+  if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Não foi possível validar o processo do controle antigo.')
+  try { process.kill(pid, 0); return false }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+  if (readLease() !== snapshot) throw new Error('O controle mudou durante a recuperação. Tente novamente.')
+  try { unlinkSync(control) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+  unlinkSync(lease)
+  console.log('Controle antigo liberado. O banco e os objetos permanecem preservados.')
+  return true
 }
 
 async function waitForStop() {
   const limit = Date.now() + 30_000
   while (existsSync(lease) && Date.now() < limit) await new Promise(resolve => setTimeout(resolve, 200))
   if (existsSync(lease)) throw new Error('O encerramento ainda não terminou. Confira o terminal original.')
+}
+
+async function stop() {
+  init()
+  const snapshot = readLease()
+  if (snapshot === undefined) {
+    console.log('A demonstração já está parada. Estado preservado.')
+    return
+  }
+  if (releaseStaleControl(snapshot)) return
+  try {
+    await requestControl('/stop', 'POST')
+    await waitForStop()
+  } catch (cause) {
+    const current = readLease()
+    if (current === snapshot) {
+      if (releaseStaleControl(snapshot)) return
+      throw new Error('O processo da demonstração ainda está ativo. Verifique se está inicializando ou use Ctrl+C no terminal original.', { cause })
+    }
+    if (current !== undefined) throw new Error('Outra execução assumiu o controle local. Confira o terminal antes de tentar novamente.', { cause })
+  }
+  console.log('Demonstração encerrada. Estado preservado.')
 }
 
 async function start() {
@@ -132,13 +174,9 @@ async function main() {
       console.log(`Pronto para homologação local\nRoteiro ${local.portal}\nSite ${local.site}\nPainel ${local.admin}`)
       break
     }
-    case 'stop':
-      await requestControl('/stop', 'POST')
-      await waitForStop()
-      console.log('Demonstração encerrada. Estado preservado.')
-      break
+    case 'stop': await stop(); break
     case 'restart':
-      if (existsSync(lease)) { await requestControl('/stop', 'POST'); await waitForStop() }
+      if (existsSync(lease)) await stop()
       await start()
       break
     case 'open':
@@ -161,16 +199,9 @@ async function main() {
     case 'recover': {
       if (!flags.has('--confirm')) throw new Error('Confira se o terminal antigo terminou. Use demo:recover -- --confirm para liberar somente o controle.')
       init()
-      if (!existsSync(lease)) { console.log('O controle local já está livre.'); break }
-      const snapshot = readFileSync(lease, 'utf8')
-      const { pid } = JSON.parse(snapshot) as { pid: number }
-      if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Não foi possível validar o processo do controle antigo.')
-      try { process.kill(pid, 0); throw new Error('O processo registrado ainda existe. Encerre-o pelo terminal original.') }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
-      if (readFileSync(lease, 'utf8') !== snapshot) throw new Error('O controle mudou durante a recuperação.')
-      if (existsSync(control)) unlinkSync(control)
-      unlinkSync(lease)
-      console.log('Controle antigo liberado. O banco e os objetos permanecem preservados.')
+      const snapshot = readLease()
+      if (snapshot === undefined) { console.log('O controle local já está livre.'); break }
+      if (!releaseStaleControl(snapshot)) throw new Error('O processo registrado ainda existe. Encerre-o pelo terminal original.')
       break
     }
     case 'smoke': {

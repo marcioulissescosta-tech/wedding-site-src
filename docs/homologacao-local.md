@@ -47,7 +47,7 @@ Se o Chromium estiver ausente, instale-o uma vez com `npx.cmd playwright install
 | `npm.cmd run demo:setup` | Verifica ferramentas, aplica migrations locais e inicializa fixtures se ainda não existirem. |
 | `npm.cmd run demo:status` | Verifica os dois Workers, autenticação sintética e recusa anônima, migrations D1, os dois buckets R2 e disponibilidade do fake de IA. |
 | `npm.cmd run demo:open` | Reabre as janelas em perfis novos. Guarde antes alterações de formulário e links emitidos na sessão atual. |
-| `npm.cmd run demo:stop` | Encerra serviços e janelas pelo controle local. Também é possível usar Ctrl+C no terminal que iniciou a demo. |
+| `npm.cmd run demo:stop` | Encerra serviços e janelas. Se o processo já terminou, libera o controle abandonado e preserva D1/R2. Também é possível usar Ctrl+C no terminal original. |
 | `npm.cmd run demo:restart` | Encerra a execução anterior e abre outra com o mesmo estado D1/R2. As sessões da aba são novas. |
 | `npm.cmd run demo:reset -- --confirm` | Com a demo parada, substitui os registros dos eventos `fixture-demo-*` e seus objetos, rotaciona os atalhos fictícios e preserva dados fora desse prefixo. As cotas globais mantêm sua janela. |
 | `npm.cmd run demo:smoke` | Exercita os fluxos integrados em Chromium com D1/R2 descartáveis. Use `-- --headed` para assistir. |
@@ -57,6 +57,6 @@ O estado manual fica em `.wrangler/demo/state`. Use somente os comandos da demo 
 
 - Se aparecer **porta ocupada**, encerre o processo que está usando a porta ou tente novamente. O emissor local da identidade usa uma porta preservada com o estado para que as duas contas mantenham a mesma referência de auditoria entre reinícios.
 - Se faltar migration, pare a demo e execute `demo:setup`. Em erro de acesso a arquivos no Windows, confira as permissões do diretório e feche processos que estejam usando o estado. Se o `npm ci` indicar arquivo bloqueado em `node_modules`, encerre também os servidores Vite desse repositório antes de tentar novamente. Evite pastas redirecionadas por atalhos.
-- Se o terminal for encerrado abruptamente, verifique que o processo antigo parou e execute `npm.cmd run demo:recover -- --confirm`. A recuperação verifica o PID sem enviar sinal e libera só o controle. Para um banco corrompido, mantenha uma cópia de `.wrangler/demo` com os serviços parados antes de tentar recriar um estado.
+- Se o terminal for encerrado abruptamente, execute `npm.cmd run demo:stop` antes de rodar `demo:setup` ou `demo:start`. O comando verifica o PID sem enviar sinal e libera o controle se o processo terminou. `npm.cmd run demo:recover -- --confirm` também permite liberar apenas o controle abandonado. Para um banco corrompido, mantenha uma cópia de `.wrangler/demo` com os serviços parados antes de tentar recriar um estado.
 
 O diagnóstico comprova apenas a disponibilidade local. Mantenha a demo em loopback. Acesso por celular físico via LAN, domínio, implantação, serviços Cloudflare, Google/MFA e meios de pagamento reais exigem uma decisão e configuração separadas. As suítes usam navegadores de desktop e emulação Android/iOS. A homologação visual e funcional é uma etapa dos noivos.
