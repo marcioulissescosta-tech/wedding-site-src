@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryContent } from '../shared/siteContent'
+
+export function useSiteContent() {
+  const [site, setSite] = useState<SiteContent>({})
+  useEffect(() => {
+    let active = true
+    let pending: AbortController | undefined
+    function refresh() {
+      pending?.abort()
+      const request = new AbortController()
+      pending = request
+      void fetch(CONTENT_API, { signal: request.signal, cache: 'no-store', credentials: 'omit', mode: 'same-origin', redirect: 'error' })
+        .then(response => response.ok ? response.json() as Promise<SiteContent> : {})
+        .then(result => { if (active && !request.signal.aborted) setSite(result) })
+        .catch(() => { if (active && !request.signal.aborted) setSite({}) })
+    }
+    const visible = () => { if (!document.hidden) refresh() }
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', visible)
+    refresh()
+    return () => {
+      active = false
+      pending?.abort()
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [])
+  return site
+}
+
+export function StoryBlocks({ content }: { content: StoryContent }) {
+  return <div className="content-sections">{content.blocks.map(({ title, body }, index) =>
+    <section className="content-panel" key={index}><h2>{title}</h2><p className="editorial-text">{body}</p></section>)}</div>
+}
+
+export function EventInformation({ content }: { content?: EventPublic }) {
+  const details = content?.details
+  return <section className="content-panel" aria-label="Informações do evento">
+    <h2>Informações do evento</h2>
+    <dl className="event-details">
+      <div><dt>Data e horário</dt><dd>{details ? <time dateTime={new Date(details.eventAt).toISOString()}>
+        {eventDate(details.eventAt, details.timeZone)} ({details.timeZone})
+      </time> : 'A definir'}</dd></div>
+      <div><dt>Local</dt><dd>{details ? <>{details.venue}<br />{details.address}</> : 'A definir'}</dd></div>
+    </dl>
+    {details?.mapUrl ? <a className="text-link" href={details.mapUrl} target="_blank" rel="noopener noreferrer">Abrir endereço no mapa (link externo)</a>
+      : <p>O mapa ficará disponível após a aprovação do endereço.</p>}
+    {content?.instructions && <p className="editorial-text">{content.instructions}</p>}
+  </section>
+}
+
+export function LodgingItems({ content }: { content: LodgingContent }) {
+  return <div className="content-sections">{(['LODGING', 'TRANSPORT'] as const).map(kind => {
+    const items = content.items.filter(item => item.kind === kind)
+    return items.length ? <section className="content-panel" key={kind}>
+      <h2>{kind === 'LODGING' ? 'Opções de hospedagem' : 'Orientações de transporte'}</h2>
+      {items.map(({ title, body, url }, index) => <article key={index}>
+        <h3>{title}</h3><p className="editorial-text">{body}</p>
+        {url && <a className="text-link" href={url} target="_blank" rel="noopener noreferrer">Abrir site de {title} (link externo)</a>}
+      </article>)}
+    </section> : null
+  })}</div>
+}
+
+export function FaqItems({ content }: { content: FaqContent }) {
+  return <>{content.items.map(({ question, answer }) => <details key={question}>
+    <summary tabIndex={0}>{question}</summary><p className="editorial-text">{answer}</p>
+  </details>)}</>
+}

@@ -1,6 +1,7 @@
 import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from './rsvp-fixtures.ts'
 import { seedGift, seedGiftMessage } from './gifts-fixtures.ts'
 import { seedGallery } from './gallery-fixtures.ts'
+import { seedSiteContent, syntheticStory } from './site-content-fixtures.ts'
 
 async function main() {
   const command = process.argv[2]
@@ -33,6 +34,7 @@ async function main() {
     await seedGiftMessage(db, gift.id, 'Votos fictícios para revisão no mural.', true)
     await seedGift(db, fixtures[1].eventId, 'Presente fictício com RSVP encerrado')
     await seedGallery(db, await fixtureGiftBucket(runtime, 'GALLERY_MEDIA'), fixtures[0].eventId)
+    await seedSiteContent(db, fixtures[0].eventId, 'story', syntheticStory)
     console.log('Links fictícios apenas para uso neste terminal local.')
     for (const { groupName, token } of fixtures) console.log(`${groupName}  http://127.0.0.1:5173/convite#${token}`)
   } finally {

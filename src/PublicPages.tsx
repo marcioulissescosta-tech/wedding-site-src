@@ -4,6 +4,7 @@ import { SiteLink } from './SiteLayout'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
+import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useSiteContent } from './SiteContentViews'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -15,17 +16,18 @@ const highlights = [
 ] as const
 
 export function HomePage() {
+  const { home } = useSiteContent()
   return (
     <>
       <section className="site-container hero" aria-labelledby="nomes">
         <div className="hero-copy">
-          <p className="eyebrow">Nosso casamento</p>
+          <p className="eyebrow editorial-text">{home?.headline || 'Nosso casamento'}</p>
           <h1 id="nomes" aria-label="Luzia e Marcio">
             <span>Luzia</span>
             <span><em>&amp;</em> Marcio</span>
           </h1>
-          <p className="hero-welcome">Que alegria ter você aqui!</p>
-          <p className="hero-note">Mensagem de boas-vindas provisória</p>
+          <p className="hero-welcome editorial-text">{home?.welcome || 'Que alegria ter você aqui!'}</p>
+          <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
           <SiteLink href="/evento" className="button-primary">Informações do evento</SiteLink>
         </div>
         <div className="hero-art" aria-hidden="true">
@@ -81,40 +83,36 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
 }
 
 function StoryPage() {
+  const { story } = useSiteContent()
   return (
     <Page title="Nossa história">
-      <Placeholder title="Texto provisório">
+      {story?.blocks.length ? <StoryBlocks content={story} /> : <Placeholder title="Texto provisório">
         <p>Este espaço está reservado à história de Luzia e Marcio. O texto será publicado depois da revisão dos noivos.</p>
-      </Placeholder>
+      </Placeholder>}
     </Page>
   )
 }
 
 function EventPage() {
+  const { event } = useSiteContent()
   return (
-    <Page title="O evento" intro="Consulte aqui os detalhes da celebração quando forem confirmados.">
-      <section className="content-panel" aria-labelledby="detalhes">
-        <h2 id="detalhes">Informações do evento</h2>
-        <dl className="event-details">
-          <div><dt>Data e horário</dt><dd>A definir</dd></div>
-          <div><dt>Local</dt><dd>A definir</dd></div>
-        </dl>
-        <p>O mapa ficará disponível após a aprovação do endereço.</p>
-      </section>
+    <Page title="O evento" intro={event?.notice || 'Consulte aqui os detalhes da celebração quando forem confirmados.'}>
+      <EventInformation content={event} />
       <SiteLink href="/hospedagem" className="text-link">Ver hospedagem e perguntas frequentes</SiteLink>
     </Page>
   )
 }
 
 function LodgingPage() {
+  const { lodging, faq } = useSiteContent()
   return (
     <Page title="Hospedagem" intro="Orientações para quem vai planejar a viagem e a estadia.">
-      <Placeholder title="Informações provisórias">
+      {lodging?.items.length ? <LodgingItems content={lodging} /> : <Placeholder title="Informações provisórias">
         <p>As sugestões de hospedagem e orientações de transporte serão publicadas após revisão.</p>
-      </Placeholder>
+      </Placeholder>}
       <section className="faq" aria-labelledby="perguntas">
         <h2 id="perguntas">Perguntas frequentes</h2>
-        <p>Respostas provisórias</p>
+        {faq?.items.length ? <FaqItems content={faq} /> : <><p>Respostas provisórias</p>
         <details>
           <summary tabIndex={0}>Onde vou encontrar o endereço e o horário?</summary>
           <p>As informações aprovadas ficarão na página <SiteLink href="/evento">O evento</SiteLink>.</p>
@@ -122,7 +120,7 @@ function LodgingPage() {
         <details>
           <summary tabIndex={0}>Haverá orientações de transporte?</summary>
           <p>As orientações de transporte estão em preparação.</p>
-        </details>
+        </details></>}
       </section>
     </Page>
   )

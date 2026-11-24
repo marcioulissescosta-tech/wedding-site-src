@@ -28,7 +28,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 | `/` | Apresentação dos noivos, boas-vindas provisórias e atalhos |
 | `/nossa-historia` | Espaço editorial provisório para a história dos noivos |
 | `/evento` | Data, horário e local com «A definir». O mapa depende do endereço aprovado (DEC-010) |
-| `/hospedagem` | Espaço para hospedagem e transporte, com perguntas frequentes provisórias |
+| `/hospedagem` | Hospedagem, transporte e FAQ publicados no CMS, com fallback provisório |
 | `/galeria` | Álbuns e fotos publicados conforme a visibilidade da sessão |
 | `/presentes` | Catálogo simbólico, declaração identificada e instruções Pix quando aprovadas |
 | `/privacidade` | Informações provisórias sobre o aviso e o encerramento do site (DEC-011) |
@@ -81,7 +81,7 @@ npm.cmd run dev:admin
 
 `dev:admin` compila os bundles separados em `admin/dist`, inicia o Worker em `127.0.0.1:5174` e abre um Chromium isolado. O processo auxiliar gera uma chave RSA efêmera, publica só o JWKS no loopback e injeta o JWT sintético apenas nas requisições desse contexto de navegador para o Worker. Feche o Chromium para encerrar a sessão local. A opção `npm.cmd run dev:admin -- --smoke` valida o painel em modo headless e termina automaticamente. Uma aba comum sem JWT recebe `403`.
 
-O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica as migrations `0001` a `0005` ou só as pendentes. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
+O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica as migrations `0001` a `0006` ou só as pendentes. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
 
 O runbook descreve os bindings de Access, o contrato administrativo, a ordem da migration e as verificações que ainda exigem autorização em produção. [Runbook administrativo](docs/admin-access.md)
 
@@ -90,6 +90,8 @@ O HANDOFF-005 usa `npm.cmd run dev:admin -- --dual` para testar aprovação de P
 O HANDOFF-006 usa `npm.cmd run dev:messages` para experimentar mensagens e sugestões simuladas. A moderação usa o painel administrativo local existente. [Mensagens, consentimento e IA](docs/mensagens-votos-ia.md)
 
 O HANDOFF-007 usa os mesmos Workers e um bucket R2 local exclusivo para a galeria. O painel gerencia fotos, álbuns, visibilidade e apresentação. [Operação local da galeria](docs/galeria.md)
+
+O HANDOFF-008 adiciona um CMS para início, história, evento, hospedagem, transporte e FAQ. [Operação local do CMS](docs/conteudo-site.md)
 
 ## Proposta visual para revisão
 
