@@ -246,3 +246,4 @@
 .content-sections { display: grid; gap: 1rem; overflow-wrap: anywhere; }
 .content-sections article + article { margin-top: 1rem; }
 .faq summary { overflow-wrap: anywhere; }
+.demo-notice { margin: 0; padding: .5rem; text-align: center; background: #fff1ba; color: #43340b; font-weight: 700; }

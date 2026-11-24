@@ -4,7 +4,7 @@ import { json, problem } from '../public/responses'
 import { tokenHash } from '../public/rsvp/security'
 import { eventDetails, readStored } from './validation'
 
-export interface ContentBindings { SITE_EVENT_DETAILS_APPROVED?: string }
+export interface ContentBindings { SITE_EVENT_DETAILS_APPROVED?: string; SITE_DEMO_MAP_ORIGIN?: string }
 export const fingerprint = (eventAt: number, timeZone: string) => tokenHash(JSON.stringify([eventAt, timeZone]))
 
 export async function publicContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings) {

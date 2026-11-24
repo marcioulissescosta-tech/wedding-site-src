@@ -1,0 +1,62 @@
+# Homologação local integrada
+
+Este roteiro permite a Luzia e Marcio experimentar o MVP com dados fictícios. A referência é o SDD `main` em `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. A aprovação dos textos, da identidade visual e da DEC-010 continua com os noivos.
+
+## Abrir a demonstração no Windows
+
+1. Abra o PowerShell na pasta `wedding-site-src`. Use Node 24.13.1 ou superior na linha 24 e npm 11 ou superior.
+2. Execute os comandos abaixo. O primeiro prepara ou verifica o cenário. O segundo mantém os serviços em execução no terminal.
+
+```powershell
+npm.cmd run demo:setup
+npm.cmd run demo:start
+```
+
+Se o Chromium estiver ausente, instale-o uma vez com `npx.cmd playwright install chromium`. No macOS/Linux, use `npm` e `npx` nos mesmos comandos. A instalação de ferramentas pode baixar pacotes e o navegador. A demonstração em execução usa apenas recursos locais.
+
+3. Aguarde **Pronto para homologação local**. O terminal mostra as URLs reais de **Roteiro**, **Site** e **Painel**, sempre em `http://127.0.0.1`. As portas podem mudar entre reinícios. Use o roteiro para abrir os convites.
+4. Use as janelas **Operador A** e **Operador B** abertas pelo comando. Elas mantêm perfis separados e usam JWTs assinados por uma chave local. Uma janela comum aberta diretamente no painel recebe 403. Google, MFA e políticas do Access real ainda precisam de validação.
+
+## Navegar como visitante e convidado
+
+1. No site público, visite Início, Nossa história, O evento, Hospedagem e FAQ. Data, horário e local no cenário são fictícios e estão identificados. O mapa abre uma página local de simulação, sem serviço de mapas. Em uma janela estreita, confira o menu e abra o FAQ por toque ou teclado.
+2. Em Galeria, abra o álbum público e amplie uma imagem. As ilustrações são formas geométricas geradas localmente. Depois abra **Grupo fictício Aurora** no roteiro e confirme que o álbum de convidados passou a aparecer. Abra **Grupo fictício Ipê** e repita. O álbum privado e o despublicado ficam disponíveis no painel.
+3. No convite Aurora, confirme ou recuse um participante, adicione um acompanhante e tente cadastrar um segundo. Recarregue e confira o que foi salvo. O grupo **após o prazo** pertence a outro evento fictício com RSVP encerrado. Nele, o RSVP fica somente para leitura e o álbum convidado daquele evento continua acessível.
+4. Abra os atalhos **revogado**, **expirado** e **evento encerrado**. O convite deve informar indisponibilidade. O atalho de **outro evento** tem convite válido e só permite conteúdo restrito daquele evento. Fechar ou trocar um atalho afeta a sessão da aba. O link emitido pelo painel vale só na máquina que hospeda a demo.
+
+## Presentes, Pix e mensagens
+
+1. Escolha **Café da manhã fictício**. Observe **SIMULAÇÃO — NÃO REALIZAR PAGAMENTO** e experimente copiar os valores. O QR contém texto de demonstração e o código de cópia fica fora do formato Pix. Para ver o estado de preparo, abra **Livro fictício sem Pix configurado**.
+2. Declare um presente com participante do grupo. Em outra aba sem convite, repita informando nome livre. O mesmo presente continua disponível e a declaração fica separada do fluxo bancário.
+3. Escreva votos com o consentimento desmarcado. Em outra declaração, peça uma sugestão de IA, edite ou descarte o texto, marque consentimento e envie. A sugestão é determinística. Para ver o fallback, solicite quatro sugestões no mesmo contexto de navegador no mesmo dia UTC. A quarta excede a cota local e a escrita manual continua disponível.
+4. Guarde o comprovante de uma mensagem autorizada fora do repositório e passe para o painel. Em **Mensagens**, compare os filtros de privadas e de revisão. Aprove o texto enviado e confira o mural. Volte ao site, abra **Retirar autorização de publicação**, informe o comprovante e confira que o texto saiu do mural.
+
+## Administrar e revisar
+
+1. No **Operador A**, emita um convite fictício, copie a mensagem para envio manual e abra o link no site. Rotacione ou revogue o convite e teste o link anterior. Ajuste um RSVP no painel e exporte um CSV para conferir as colunas e os acentos. Use só nomes fictícios e mantenha os arquivos no computador.
+2. Em **Conteúdo do site**, escolha `fixture-demo-main`. O início já tem uma versão pública e um rascunho diferente. Abra a prévia, confirme a publicação, recarregue o início e confira o texto. Despublique e confira o retorno ao placeholder. Experimente reordenar perguntas do FAQ. A data operacional do evento é somente leitura.
+3. Em **Galeria**, escolha o mesmo evento. Veja o álbum privado, envie um arquivo sintético, ajuste legenda e texto alternativo, reordene e troque o layout. Compare no site após recarregar. Reduza uma foto para Privado e confirme a retirada do acesso público.
+4. Em **Presentes e Pix**, teste um rascunho, publique-o, recarregue o catálogo e oculte-o novamente. Na configuração Pix, o Operador A propõe uma mudança para `fixture-demo-main`. Use o valor fictício mostrado no roteiro, recebedor e cidade de teste e a confirmação literal que o painel pede. Confira a proposta na janela **Operador B** e repita a chave para aprovar. O Operador A recebe a indicação de que precisa da segunda identidade. O QR público continua em modo de demonstração. A proposta vence em 15 minutos.
+5. Confira as auditorias do painel. Teste a retirada de foto, álbum, presente, conteúdo e mensagem. Recarregue as páginas e confira que as APIs deixam de entregar o conteúdo retirado.
+6. Anote o que agradou e o que precisa mudar no [checklist de homologação](homologacao-checklist.md). Para cada ajuste, registre o comportamento esperado, o observado e a prioridade **BLOQUEANTE**, **IMPORTANTE** ou **MELHORIA**. Evite incluir CPF, e-mail pessoal, links de convite, comprovantes ou configurações reais.
+
+## Comandos e recuperação
+
+| Comando PowerShell | Resultado |
+|---|---|
+| `npm.cmd run demo:setup` | Verifica ferramentas, aplica migrations locais e inicializa fixtures se ainda não existirem. |
+| `npm.cmd run demo:status` | Verifica os dois Workers, autenticação sintética e recusa anônima, migrations D1, os dois buckets R2 e disponibilidade do fake de IA. |
+| `npm.cmd run demo:open` | Reabre as janelas em perfis novos. Guarde antes alterações de formulário e links emitidos na sessão atual. |
+| `npm.cmd run demo:stop` | Encerra serviços e janelas pelo controle local. Também é possível usar Ctrl+C no terminal que iniciou a demo. |
+| `npm.cmd run demo:restart` | Encerra a execução anterior e abre outra com o mesmo estado D1/R2. As sessões da aba são novas. |
+| `npm.cmd run demo:reset -- --confirm` | Com a demo parada, substitui os registros dos eventos `fixture-demo-*` e seus objetos, rotaciona os atalhos fictícios e preserva dados fora desse prefixo. As cotas globais mantêm sua janela. |
+| `npm.cmd run demo:smoke` | Exercita os fluxos integrados em Chromium com D1/R2 descartáveis. Use `-- --headed` para assistir. |
+| `npm.cmd run demo:full-test` | Executa em sequência as suítes públicas e administrativas descartáveis. Defina `$env:TEST_EDGE = '1'` para incluir o Edge instalado. |
+
+O estado manual fica em `.wrangler/demo/state`. Use somente os comandos da demo para alterar esse estado. `npm run db:reset` pertence ao ambiente de desenvolvimento, e o smoke usa outro diretório. Quando os prazos absolutos das fixtures vencerem, use o painel para ajustes de RSVP ou faça um reset explícito para recriar todos os cenários.
+
+- Se aparecer **porta ocupada**, encerre o processo que está usando a porta ou tente novamente. O emissor local da identidade usa uma porta preservada com o estado para que as duas contas mantenham a mesma referência de auditoria entre reinícios.
+- Se faltar migration, pare a demo e execute `demo:setup`. Em erro de acesso a arquivos no Windows, confira as permissões do diretório e feche processos que estejam usando o estado. Se o `npm ci` indicar arquivo bloqueado em `node_modules`, encerre também os servidores Vite desse repositório antes de tentar novamente. Evite pastas redirecionadas por atalhos.
+- Se o terminal for encerrado abruptamente, verifique que o processo antigo parou e execute `npm.cmd run demo:recover -- --confirm`. A recuperação verifica o PID sem enviar sinal e libera só o controle. Para um banco corrompido, mantenha uma cópia de `.wrangler/demo` com os serviços parados antes de tentar recriar um estado.
+
+O diagnóstico comprova apenas a disponibilidade local. Mantenha a demo em loopback. Acesso por celular físico via LAN, domínio, implantação, serviços Cloudflare, Google/MFA e meios de pagamento reais exigem uma decisão e configuração separadas. As suítes usam navegadores de desktop e emulação Android/iOS. A homologação visual e funcional é uma etapa dos noivos.

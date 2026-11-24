@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, type Page } from '@playwright/test'
+import jsQR from 'jsqr'
+import { PIX_CONFIRMATION, type PixAdmin } from '../../shared/gifts.ts'
+import type { ContentState } from '../../shared/siteContent.ts'
+import type { AdminMessage } from '../../shared/messages.ts'
+import { createFixtureRuntime } from '../rsvp-fixtures.ts'
+import { MAIN_EVENT, DEMO_WARNING } from './constants.ts'
+import { resetDemo, samplePix, shortcuts } from './fixtures.ts'
+import { abstractImage } from './image.ts'
+import { checkBrowser, demoContext, diagnostics, launchDemoBrowser, prepareDemo, runDemoWorkers, type DemoWorkers } from './runtime.ts'
+
+async function api<T>(page: Page, path: string, method = 'GET', payload?: object, wanted = 200) {
+  const result = await page.evaluate(async ({ path, method, payload }) => {
+    const response = await fetch(path, { method, ...(payload && { body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } }) })
+    return { status: response.status, value: response.status === 204 ? null : await response.json() }
+  }, { path, method, payload })
+  assert.equal(result.status, wanted)
+  return result.value as T
+}
+
+export async function smoke(root: string, headed: boolean) {
+  checkBrowser()
+  const state = join(root, 'state')
+  const builds = join(root, 'build')
+  mkdirSync(state)
+  let workers: DemoWorkers | undefined
+  let browser: Awaited<ReturnType<typeof launchDemoBrowser>> | undefined
+  let checkpoint = ''
+  let passed = 0
+  async function step(label: string, check: () => Promise<void>) {
+    checkpoint = label
+    await check()
+    console.log(`OK · ${label}`)
+    passed++
+  }
+  async function adminPage(operator: 0 | 1) {
+    const page = await (await demoContext(browser!, workers!, undefined, operator)).newPage()
+    await page.goto(workers!.admin.origin)
+    await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
+    return page
+  }
+  const basePix = `/api/admin/gifts/pix/${MAIN_EVENT}`
+  const home = `/api/admin/content/${MAIN_EVENT}/home`
+  const intro = 'Texto fictício persistido pelo smoke da demonstração.'
+  const message = 'Votos sintéticos editados após testar a IA.'
+  const companion = 'Pessoa fictícia acompanhante do smoke'
+  let receipt = ''
+  let media = ''
+  let proposal = ''
+  try {
+    await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
+      assert.equal(await prepareDemo(state), true)
+      workers = await runDemoWorkers(state, builds)
+      assert(Object.values(await diagnostics(workers)).every(Boolean))
+      browser = await launchDemoBrowser(!headed)
+    })
+    const page = await (await demoContext(browser!, workers!)).newPage()
+    const first = await adminPage(0)
+    const second = await adminPage(1)
+    const origin = workers!.site
+    const links = shortcuts(state, origin)
+    await step('site, mapa local e responsividade de 320 a 1280 px', async () => {
+      await page.goto(origin + '/evento')
+      await expect(page.getByText('Evento totalmente fictício para testes.')).toBeVisible()
+      const map = page.getByRole('link', { name: /Abrir endereço no mapa/ })
+      const href = await map.getAttribute('href')
+      assert.equal(href, '/api/demo/mapa')
+      const popup = await page.context().newPage()
+      await popup.goto(origin + href)
+      await expect(popup.getByRole('heading', { name: 'Mapa simulado' })).toBeVisible()
+      await popup.close()
+      for (const width of [320, 375, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: width === 768 ? 390 : 800 })
+        assert((await page.evaluate(() => document.documentElement.scrollWidth)) <= width)
+      }
+    })
+    await step('convites recusados, RSVP somente leitura e inscrição de acompanhante', async () => {
+      for (const code of ['revogado', 'expirado', 'evento-encerrado']) {
+        await page.goto(origin)
+        await page.goto(links.find(entry => entry.code === code)!.url)
+        await expect(page.getByRole('alert')).toContainText('Convite indisponível')
+      }
+      await page.goto(origin)
+      await page.goto(links[2].url)
+      await expect(page.getByRole('heading', { name: links[2].name })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Adicionar acompanhante' })).toHaveCount(0)
+      await page.goto(origin)
+      await page.goto(links[0].url)
+      await expect(page.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await page.getByLabel('Nome do novo acompanhante').fill(companion)
+      await page.getByRole('button', { name: 'Adicionar acompanhante' }).click()
+      await expect(page.getByRole('heading', { name: companion })).toBeVisible()
+    })
+    await step('galeria INVITED e imagem R2 autorizada', async () => {
+      await page.goto(origin + '/galeria')
+      await page.getByRole('button', { name: /Abrir álbum Álbum fictício para convidados/ }).click()
+      await expect(page.getByRole('img', { name: 'Círculo colorido sobre fundo abstrato' }).first()).toBeVisible()
+    })
+    await step('QR não pagável, IA fake e declaração com votos', async () => {
+      await page.goto(origin + '/presentes')
+      await page.getByRole('button', { name: /Ver presente Café da manhã fictício/ }).click()
+      await expect(page.getByText(DEMO_WARNING, { exact: true })).toBeVisible()
+      const payload = await page.getByLabel('Pix Copia e Cola', { exact: true }).inputValue()
+      assert(payload.startsWith(DEMO_WARNING) && !payload.startsWith('000201'))
+      const pixels = await page.getByRole('img', { name: 'QR Code Pix' }).evaluate((element: HTMLCanvasElement) => ({
+        width: element.width, height: element.height,
+        data: Array.from(element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data),
+      }))
+      assert.equal(jsQR(Uint8ClampedArray.from(pixels.data), pixels.width, pixels.height)?.data, payload)
+      await page.getByRole('button', { name: 'Carregar participantes do meu grupo' }).click()
+      await page.getByLabel('Remetente do grupo').selectOption({ label: 'Pessoa fictícia 1' })
+      await page.getByText('Sugestões para a mensagem', { exact: true }).click()
+      await page.getByRole('button', { name: 'Pedir sugestão por IA' }).click()
+      await page.getByRole('button', { name: 'Usar sugestão no campo' }).click()
+      await page.getByLabel('Mensagem de votos (opcional)').fill(message)
+      await page.getByRole('checkbox', { name: /Autorizo a publicação/ }).check()
+      await page.getByRole('button', { name: 'Registrar declaração', exact: true }).click()
+      await expect(page.getByText('Declaração e mensagem registradas.')).toBeVisible()
+      receipt = await page.getByLabel('comprovante privado', { exact: true }).inputValue()
+      assert.equal(receipt.length, 64)
+    })
+    await step('moderação, publicação e retirada de consentimento', async () => {
+      const list = await api<{ items: AdminMessage[] }>(first, '/api/admin/gifts/messages?queue=1')
+      const item = list.items.find(row => row.body === message)!
+      assert(item)
+      await api(first, '/api/admin/gifts/messages/' + item.id + '/moderation', 'POST', { action: 'APPROVE', version: item.version }, 204)
+      await page.goto(origin + '/presentes')
+      await expect(page.getByText(message)).toBeVisible()
+      await page.getByText('Retirar autorização de publicação', { exact: true }).click()
+      await page.getByLabel('Comprovante privado', { exact: true }).fill(receipt)
+      await page.getByRole('button', { name: 'Retirar autorização', exact: true }).click()
+      await expect(page.getByText(/Pedido processado/)).toBeVisible()
+      await expect(page.getByText(message)).toHaveCount(0)
+    })
+    await step('CMS publicado, upload por administrador e dupla identidade Pix', async () => {
+      const content = await api<ContentState>(first, home)
+      await api(first, home, 'PATCH', { revision: content.revision, draft: { headline: '', welcome: '', introduction: intro } }, 204)
+      await api(first, home + '/publish', 'POST', { revision: content.revision + 1, approve: true }, 204)
+      const list = await api<{ items: { id: string }[] }>(first, '/api/admin/gallery/albums?eventId=' + MAIN_EVENT)
+      const album = list.items[0].id
+      const { id } = await api<{ id: string }>(first, '/api/admin/gallery/albums/' + album + '/items', 'POST',
+        { title: 'Upload fictício do smoke', label: '', caption: '', alt: 'Pixels fictícios de teste', sortOrder: 10 }, 201)
+      const uploaded = await first.evaluate(async ({ id, bytes }) => (await fetch('/api/admin/gallery/items/' + id + '/image', {
+        method: 'PUT', headers: { 'Content-Type': 'image/png', 'If-Match': '1' }, body: Uint8Array.from(bytes),
+      })).status, { id, bytes: Array.from(new Uint8Array(abstractImage(1))) })
+      assert.equal(uploaded, 204)
+      const photos = await api<{ items: { id: string; mediaId: string }[] }>(first, '/api/admin/gallery/albums/' + album + '/items')
+      media = photos.items.find(item => item.id === id)!.mediaId
+      const pix = await api<PixAdmin>(first, basePix)
+      await api(first, basePix + '/proposal', 'POST', { version: pix.version, key: samplePix,
+        receiver: 'PESSOA FICTICIA', city: 'CIDADE TESTE', published: true, confirmation: PIX_CONFIRMATION }, 204)
+      proposal = (await api<PixAdmin>(second, basePix)).proposal!.id
+      assert.equal((await api<PixAdmin>(second, basePix)).proposal?.own, false)
+    })
+    await step('reinício preserva D1, R2, atalhos e separação das duas contas', async () => {
+      await browser!.close()
+      await workers!.stop()
+      assert.equal(await prepareDemo(state), false)
+      workers = await runDemoWorkers(state, builds)
+      browser = await launchDemoBrowser(!headed)
+      const publicPage = await (await demoContext(browser, workers)).newPage()
+      await publicPage.goto(workers.site)
+      await expect(publicPage.getByText(intro)).toBeVisible()
+      const group = shortcuts(state, workers.site)[0]
+      assert.equal(group.digest, links[0].digest)
+      await publicPage.goto(group.url)
+      await expect(publicPage.getByRole('heading', { name: companion })).toBeVisible()
+      const a = await adminPage(0)
+      const b = await adminPage(1)
+      const preview = await a.evaluate(async id => (await fetch('/api/admin/gallery/media/' + id)).status, media)
+      assert.equal(preview, 200)
+      const approval = { key: samplePix, proposalId: proposal, confirmation: PIX_CONFIRMATION }
+      await api(a, basePix + '/approval', 'POST', approval, 409)
+      await api(b, basePix + '/approval', 'POST', approval, 204)
+    })
+    await step('reset perde somente o cenário descartável e mantém evento de controle', async () => {
+      await browser!.close()
+      await workers!.stop()
+      browser = undefined
+      workers = undefined
+      const marker = 'fixture-unrelated-smoke'
+      const runtime = createFixtureRuntime(state)
+      try {
+        const db = await runtime.getD1Database('DB')
+        await db.prepare("INSERT INTO events(id,time_zone,rsvp_deadline_at) VALUES (?,'UTC',1)").bind(marker).run()
+      } finally { await runtime.dispose() }
+      await resetDemo(state)
+      const fresh = createFixtureRuntime(state)
+      try {
+        const db = await fresh.getD1Database('DB')
+        assert(await db.prepare('SELECT id FROM events WHERE id = ?').bind(marker).first())
+        assert.equal(await db.prepare('SELECT id FROM gallery_media WHERE id = ?').bind(media).first(), null)
+        assert.notEqual(shortcuts(state, origin)[0].digest, links[0].digest)
+      } finally { await fresh.dispose() }
+    })
+    console.log(`Smoke concluído em Chromium ${headed ? 'visível' : 'headless'} · ${passed} etapas.`)
+  } catch (cause) {
+    const firstLine = cause instanceof Error ? cause.message.split('\n').find(line => line.trim()) ?? '' : ''
+    const detail = firstLine.replace(/#[\w-]+/g, '#[oculto]').replace(/\b[\da-f]{64}\b/gi, '[oculto]')
+    throw new Error(`Smoke interrompido em “${checkpoint || 'abertura do navegador'}”. ${detail}`, { cause })
+  } finally {
+    await browser?.close().catch(() => undefined)
+    await workers?.stop()
+  }
+}

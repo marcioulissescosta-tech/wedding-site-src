@@ -1,4 +1,4 @@
-import { INVITATION_API } from './rsvp'
+import { INVITATION_API } from './rsvp.ts'
 
 export const GIFTS_API = '/api/gifts'
 export const INVITED_GIFTS_API = `${INVITATION_API}/gifts`
@@ -22,6 +22,7 @@ export interface PixPublic {
   city: string
   copyCode: string
   testOnly: boolean
+  simulation?: true
 }
 
 export interface GiftDetail extends Gift { pix: PixPublic | null }

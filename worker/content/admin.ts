@@ -43,9 +43,14 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
         if (Number(revision) !== state.revision) return conflict()
         if (!draft) return missing()
         const input = section === 'event' ? readStored('event', state.draft) : undefined
+        const details = input && detailsEnabled ? eventDetails(input, state.eventAt, state.timeZone) ?? null : null
+        if (details?.mapUrl && url.hostname === '127.0.0.1' && url.protocol === 'http:' && event === 'fixture-demo-main'
+          && env.SITE_DEMO_MAP_ORIGIN && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.SITE_DEMO_MAP_ORIGIN)) {
+          details.mapUrl = env.SITE_DEMO_MAP_ORIGIN + '/api/demo/mapa'
+        }
         const eventPreview = input ? {
           notice: input.notice, instructions: input.instructions,
-          details: detailsEnabled ? eventDetails(input, state.eventAt, state.timeZone) ?? null : null,
+          details,
         } : null
         return json({ revision: state.revision, draft, eventPreview })
       }

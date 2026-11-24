@@ -53,9 +53,11 @@ function PixInstructions({ pix }: { pix: PixPublic | null }) {
   if (!pix) return <section className="content-panel"><h2>Instruções de Pix em preparação</h2></section>
   return <section className="content-panel" aria-labelledby="gift-pix-instructions">
     <h2 id="gift-pix-instructions">Instruções de Pix</h2>
-    {pix.testOnly && <p><strong>Simulação local. Estes dados de teste não são pagáveis.</strong></p>}
+    {pix.simulation ? <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>
+      : pix.testOnly && <p><strong>Simulação local. Estes dados de teste não são pagáveis.</strong></p>}
     <p>Recebedor cadastrado {pix.receiver} · {pix.city}</p>
-    <p>Confira o nome do recebedor no aplicativo bancário antes de autorizar qualquer transferência.</p>
+    {pix.simulation ? <p>O QR contém texto de demonstração e não inicia um pagamento.</p>
+      : <p>Confira o nome do recebedor no aplicativo bancário antes de autorizar qualquer transferência.</p>}
     <canvas ref={code} role="img" aria-label="QR Code Pix" hidden={qrFailed} className="gift-qr" />
     {qrFailed && <p>Use o código de texto para copiar o Pix.</p>}
     <CopyValue id="pix-key" label="chave Pix" value={pix.key} />
