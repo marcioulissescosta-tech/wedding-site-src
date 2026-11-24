@@ -6,7 +6,7 @@ import { publicGiftApi } from '../../worker/gifts/public'
 import type { GiftBucket, GiftDatabase } from '../../worker/gifts/storage'
 import { createFixtureRuntime, fixtureGiftBucket } from '../../scripts/rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
-import { testPng } from './png-fixture'
+import { testPng } from '../../scripts/png-fixture'
 
 const fields = { title: 'Presente para integração', description: 'Descrição fictícia', suggestedCents: 18001, sortOrder: 1 }
 const local = () => createFixtureRuntime(process.env.ADMIN_TEST_STATE!)

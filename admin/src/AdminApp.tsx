@@ -6,6 +6,7 @@ import { dateLabel, Dialog, inviteNames, Pagination, pageSize, QueryFeedback, St
 import { DeadlineForm, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
 import { GiftsAdmin } from './GiftsAdmin'
 import { MessagesAdmin } from './MessagesAdmin'
+import { GalleryAdmin } from './GalleryAdmin'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: string }
@@ -201,7 +202,8 @@ export function AdminApp() {
     <header className="header"><div className="frame"><p className="brand">Luzia &amp; Marcio</p>
       <nav aria-label="Administração"><a href="#resumo" tabIndex={0}>Resumo</a><a href="#convites" tabIndex={0}>Convites</a>
         <a href="#auditoria" tabIndex={0}>Auditoria</a><a href="#presentes-admin" tabIndex={0}>Presentes e Pix</a>
-        <a href="#mensagens-admin" tabIndex={0}>Mensagens</a><a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
+        <a href="#mensagens-admin" tabIndex={0}>Mensagens</a><a href="#galeria-admin" tabIndex={0}>Galeria</a>
+        <a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
     </div></header>
     <main className="frame" id="painel" tabIndex={-1}>
       <h1>Administração do casamento</h1>
@@ -241,6 +243,7 @@ export function AdminApp() {
       <Audit selected={selected} revision={revision} />
       <GiftsAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
       <MessagesAdmin revision={revision} pending={pending} run={run} confirm={confirm} />
+      <GalleryAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
     </main>
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>

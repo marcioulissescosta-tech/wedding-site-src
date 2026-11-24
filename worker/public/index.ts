@@ -10,8 +10,10 @@ import { GIFT_AI_API, MURAL_API, REVOKE_API } from '../../shared/messages'
 import { mural, revokeMessage } from '../gifts/messages'
 import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../gifts/ai'
 import type { MessageGenerationService } from '../gifts/message-generation'
+import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
+import { publicGallery, type GalleryEnv } from '../gallery/public'
 
-interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings {
+interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: GiftPublicEnv['DB'] & RsvpDatabase
 }
@@ -25,6 +27,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
     }
     if (pathname === GIFT_AI_API) return suggestGiftMessage(request, url, env, fake)
+    if (pathname.startsWith(`${GALLERY_API}/`) || pathname.startsWith(`${INVITED_GALLERY_API}/`)) return publicGallery(request, url, env)
     if (pathname === MURAL_API) return mural(request, url, env)
     if (pathname === REVOKE_API) return revokeMessage(request, url, env)
     if (pathname === `${GIFTS_API}/protection` && request.method === 'GET' && !url.search) return protectionResponse(request, url, env, fake)
@@ -36,15 +39,16 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     if ((page || invitation) && (request.method === 'GET' || request.method === 'HEAD')) {
       const asset = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }))
       const gifts = page === '/presentes'
-      if (!invitation && !gifts) return asset
+      const gallery = page === '/galeria'
+      if (!invitation && !gifts && !gallery) return asset
       const headers = new Headers(asset.headers)
       for (const [key, value] of Object.entries(sensitiveHeaders)) headers.set(key, value)
-      headers.set('X-Robots-Tag', gifts ? 'noindex, nofollow, noarchive' : 'noindex, nofollow')
+      headers.set('X-Robots-Tag', gifts || gallery ? 'noindex, nofollow, noarchive' : 'noindex, nofollow')
       headers.set('X-Frame-Options', 'DENY')
       if (url.protocol === 'https:') {
         const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
-        headers.set('Content-Security-Policy', gifts ? `${policy}; ${challenge}` : policy)
+        headers.set('Content-Security-Policy', gifts ? `${policy}; ${challenge}` : gallery ? `${policy}; img-src 'self' blob:` : policy)
       }
       return new Response(asset.body, { status: asset.status, headers })
     }

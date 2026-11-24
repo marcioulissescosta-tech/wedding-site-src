@@ -14,7 +14,7 @@ export function createFixtureRuntime(state = defaultState) {
       modules: true,
       script: 'export default { fetch() { return new Response(null, { status: 404 }) } }',
       d1Databases: { DB: localDatabaseId },
-      r2Buckets: { GIFT_MEDIA: 'wedding-gifts-local-only' },
+      r2Buckets: { GIFT_MEDIA: 'wedding-gifts-local-only', GALLERY_MEDIA: 'wedding-gallery-local-only' },
       resourcePersistencePath: join(state, 'v3'),
     }),
     logRequests: false,
@@ -23,9 +23,9 @@ export function createFixtureRuntime(state = defaultState) {
 
 type Database = Awaited<ReturnType<Miniflare['getD1Database']>>
 
-export async function fixtureGiftBucket(runtime: Miniflare): Promise<GiftBucket & { head(key: string): Promise<unknown> }> {
+export async function fixtureGiftBucket(runtime: Miniflare, binding: 'GIFT_MEDIA' | 'GALLERY_MEDIA' = 'GIFT_MEDIA'): Promise<GiftBucket & { head(key: string): Promise<unknown> }> {
   // Miniflare v5 beta incorrectly substitutes Request for its R2 proxy type.
-  return await runtime.getR2Bucket('GIFT_MEDIA') as unknown as GiftBucket & { head(key: string): Promise<unknown> }
+  return await runtime.getR2Bucket(binding) as unknown as GiftBucket & { head(key: string): Promise<unknown> }
 }
 
 export async function seedGroup(db: Database, key: string, options: {
@@ -36,10 +36,12 @@ export async function seedGroup(db: Database, key: string, options: {
   maxAttendees?: number
   maxAdditional?: number
   guests?: { name: string | null; type: GuestType; status?: RsvpStatus }[]
+  eventId?: string
 } = {}) {
   const now = options.now ?? Date.now()
   const groupName = `Grupo fictício ${key}`
-  const eventId = `fixture-${crypto.randomUUID()}`
+  const eventId = options.eventId ?? `fixture-${crypto.randomUUID()}`
+  if (!eventId.startsWith('fixture-')) throw new Error('O convite fictício exige um evento fictício.')
   const invitationId = crypto.randomUUID()
   const token = createToken()
   const deadline = options.deadline ?? now + 24 * HOUR
@@ -48,8 +50,8 @@ export async function seedGroup(db: Database, key: string, options: {
   ]).map(guest => ({ ...guest, id: crypto.randomUUID(), status: guest.status ?? 'PENDING' }))
 
   await db.batch([
-    db.prepare('INSERT INTO events(id, time_zone, rsvp_deadline_at) VALUES (?, ?, ?)')
-      .bind(eventId, 'America/Sao_Paulo', deadline),
+    ...options.eventId ? [] : [db.prepare('INSERT INTO events(id, time_zone, rsvp_deadline_at) VALUES (?, ?, ?)')
+      .bind(eventId, 'America/Sao_Paulo', deadline)],
     db.prepare(`INSERT INTO invitations(id, event_id, group_name, token_hash, state, expires_at, max_attendees, max_additional_guests)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(invitationId, eventId, groupName, await tokenHash(token), options.state ?? 'ACTIVE',

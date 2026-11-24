@@ -99,9 +99,7 @@ export async function changeGuest(id: string, change: GuestChange): Promise<void
 }
 
 export async function leaveInvitation(): Promise<void> {
-  try {
-    if (context) await request('/session', { method: 'DELETE' })
-  } finally {
-    rememberContext()
-  }
+  const close = context ? request('/session', { method: 'DELETE', keepalive: true }) : undefined
+  rememberContext()
+  await close
 }

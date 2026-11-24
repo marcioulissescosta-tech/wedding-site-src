@@ -3,6 +3,7 @@ import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
+import { Gallery } from './Gallery'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -130,7 +131,7 @@ function LodgingPage() {
 function GalleryPage() {
   return (
     <Page title="Galeria">
-      <Placeholder><p>As fotografias aparecerão aqui após aprovação para publicação.</p></Placeholder>
+      <Gallery />
     </Page>
   )
 }
