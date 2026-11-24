@@ -12,8 +12,10 @@ import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../
 import type { MessageGenerationService } from '../gifts/message-generation'
 import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
+import { CONTENT_API } from '../../shared/siteContent'
+import { publicContent, type ContentBindings } from '../content/public'
 
-interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv {
+interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings {
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: GiftPublicEnv['DB'] & RsvpDatabase
 }
@@ -27,6 +29,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
     }
     if (pathname === GIFT_AI_API) return suggestGiftMessage(request, url, env, fake)
+    if (pathname === CONTENT_API) return publicContent(request, url, env.DB, env)
     if (pathname.startsWith(`${GALLERY_API}/`) || pathname.startsWith(`${INVITED_GALLERY_API}/`)) return publicGallery(request, url, env)
     if (pathname === MURAL_API) return mural(request, url, env)
     if (pathname === REVOKE_API) return revokeMessage(request, url, env)

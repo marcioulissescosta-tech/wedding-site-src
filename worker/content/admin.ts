@@ -1,0 +1,87 @@
+import { ADMIN_CONTENT_API, isContentSection } from '../../shared/siteContent'
+import { eventId, integer, pagination } from '../admin/inputs'
+import type { GiftDatabase } from '../gifts/storage'
+import { json, problem, sensitiveHeaders } from '../public/responses'
+import { exactFields, readJson } from '../public/rsvp/validation'
+import { fingerprint, type ContentBindings } from './public'
+import { ContentRepository } from './repository'
+import { eventDetails, readStored, validatedContent } from './validation'
+
+const invalid = () => problem(400, 'invalid_content')
+const missing = () => problem(404, 'not_found')
+const conflict = () => problem(409, 'mutation_conflict')
+const saved = (ok: boolean) => ok ? new Response(null, { status: 204, headers: sensitiveHeaders }) : conflict()
+
+export async function adminContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings, actor: string) {
+  const [event, section, action, ...extra] = url.pathname.slice(ADMIN_CONTENT_API.length + 1).split('/')
+  if (extra.length) return missing()
+  const method = request.method
+  const repo = new ContentRepository(db, actor, Date.now())
+  if (method !== 'GET' && (request.headers.get('origin') !== url.origin || url.search)) return problem(403, 'request_denied')
+  try {
+    if (event === 'selection' && !section) {
+      if (method === 'GET' && !url.search) return json(await repo.selection())
+      if (method !== 'POST') return problem(405, 'method_not_allowed', { Allow: 'GET, POST' })
+      const body = await readJson(request)
+      return body && exactFields(body, ['eventId','revision','approve']) && eventId(body.eventId) && integer(body.revision) && body.approve === true
+        ? saved(await repo.select(body.eventId, body.revision)) : invalid()
+    }
+    if (!eventId(event)) return missing()
+    if (section === 'audit' && !action && method === 'GET') {
+      const page = pagination(url.searchParams, [])
+      return page ? json(await repo.history(event, page.limit, page.offset)) : invalid()
+    }
+    if (!isContentSection(section)) return missing()
+    if (method === 'GET') {
+      const state = await repo.state(event, section)
+      if (!state) return missing()
+      const draft = readStored(section, state.draft) ?? null
+      const detailsEnabled = event === env.SITE_EVENT_DETAILS_APPROVED
+      if (action === 'preview') {
+        const revision = url.searchParams.get('revision') ?? ''
+        if (url.searchParams.size !== 1 || !/^\d{1,15}$/.test(revision)) return invalid()
+        if (Number(revision) !== state.revision) return conflict()
+        if (!draft) return missing()
+        const input = section === 'event' ? readStored('event', state.draft) : undefined
+        const eventPreview = input ? {
+          notice: input.notice, instructions: input.instructions,
+          details: detailsEnabled ? eventDetails(input, state.eventAt, state.timeZone) ?? null : null,
+        } : null
+        return json({ revision: state.revision, draft, eventPreview })
+      }
+      return !action && !url.search ? json({ ...state, draft, detailsEnabled }) : missing()
+    }
+    if (method !== 'PATCH' && method !== 'POST' && method !== 'DELETE')
+      return problem(405, 'method_not_allowed', { Allow: 'GET, PATCH, POST, DELETE' })
+    const body = await readJson(request, 96 * 1024)
+    if (!body || !integer(body.revision)) return invalid()
+    const revision = body.revision
+    if (method === 'PATCH' && !action) {
+      const draft = validatedContent(section, body.draft)
+      return exactFields(body, ['revision','draft']) && draft ? saved(await repo.save(event, section, revision, draft)) : invalid()
+    }
+    if ((action === 'unpublish' && method === 'POST') || (!action && method === 'DELETE'))
+      return exactFields(body, ['revision']) ? saved(await repo.withdraw(event, section, revision, method === 'DELETE')) : invalid()
+    if (method !== 'POST' || action !== 'publish') return missing()
+    if (!exactFields(body, ['revision','approve']) || body.approve !== true || revision < 1) return invalid()
+    const state = await repo.state(event, section)
+    if (!state) return missing()
+    if (state.revision !== revision) { await repo.reject('PUBLISH', { event, section, revision }); return conflict() }
+    const draft = readStored(section, state.draft)
+    if (!draft) return conflict()
+    if (section === 'event') {
+      const factsDraft = readStored('event', state.draft)!
+      if (factsDraft.venue || factsDraft.address || factsDraft.map) {
+        const details = eventDetails(factsDraft, state.eventAt, state.timeZone)
+        if (event !== env.SITE_EVENT_DETAILS_APPROVED || !details) {
+          await repo.reject('PUBLISH', { event, section, revision })
+          return problem(409, 'event_details_pending')
+        }
+        return saved(await repo.publish(event, section, revision, {
+          eventAt: details.eventAt, timeZone: details.timeZone, fingerprint: await fingerprint(details.eventAt, details.timeZone),
+        }))
+      }
+    }
+    return saved(await repo.publish(event, section, revision))
+  } catch { return problem(503, 'temporarily_unavailable') }
+}

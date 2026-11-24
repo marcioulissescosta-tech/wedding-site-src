@@ -1,6 +1,8 @@
 import { ADMIN_API } from '../../shared/admin'
 
 const messages: Record<string, string> = {
+  invalid_content: 'Confira os campos, os limites de texto e os endereços dos sites. O FAQ deve ter perguntas distintas.',
+  event_details_pending: 'A publicação de local e mapa exige aprovação da DEC-010, data e fuso válidos, local e endereço completos.',
   access_denied: 'A sessão administrativa está indisponível. Entre pelo Cloudflare Access.',
   request_denied: 'A origem da solicitação foi recusada.',
   invalid_input: 'Confira os valores e informe datas ISO com fuso explícito.',

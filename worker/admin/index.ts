@@ -10,8 +10,11 @@ import { ADMIN_GALLERY_API } from '../../shared/gallery'
 import { adminGallery } from '../gallery/admin'
 import type { GalleryEnv } from '../gallery/public'
 import { adminGiftApi, type GiftAdminEnv } from '../gifts/admin'
+import { ADMIN_CONTENT_API } from '../../shared/siteContent'
+import { adminContent } from '../content/admin'
+import type { ContentBindings } from '../content/public'
 
-interface AdminEnv extends AccessBindings, GiftAdminEnv, GalleryEnv {
+interface AdminEnv extends AccessBindings, GiftAdminEnv, GalleryEnv, ContentBindings {
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: AdminDatabase & GiftAdminEnv['DB']
 }
@@ -34,6 +37,7 @@ export default {
     const identity = await authorize(request, config)
     if (!identity) return protect(problem(403, 'access_denied'))
 
+    if (url.pathname.startsWith(`${ADMIN_CONTENT_API}/`)) return protect(await adminContent(request, url, env.DB, env, identity.actor))
     if (url.pathname.startsWith(`${ADMIN_GALLERY_API}/`)) return protect(await adminGallery(request, url, env, identity.actor))
     if (url.pathname === ADMIN_MESSAGES_API || url.pathname.startsWith(`${ADMIN_MESSAGES_API}/`)) {
       return protect(await adminMessages(request, url, env.DB, identity.actor))

@@ -7,6 +7,7 @@ import { DeadlineForm, GuestEditor, InvitationForm, type Confirm, type Run } fro
 import { GiftsAdmin } from './GiftsAdmin'
 import { MessagesAdmin } from './MessagesAdmin'
 import { GalleryAdmin } from './GalleryAdmin'
+import { SiteContentAdmin } from './SiteContentAdmin'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: string }
@@ -158,8 +159,7 @@ export function AdminApp() {
 
   useEffect(() => {
     function clearOnLeave() {
-      const field = document.getElementById('issued-link') as HTMLTextAreaElement | null
-      if (field) field.value = ''
+      for (const field of document.querySelectorAll<HTMLTextAreaElement>('#issued-link, #issued-invitation-text')) field.value = ''
       document.getElementById('root')?.setAttribute('hidden', '')
       setModal(undefined)
     }
@@ -203,7 +203,7 @@ export function AdminApp() {
       <nav aria-label="Administração"><a href="#resumo" tabIndex={0}>Resumo</a><a href="#convites" tabIndex={0}>Convites</a>
         <a href="#auditoria" tabIndex={0}>Auditoria</a><a href="#presentes-admin" tabIndex={0}>Presentes e Pix</a>
         <a href="#mensagens-admin" tabIndex={0}>Mensagens</a><a href="#galeria-admin" tabIndex={0}>Galeria</a>
-        <a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
+        <a href="#conteudo-admin" tabIndex={0}>Conteúdo do site</a><a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
     </div></header>
     <main className="frame" id="painel" tabIndex={-1}>
       <h1>Administração do casamento</h1>
@@ -244,6 +244,7 @@ export function AdminApp() {
       <GiftsAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
       <MessagesAdmin revision={revision} pending={pending} run={run} confirm={confirm} />
       <GalleryAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
+      <SiteContentAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
     </main>
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>
@@ -257,6 +258,17 @@ export function AdminApp() {
         field.focus(); field.select()
         void navigator.clipboard?.writeText(modal.value).catch(() => undefined)
       }}>Copiar ou selecionar link</button><button className="primary" onClick={() => setModal(undefined)}>Fechar link</button></div>
+      <details>
+        <summary>Texto para envio manual</summary>
+        <div className="field"><label htmlFor="issued-invitation-text">Mensagem de convite</label>
+          <textarea id="issued-invitation-text" readOnly rows={4} value={['Olá! Você recebeu um convite para o casamento de Luzia e Marcio. Abra o link para consultar seu convite e responder.', modal.value].join('\n\n')} />
+        </div>
+        <button onClick={() => {
+          const field = document.getElementById('issued-invitation-text') as HTMLTextAreaElement
+          field.focus(); field.select()
+          void navigator.clipboard?.writeText(field.value).catch(() => undefined)
+        }}>Copiar ou selecionar mensagem</button>
+      </details>
     </Dialog>}
   </>
 }
