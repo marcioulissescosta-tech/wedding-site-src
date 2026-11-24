@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { fixture, runtime } from './helpers'
-import { testPng } from './png-fixture'
+import { testPng } from '../../scripts/png-fixture'
 
 test('operates the gift editor and protected image with keyboard or touch', async ({ page, hasTouch }, info) => {
   const { origin, credentials } = runtime()

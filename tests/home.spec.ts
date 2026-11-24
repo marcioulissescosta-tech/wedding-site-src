@@ -96,11 +96,11 @@ test('offers a visible skip link and a keyboard-operated mobile menu', async ({ 
   await expect(navigation).toBeHidden()
 })
 
-test('only displays editorial states for the gallery', async ({ page }) => {
-  for (const path of ['/galeria']) {
-    await page.goto(path)
-    const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
-    await expect(main.locator('img, form, input, button, iframe, a')).toHaveCount(0)
-  }
+test('keeps the empty gallery usable without showing photos', async ({ page }) => {
+  await page.route('**/api/gallery/albums?*', route => route.fulfill({ json: { items: [], hasMore: false } }))
+  await page.goto('/galeria')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Acesse pelo seu convite' })).toBeVisible()
+  await expect(main.locator('img, form, input, button, iframe')).toHaveCount(0)
 })

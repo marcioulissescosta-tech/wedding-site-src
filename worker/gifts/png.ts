@@ -36,11 +36,11 @@ function join(parts: Uint8Array[], length: number) {
   return output
 }
 
-export async function normalizedPng(request: Request) {
+export async function normalizedPng(request: Request, { bytes = IMAGE_MAX_BYTES, side = IMAGE_MAX_SIDE, ratio = IMAGE_MAX_SIDE } = {}) {
   if (request.headers.get('content-type') !== 'image/png' || !request.body
-    || Number(request.headers.get('content-length')) > IMAGE_MAX_BYTES) return
+    || Number(request.headers.get('content-length')) > bytes) return
   try {
-    const original = await bytesOf(request.body, IMAGE_MAX_BYTES)
+    const original = await bytesOf(request.body, bytes)
     if (!original || !signature.every((byte, index) => original[index] === byte)) return
     const compressed: Uint8Array[] = []
     const allowed: Uint8Array[] = [original.subarray(0, 8)]
@@ -57,7 +57,7 @@ export async function normalizedPng(request: Request) {
         if (at !== 8 || length !== 13) return
         width = view.getUint32(at + 8)
         height = view.getUint32(at + 12)
-        if (width < 1 || width > IMAGE_MAX_SIDE || height < 1 || height > IMAGE_MAX_SIDE || data[8] !== 8
+        if (width < 1 || width > side || height < 1 || height > side || width > height * ratio || height > width * ratio || data[8] !== 8
           || ![2, 6].includes(data[9]) || data[10] || data[11] || data[12]) return
         stride = 1 + width * (data[9] === 2 ? 3 : 4)
       } else if (!stride) return

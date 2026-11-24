@@ -22,6 +22,7 @@ export default async function setup() {
       giftPix: await seedGroup(db, 'Pix sintético'),
       giftFailure: await seedGroup(db, 'Falha sintética de mídia'),
       messages: await seedGroup(db, 'Moderação sintética'),
+      gallery: await seedGroup(db, 'Galeria administrativa sintética'),
       'admin-chromium': await seedGroup(db, 'Chromium admin'),
       'admin-edge': await seedGroup(db, 'Edge admin'),
       'admin-firefox': await seedGroup(db, 'Firefox admin'),

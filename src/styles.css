@@ -225,3 +225,19 @@
 .message-suggestions > button { margin: .25rem .375rem .25rem 0; }
 .mural-list { padding: 0; list-style: none; display: grid; gap: .75rem; }
 .mural-list li + li { border-top: 1px solid currentColor; padding-top: .75rem; }
+.gallery-page { overflow-wrap: anywhere; }
+.gallery-albums, .gallery-photos { display: grid; gap: 1rem; list-style: none; padding: 0; }
+.gallery-albums { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.gallery-grid, .gallery-mosaic { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.gallery-mosaic .gallery-photo { aspect-ratio: 3 / 2; overflow: hidden; }
+.gallery-mosaic .gallery-photo img { height: 100%; object-fit: cover; }
+.gallery-mosaic li:nth-child(3n + 1) .gallery-photo { aspect-ratio: 4 / 3; }
+.gallery-photos figure { margin: 0; }
+.gallery-photo-button { display: block; width: 100%; text-align: start; cursor: zoom-in; border: 1px solid var(--color-line); border-radius: .5rem; }
+.gallery-photo { min-height: 4rem; display: grid; place-items: center; }
+.gallery-photo img { display: block; width: 100%; height: auto; max-width: 100%; object-fit: contain; }
+.gallery-photo p, .gallery-photos figcaption { padding: .375rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.gallery-carousel figure { max-width: 42rem; margin-inline: auto; }
+.gallery-dialog { margin: auto; width: min(94vw, 60rem); max-height: 90dvh; padding: 1rem; border-radius: .75rem; overflow: auto; }
+.gallery-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.gallery-dialog img { max-height: 65dvh; }

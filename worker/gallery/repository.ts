@@ -1,0 +1,201 @@
+import { galleryVisibilities, type AlbumAdmin, type GalleryLayout, type PhotoAdmin } from '../../shared/gallery'
+import { activeEvent, retainedEvent, type GiftDatabase, type GiftStatement, type Value } from '../gifts/storage'
+
+type RecordType = 'album' | 'item'
+const tables = { album: 'gallery_albums', item: 'gallery_items' } as const
+function visibility<T extends { visibility: number; published: number }>(item: T) {
+  const { visibility: rank, published, ...fields } = item
+  return { ...fields, visibility: galleryVisibilities[rank], published: Boolean(published) }
+}
+const fields = `r.id, r.title, r.event_id AS eventId, r.visibility, r.published, r.version, r.sort_order AS sortOrder`
+const albumFields = `${fields}, r.description`
+const itemFields = `${fields}, r.album_id AS albumId, r.media_id AS mediaId, r.label, r.caption, r.alt`
+type Stored<T> = Omit<T, 'visibility' | 'published'> & { visibility: number; published: number }
+type Asset = { id: string; eventId: string; key: string }
+type Target = { id: string; eventId: string }
+type Content = { title: string; sortOrder: number }
+export type AlbumContent = Content & { description: string }
+export type ItemContent = Content & { label: string; caption: string; alt: string }
+const assetFields = 'id, event_id AS eventId, object_key AS key'
+const active = `event_id IN (SELECT e.id FROM events e WHERE ${activeEvent})`
+
+export class GalleryRepository {
+  constructor(private readonly db: GiftDatabase, private readonly actor: string, private readonly now: number) {}
+
+  private bind(query: string, ...values: Value[]) { return this.db.prepare(query).bind(...values) }
+
+  private audit(event: string, action: string, id: string, forced?: 'FAILED' | 'REJECTED') {
+    const result = forced ? `'${forced}'` : "CASE WHEN changes() > 0 THEN 'SUCCESS' ELSE 'REJECTED' END"
+    return this.bind(`INSERT INTO gallery_audit(event_id, action, target_id, actor_ref, occurred_at, result)
+      SELECT ?1, ?2, ?3, ?4, ?5, ${result} FROM events WHERE id = ?1 RETURNING result`, event, action, id, this.actor, this.now)
+  }
+
+  private async write(statement: GiftStatement, event: string, action: string, target: string) {
+    try {
+      const [, audit] = await this.db.batch<{ result: string }>([statement, this.audit(event, action, target)])
+      return audit.results[0]?.result === 'SUCCESS'
+    } catch (error) {
+      await this.audit(event, action, target, 'FAILED').first().catch(() => undefined)
+      throw error
+    }
+  }
+
+  async albums(event: string | null, limit: number, offset: number) {
+    const { results } = await this.bind(`SELECT ${albumFields} FROM gallery_albums r JOIN events e ON e.id = r.event_id
+      WHERE ${retainedEvent} AND r.deleted_at IS NULL AND (?2 IS NULL OR r.event_id = ?2)
+      ORDER BY r.sort_order, r.id LIMIT ?3 OFFSET ?4`, this.now, event, limit + 1, offset).all<Stored<AlbumAdmin>>()
+    return { items: results.slice(0, limit).map(visibility), hasMore: results.length > limit }
+  }
+
+  async album(id: string): Promise<AlbumAdmin | undefined> {
+    const row = await this.bind(`SELECT ${albumFields} FROM gallery_albums r JOIN events e ON e.id = r.event_id
+      WHERE ${retainedEvent} AND r.id = ?2 AND r.deleted_at IS NULL`, this.now, id).first<Stored<AlbumAdmin>>()
+    return row ? visibility(row) : undefined
+  }
+
+  async photos(album: string, limit: number, offset: number) {
+    const { results } = await this.bind(`SELECT ${itemFields} FROM gallery_items r JOIN events e ON e.id = r.event_id
+      WHERE ${retainedEvent} AND r.album_id = ?2 AND r.deleted_at IS NULL
+      ORDER BY r.sort_order, r.id LIMIT ?3 OFFSET ?4`, this.now, album, limit + 1, offset).all<Stored<PhotoAdmin>>()
+    return { items: results.slice(0, limit).map(visibility), hasMore: results.length > limit }
+  }
+
+  async photo(id: string): Promise<PhotoAdmin | undefined> {
+    const row = await this.bind(`SELECT ${itemFields} FROM gallery_items r JOIN events e ON e.id = r.event_id
+      WHERE ${retainedEvent} AND r.id = ?2 AND r.deleted_at IS NULL`, this.now, id).first<Stored<PhotoAdmin>>()
+    return row ? visibility(row) : undefined
+  }
+
+  createAlbum(id: string, event: string, data: AlbumContent) {
+    return this.write(this.bind(`INSERT INTO gallery_albums(id, event_id, title, description, sort_order, created_at, updated_at)
+      SELECT ?2, e.id, ?4, ?5, ?6, ?1, ?1 FROM events e WHERE e.id = ?3 AND ${activeEvent}`,
+    this.now, id, event, data.title, data.description, data.sortOrder), event, 'ALBUM_CREATE', id)
+  }
+
+  createItem(id: string, album: AlbumAdmin, data: ItemContent) {
+    return this.write(this.bind(`INSERT INTO gallery_items(id, event_id, album_id, title, label, caption, alt, sort_order, created_at, updated_at)
+      SELECT ?2, a.event_id, a.id, ?4, ?5, ?6, ?7, ?8, ?1, ?1 FROM gallery_albums a JOIN events e ON e.id = a.event_id
+      WHERE a.id = ?3 AND a.deleted_at IS NULL AND ${activeEvent}`,
+    this.now, id, album.id, data.title, data.label, data.caption, data.alt, data.sortOrder), album.eventId, 'ITEM_CREATE', id)
+  }
+
+  private update(type: RecordType, target: Target, version: number, action: string, set: string, values: Value[] = [], condition = '') {
+    return this.write(this.bind(`UPDATE ${tables[type]} SET ${set}, version = version + 1, updated_at = ?1
+      WHERE id = ?2 AND version = ?3 AND deleted_at IS NULL AND ${active} ${condition}`,
+    this.now, target.id, version, ...values), target.eventId, action, target.id)
+  }
+
+  editAlbum(album: AlbumAdmin, version: number, data: AlbumContent) {
+    return this.update('album', album, version, 'ALBUM_EDIT', 'title = ?4, description = ?5, sort_order = ?6',
+      [data.title, data.description, data.sortOrder])
+  }
+
+  editItem(item: PhotoAdmin, version: number, data: ItemContent) {
+    return this.update('item', item, version, 'ITEM_EDIT', 'title = ?4, label = ?5, caption = ?6, alt = ?7, sort_order = ?8',
+      [data.title, data.label, data.caption, data.alt, data.sortOrder])
+  }
+
+  setVisibility(type: RecordType, target: Target, version: number, level: number) {
+    return this.update(type, target, version, `${type.toUpperCase()}_VISIBILITY`, 'visibility = ?4', [level])
+  }
+
+  publish(type: RecordType, target: Target, version: number, published: boolean) {
+    return this.update(type, target, version, `${type.toUpperCase()}_${published ? 'PUBLISH' : 'HIDE'}`, 'published = ?4',
+      [Number(published)], type === 'item' && published
+        ? "AND EXISTS (SELECT 1 FROM gallery_media m WHERE m.id = gallery_items.media_id AND m.state = 'ACTIVE')" : '')
+  }
+
+  archive(type: RecordType, target: Target, version: number) {
+    const media = type === 'item' ? ', media_id = NULL' : ''
+    return this.update(type, target, version, `${type.toUpperCase()}_ARCHIVE`, `deleted_at = ?1, published = 0${media}`)
+  }
+
+  move(type: RecordType, target: AlbumAdmin | PhotoAdmin, version: number, distance: -1 | 1) {
+    const table = tables[type]
+    const parent = type === 'album' ? 'event_id' : 'album_id'
+    const parentValue = 'albumId' in target ? target.albumId : target.eventId
+    return this.write(this.bind(`WITH ranked AS MATERIALIZED (
+      SELECT id, version, row_number() OVER (ORDER BY sort_order, id) - 1 AS position
+      FROM ${table} WHERE ${parent} = ?4 AND deleted_at IS NULL AND ${active}
+    ), swap AS MATERIALIZED (
+      SELECT a.id AS first, b.id AS second, a.position AS first_pos, b.position AS second_pos
+      FROM ranked a JOIN ranked b ON b.position = a.position + ?5 WHERE a.id = ?2 AND a.version = ?3
+    ), ordering AS MATERIALIZED (
+      SELECT id, CASE id WHEN first THEN second_pos WHEN second THEN first_pos ELSE position END AS destination,
+        id IN (first, second) AS moving FROM ranked CROSS JOIN swap
+    ) UPDATE ${table} AS r SET sort_order = o.destination, version = r.version + 1, updated_at = ?1
+      FROM ordering o WHERE r.id = o.id AND (o.moving OR r.sort_order <> o.destination)`,
+    this.now, target.id, version, parentValue, distance), target.eventId, `${type.toUpperCase()}_MOVE`, target.id)
+  }
+
+  settings(event: string) {
+    return this.bind(`SELECT coalesce(s.layout, 'GRID') AS layout, coalesce(s.display_labels, 1) AS displayLabels,
+      coalesce(s.version, 0) AS version FROM events e LEFT JOIN gallery_settings s ON s.event_id = e.id
+      WHERE e.id = ?2 AND ${retainedEvent}`, this.now, event).first<{ layout: GalleryLayout; displayLabels: number; version: number }>()
+  }
+
+  setSettings(event: string, version: number, layout: GalleryLayout, displayLabels: boolean) {
+    return this.write(this.bind(`INSERT INTO gallery_settings(event_id, layout, display_labels, updated_at, version)
+      SELECT e.id, ?4, ?5, ?1, ?3 + 1 FROM events e LEFT JOIN gallery_settings s ON s.event_id = e.id
+      WHERE e.id = ?2 AND ${activeEvent} AND coalesce(s.version, 0) = ?3
+      ON CONFLICT(event_id) DO UPDATE SET layout = excluded.layout, display_labels = excluded.display_labels,
+        updated_at = excluded.updated_at, version = excluded.version`,
+    this.now, event, version, layout, Number(displayLabels)), event, 'SETTINGS', event)
+  }
+
+  async history(limit: number, offset: number) {
+    const { results } = await this.bind(`SELECT a.id, a.action, a.target_id AS targetId, a.actor_ref AS actor, a.occurred_at AS occurredAt, a.result
+      FROM gallery_audit a JOIN events e ON e.id = a.event_id WHERE ${retainedEvent} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ?2 OFFSET ?3`,
+    this.now, limit + 1, offset).all()
+    return { items: results.slice(0, limit), hasMore: results.length > limit }
+  }
+
+  preview(media: string) {
+    return this.bind(`SELECT m.object_key AS key FROM gallery_items p JOIN gallery_media m ON m.id = p.media_id
+      JOIN events e ON e.id = p.event_id WHERE ${retainedEvent} AND m.id = ?2 AND m.state = 'ACTIVE' AND p.deleted_at IS NULL`,
+    this.now, media).first<{ key: string }>()
+  }
+
+  async stage(target: PhotoAdmin, image: { data: ArrayBuffer; width: number; height: number }) {
+    const id = crypto.randomUUID()
+    return this.bind(`INSERT INTO gallery_media(id, event_id, object_key, bytes, width, height, created_at)
+      SELECT ?2, p.event_id, ?4, ?5, ?6, ?7, ?1 FROM gallery_items p JOIN events e ON e.id = p.event_id
+      WHERE p.id = ?3 AND p.deleted_at IS NULL AND ${activeEvent} RETURNING ${assetFields}`,
+    this.now, id, target.id, `gallery/${id}.png`, image.data.byteLength, image.width, image.height).first<Asset>()
+  }
+
+  attach(item: PhotoAdmin, version: number, asset: Asset) {
+    return this.update('item', item, version, 'MEDIA_ATTACH', 'published = 0, media_id = ?4', [asset.id],
+      "AND EXISTS (SELECT 1 FROM gallery_media m WHERE m.id = ?4 AND m.event_id = gallery_items.event_id AND m.state = 'STAGED')")
+  }
+
+  async imageFailure(item: PhotoAdmin) { await this.audit(item.eventId, 'MEDIA_ATTACH', item.id, 'FAILED').first() }
+
+  async imageConflict(item: PhotoAdmin) { await this.audit(item.eventId, 'MEDIA_ATTACH', item.id, 'REJECTED').first() }
+
+  removeImage(item: PhotoAdmin, version: number) {
+    return this.update('item', item, version, 'MEDIA_REMOVE', 'published = 0, media_id = NULL', [], 'AND media_id IS NOT NULL')
+  }
+
+  async abandon(asset: Asset) {
+    await this.bind("UPDATE gallery_media SET state = 'RETIRED' WHERE id = ?1 AND state IN ('STAGED','PURGED')", asset.id).run()
+  }
+
+  async cleanupCandidates() {
+    const { results } = await this.bind(`SELECT id FROM gallery_media WHERE state IN ('RETIRED','PURGING')
+      OR (state = 'STAGED' AND created_at <= ?1) ORDER BY created_at LIMIT 20`, this.now - 3_600_000).all<{ id: string }>()
+    return results.map(row => row.id)
+  }
+
+  claimCleanup(id: string) {
+    return this.bind(`UPDATE gallery_media SET state = 'PURGING' WHERE id = ?1 AND
+      (state IN ('RETIRED','PURGING') OR (state = 'STAGED' AND created_at <= ?2))
+      AND NOT EXISTS (SELECT 1 FROM gallery_items WHERE media_id = ?1) RETURNING ${assetFields}`,
+    id, this.now - 3_600_000).first<Asset>()
+  }
+
+  finishCleanup(asset: Asset) {
+    return this.write(this.bind("UPDATE gallery_media SET state = 'PURGED', deleted_at = ?1 WHERE id = ?2 AND state = 'PURGING'",
+      this.now, asset.id), asset.eventId, 'MEDIA_PURGE', asset.id)
+  }
+}

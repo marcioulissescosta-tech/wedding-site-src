@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { createFixtureRuntime, HOUR, seedGroup } from '../scripts/rsvp-fixtures'
+import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../scripts/rsvp-fixtures'
 import { seedGift } from '../scripts/gifts-fixtures'
+import { seedGallery } from '../scripts/gallery-fixtures'
 
 export default async function setup() {
   const state = process.env.RSVP_TEST_STATE
@@ -13,7 +14,12 @@ export default async function setup() {
   try {
     const db = await runtime.getD1Database('DB')
     const now = Date.now()
+    const gallery = await seedGroup(db, 'galeria após o RSVP', { deadline: now - HOUR })
     const fixtures = {
+      gallery,
+      gallerySecond: await seedGroup(db, 'galeria segundo grupo', { eventId: gallery.eventId }),
+      galleryExpired: await seedGroup(db, 'galeria expirado', { eventId: gallery.eventId, expiry: now - HOUR }),
+      galleryRevoked: await seedGroup(db, 'galeria revogado', { eventId: gallery.eventId, state: 'REVOKED' }),
       active: await seedGroup(db, 'ativo', { maxAttendees: 4 }),
       other: await seedGroup(db, 'independente', { guests: [{ type: 'REGISTERED', name: 'Pessoa fictícia C' }] }),
       expired: await seedGroup(db, 'expirado', { deadline: now - HOUR, expiry: now - HOUR }),
@@ -48,6 +54,7 @@ export default async function setup() {
       hidden: await seedGift(db, fixtures.active.eventId, 'Presente fictício oculto', { published: false }),
     }
     process.env.GIFT_TEST_FIXTURES = JSON.stringify(gifts)
+    process.env.GALLERY_TEST_FIXTURES = JSON.stringify(await seedGallery(db, await fixtureGiftBucket(runtime, 'GALLERY_MEDIA'), gallery.eventId))
   } finally {
     await runtime.dispose()
   }

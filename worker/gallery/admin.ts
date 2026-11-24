@@ -1,0 +1,152 @@
+import { ADMIN_GALLERY_API, GALLERY_IMAGE_BYTES, GALLERY_IMAGE_RATIO, GALLERY_IMAGE_SIDE,
+  galleryLayouts, galleryVisibilities, type GalleryLayout, type GalleryVisibility } from '../../shared/gallery'
+import { isOpaqueId } from '../../shared/rsvp'
+import { eventId, integer, pagination } from '../admin/inputs'
+import { attachGiftImage, cleanupGiftMedia } from '../gifts/media'
+import { normalizedPng } from '../gifts/png'
+import { imageHeaders } from '../gifts/storage'
+import { json, problem, sensitiveHeaders } from '../public/responses'
+import { exactFields, readJson } from '../public/rsvp/validation'
+import type { GalleryEnv } from './public'
+import { GalleryRepository } from './repository'
+
+const missing = () => problem(404, 'not_found')
+const invalid = () => problem(400, 'invalid_input')
+const unavailable = () => problem(503, 'temporarily_unavailable')
+const conflict = () => problem(409, 'mutation_conflict')
+const changed = (ok: boolean) => ok ? new Response(null, { status: 204, headers: sensitiveHeaders }) : conflict()
+const albumFields = ['title', 'description', 'sortOrder']
+const itemFields = ['title', 'label', 'caption', 'alt', 'sortOrder']
+
+function text(value: unknown, max: number, multi = false) {
+  if (typeof value !== 'string') return
+  const trimmed = value.replace(/\r\n?/g, '\n').trim().normalize('NFC')
+  if (Array.from(trimmed).length <= max && !/[\p{Cc}\p{Cf}]/u.test(multi ? trimmed.replaceAll('\n', '') : trimmed)) return trimmed
+}
+
+function metadata(fields: Record<string, unknown>) {
+  const title = text(fields.title, 120)
+  if (title && integer(fields.sortOrder) && fields.sortOrder <= 999999) return { title, sortOrder: fields.sortOrder }
+}
+
+function albumInput(fields: Record<string, unknown>) {
+  const base = metadata(fields)
+  const description = text(fields.description, 800, true)
+  if (base && description !== undefined) return { ...base, description }
+}
+
+function itemInput(fields: Record<string, unknown>) {
+  const base = metadata(fields)
+  const label = text(fields.label, 120)
+  const caption = text(fields.caption, 500, true)
+  const alt = text(fields.alt, 160)
+  if (base && label !== undefined && caption !== undefined && alt) return { ...base, label, caption, alt }
+}
+
+export async function adminGallery(request: Request, url: URL, env: GalleryEnv, actor: string) {
+  const parts = url.pathname.slice(ADMIN_GALLERY_API.length + 1).split('/')
+  const [group, id, action] = parts
+  if (parts.length > 3) return missing()
+  const method = request.method
+  const repo = new GalleryRepository(env.DB, actor, Date.now())
+  try {
+    if (method === 'GET') {
+      if (group === 'settings' && eventId(id) && parts.length === 2 && !url.search) {
+        const settings = await repo.settings(id)
+        return settings ? json({ ...settings, displayLabels: Boolean(settings.displayLabels) }) : missing()
+      }
+      if (group === 'media' && isOpaqueId(id ?? '') && parts.length === 2 && !url.search) {
+        const record = await repo.preview(id)
+        if (!record) return missing()
+        if (!env.GALLERY_MEDIA) return unavailable()
+        const object = await env.GALLERY_MEDIA.get(record.key)
+        return object ? new Response(object.body, { headers: imageHeaders }) : missing()
+      }
+      const page = pagination(url.searchParams, group === 'albums' && !id ? ['eventId'] : [])
+      if (!page) return invalid()
+      if (group === 'audit' && parts.length === 1) return json(await repo.history(page.limit, page.offset))
+      if (group !== 'albums') return missing()
+      if (parts.length === 1) {
+        const event = url.searchParams.get('eventId')
+        if (event !== null && !eventId(event)) return invalid()
+        return json(await repo.albums(event, page.limit, page.offset))
+      }
+      if (!isOpaqueId(id)) return missing()
+      const album = await repo.album(id)
+      if (!album) return missing()
+      if (action === 'items') return json(await repo.photos(id, page.limit, page.offset))
+      return parts.length === 2 && !url.search ? json(album) : missing()
+    }
+
+    if (request.headers.get('origin') !== url.origin || url.search) return problem(403, 'request_denied')
+    if (method === 'PUT' && group === 'items' && isOpaqueId(id ?? '') && action === 'image') {
+      if (Number(request.headers.get('content-length')) > GALLERY_IMAGE_BYTES) return problem(413, 'invalid_gallery_image')
+      const raw = request.headers.get('if-match') ?? ''
+      const version = Number(raw)
+      if (!/^\d+$/.test(raw) || !integer(version, 1)) return invalid()
+      const item = await repo.photo(id)
+      if (!item) return missing()
+      if (item.version !== version) { await repo.imageConflict(item); return conflict() }
+      if (!env.GALLERY_MEDIA) return unavailable()
+      const image = await normalizedPng(request, { bytes: GALLERY_IMAGE_BYTES, side: GALLERY_IMAGE_SIDE, ratio: GALLERY_IMAGE_RATIO })
+      if (!image) return problem(400, 'invalid_image')
+      return changed(await attachGiftImage(repo, env.GALLERY_MEDIA, item, version, image, item.alt))
+    }
+    if (!['POST', 'PATCH', 'DELETE'].includes(method)) return problem(405, 'method_not_allowed', { Allow: 'GET, POST, PATCH, PUT, DELETE' })
+    const fields = await readJson(request, 8192)
+    if (!fields) return invalid()
+
+    if (group === 'media' && id === 'cleanup' && parts.length === 2 && method === 'POST') {
+      if (!exactFields(fields, [])) return invalid()
+      return env.GALLERY_MEDIA ? json(await cleanupGiftMedia(repo, env.GALLERY_MEDIA)) : unavailable()
+    }
+    if (group === 'settings' && eventId(id) && parts.length === 2 && method === 'PATCH') {
+      if (!exactFields(fields, ['version', 'layout', 'displayLabels']) || !integer(fields.version)
+        || !galleryLayouts.includes(fields.layout as GalleryLayout) || typeof fields.displayLabels !== 'boolean') return invalid()
+      return changed(await repo.setSettings(id, fields.version, fields.layout as GalleryLayout, fields.displayLabels))
+    }
+    if (group === 'albums' && parts.length === 1 && method === 'POST') {
+      const input = albumInput(fields)
+      if (!input || !eventId(fields.eventId) || !exactFields(fields, ['eventId', ...albumFields])) return invalid()
+      const record = crypto.randomUUID()
+      return await repo.createAlbum(record, fields.eventId, input) ? json({ id: record }, 201) : conflict()
+    }
+    if ((group !== 'albums' && group !== 'items') || !isOpaqueId(id ?? '')) return missing()
+    const type = group === 'albums' ? 'album' : 'item'
+    const target = type === 'album' ? await repo.album(id) : await repo.photo(id)
+    if (!target) return missing()
+    if (action === 'items' && method === 'POST' && 'description' in target) {
+      const input = itemInput(fields)
+      if (!input || !exactFields(fields, itemFields)) return invalid()
+      const record = crypto.randomUUID()
+      return await repo.createItem(record, target, input) ? json({ id: record }, 201) : conflict()
+    }
+    if (!integer(fields.version, 1)) return invalid()
+    const version = fields.version
+    if (parts.length === 2 && method === 'PATCH') {
+      if ('description' in target) {
+        const input = albumInput(fields)
+        return input && exactFields(fields, ['version', ...albumFields]) ? changed(await repo.editAlbum(target, version, input)) : invalid()
+      }
+      const input = itemInput(fields)
+      return input && exactFields(fields, ['version', ...itemFields]) ? changed(await repo.editItem(target, version, input)) : invalid()
+    }
+    if (action === 'visibility' && method === 'POST') {
+      const level = galleryVisibilities.indexOf(fields.visibility as GalleryVisibility)
+      return level >= 0 && exactFields(fields, ['version', 'visibility']) ? changed(await repo.setVisibility(type, target, version, level)) : invalid()
+    }
+    if (action === 'publication' && method === 'POST')
+      return exactFields(fields, ['version', 'published']) && typeof fields.published === 'boolean'
+        ? changed(await repo.publish(type, target, version, fields.published)) : invalid()
+    if (action === 'move' && method === 'POST')
+      return exactFields(fields, ['version', 'direction']) && (fields.direction === 'up' || fields.direction === 'down')
+        ? changed(await repo.move(type, target, version, fields.direction === 'up' ? -1 : 1)) : invalid()
+    if (method === 'DELETE' && (!action || (action === 'image' && 'albumId' in target))) {
+      if (!exactFields(fields, ['version'])) return invalid()
+      const saved = action === 'image' && 'albumId' in target ? await repo.removeImage(target, version) : await repo.archive(type, target, version)
+      if (saved && env.GALLERY_MEDIA) await cleanupGiftMedia(repo, env.GALLERY_MEDIA).catch(() => undefined)
+      return changed(saved)
+    }
+    return missing()
+  } catch { return unavailable() }
+}
