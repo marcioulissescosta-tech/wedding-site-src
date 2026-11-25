@@ -1,20 +1,20 @@
-import { ADMIN_GIFTS_API, PIX_CONFIRMATION } from '../../shared/gifts'
+import { toString as qrSvg } from 'qrcode/lib/browser.js'
+import { ADMIN_GIFTS_API } from '../../shared/gifts'
 import { isOpaqueId } from '../../shared/rsvp'
 import type { AccessIdentity } from '../admin/access'
 import { eventId, integer, pagination } from '../admin/inputs'
 import { json, problem, sensitiveHeaders } from '../public/responses'
-import { tokenHash } from '../public/rsvp/security'
 import { exactFields, guestName, readJson } from '../public/rsvp/validation'
 import { GiftAdminRepository, type GiftFields } from './admin-repository'
 import { attachGiftImage, cleanupGiftMedia } from './media'
 import { normalizedPng } from './png'
-import { pixKey, pixLabel } from './pix'
+import { ItemPixRepository } from './item-pix'
+import type { PixBindings } from './pix'
 import { imageHeaders, loopback, type GiftBucket, type GiftDatabase } from './storage'
 
-export interface GiftAdminEnv {
+export interface GiftAdminEnv extends PixBindings {
   DB: GiftDatabase
   GIFT_MEDIA?: GiftBucket
-  GIFTS_PIX_LIVE_ENABLED?: string
 }
 
 const missing = () => problem(404, 'not_found')
@@ -43,6 +43,7 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
   const method = request.method
   const now = Date.now()
   const repo = new GiftAdminRepository(env.DB, identity.actor, now)
+  const pix = new ItemPixRepository(env.DB, identity, now)
   if (method !== 'GET' && request.headers.get('origin') !== url.origin) return problem(403, 'request_denied')
   if (method !== 'GET' && url.search) return invalid()
   try {
@@ -64,9 +65,18 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
         const query = pagination(url.searchParams, [])
         return query ? json(await repo.history(query.limit, query.offset)) : invalid()
       }
-      if (!url.search && parts.length === 2 && id === 'pix' && eventId(action)) {
-        const settings = await repo.pix(action, identity.account)
-        return settings ? json(settings) : missing()
+      if (!url.search && parts.length === 2 && isOpaqueId(id) && action === 'pix') {
+        const gift = await repo.gift(id)
+        return gift && gift.deletedAt === null ? json(await pix.state(gift, loopback(url))) : missing()
+      }
+      if (parts.length === 3 && isOpaqueId(id) && action === 'pix' && step === 'qr') {
+        const version = url.searchParams.get('version')
+        if (url.searchParams.size !== 1 || !version || !/^[1-9]\d*$/.test(version) || !integer(Number(version), 1)) return invalid()
+        const gift = await repo.gift(id)
+        const payload = gift?.deletedAt === null && await pix.previewPayload(gift, Number(version), url, env)
+        return payload ? new Response(await qrSvg(payload, { type: 'svg', margin: 4 }), {
+          headers: { ...sensitiveHeaders, 'Content-Type': 'image/svg+xml' },
+        }) : missing()
       }
       if (!url.search && parts.length === 2 && isOpaqueId(id) && action === 'image') {
         const gift = await repo.gift(id)
@@ -107,23 +117,10 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
       if (!exactFields(fields, [])) return invalid()
       return env.GIFT_MEDIA ? json(await cleanupGiftMedia(repo, env.GIFT_MEDIA)) : unavailable()
     }
-    if (parts.length === 3 && id === 'pix' && eventId(action) && method === 'POST' && (step === 'proposal' || step === 'approval')) {
-      const local = loopback(url)
-      if (!local && env.GIFTS_PIX_LIVE_ENABLED !== 'true') return problem(503, 'pix_production_locked')
-      if (now - identity.issuedAt > 600_000) return problem(403, 'pix_session_stale')
-      const key = pixKey(fields.key)
-      if (!key || fields.confirmation !== PIX_CONFIRMATION) return invalid()
-      if (step === 'proposal') {
-        const receiver = pixLabel(fields.receiver, 25)
-        const city = pixLabel(fields.city, 15)
-        if (!exactFields(fields, ['version', 'key', 'receiver', 'city', 'published', 'confirmation']) || !integer(fields.version)
-          || !receiver || !city || typeof fields.published !== 'boolean') return invalid()
-        return editResult(await repo.propose(action, crypto.randomUUID(), fields.version, identity.account,
-          await tokenHash(key), { receiver, city, published: fields.published }))
-      }
-      const proposal = fields.proposalId
-      if (!exactFields(fields, ['proposalId', 'key', 'confirmation']) || typeof proposal !== 'string' || !isOpaqueId(proposal)) return invalid()
-      return editResult(await repo.approve(action, proposal, identity.account, key, await tokenHash(key), local))
+    if (parts.length === 3 && isOpaqueId(id) && action === 'pix' && method === 'POST'
+      && (step === 'proposal' || step === 'approval' || step === 'revoke')) {
+      const gift = await repo.gift(id)
+      return gift && gift.deletedAt === null ? await pix.mutate(gift, step, fields, url, env) : missing()
     }
     if (!id || !isOpaqueId(id) || parts.length > 2 || !integer(fields.version, 1)) return invalid()
     const gift = await repo.gift(id)
@@ -136,6 +133,11 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
     if (parts.length === 2 && action === 'publication' && method === 'POST') {
       if (!exactFields(fields, ['version', 'published']) || typeof fields.published !== 'boolean') return invalid()
       return editResult(await repo.publish(gift, fields.version, fields.published))
+    }
+    if (parts.length === 2 && action === 'image' && method === 'PATCH') {
+      const alt = text(fields.alt, 160)
+      if (!alt || !exactFields(fields, ['version', 'alt'])) return invalid()
+      return editResult(await repo.editImageAlt(gift, fields.version, alt))
     }
     if (parts.length === 2 && ((action === 'archive' && method === 'POST') || (action === 'image' && method === 'DELETE'))) {
       if (!exactFields(fields, ['version'])) return invalid()

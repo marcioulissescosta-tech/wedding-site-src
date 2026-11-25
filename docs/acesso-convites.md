@@ -1,6 +1,6 @@
 # Acesso exclusivo por convite
 
-O HANDOFF-010 aplica DEC-019, DEC-020 e DEC-024, RF-023 e RF-024 e CA-067 a CA-071 e CA-083. A referência consultada foi o SDD `main` em `7477e9664e8341da4d144f8cb25110122cc9a55b`. A galeria continua sob a DEC-006. O fluxo do RSVP e o Pix global legado permanecem no modelo anterior, com o Pix acessível somente após autorização.
+O HANDOFF-010 aplica DEC-019, DEC-020 e DEC-024, RF-023 e RF-024 e CA-067 a CA-071 e CA-083. A referência consultada foi o SDD `main` em `7477e9664e8341da4d144f8cb25110122cc9a55b`. A galeria continua sob a DEC-006. A mesma regra de autorização protege o [Pix individual por presente](pix-por-presente.md) do HANDOFF-013.
 
 ## Entrada e emissão
 
@@ -17,7 +17,7 @@ O HANDOFF-010 aplica DEC-019, DEC-020 e DEC-024, RF-023 e RF-024 e CA-067 a CA-0
 | `GET /api/invitations/code/challenge` e `POST /api/invitations/code/session` | Desafio seguido de `{code, challenge}` no corpo JSON. A troca exige origem correta, HTTPS ou demo explícita em `127.0.0.1`, e corpo de até 3 KiB. A resposta de sucesso contém apenas `context` e `Set-Cookie`. |
 | `GET /api/content/site` | Projeção pública dos snapshots aprovados de início e história. |
 | `GET /api/content/invited` | Evento, hospedagem e FAQ aprovados, somente se o evento do convite corresponder à seleção do CMS. |
-| `/api/gifts/*`, `/api/invitations/gifts/*`, `/api/ai/gift-message` | Catálogo, detalhe, imagens, Pix global legado, mural, configuração de proteção e ações exigem sessão válida e escopo do evento. Nome livre exige a mesma autorização D1, com `guest_id` nulo. |
+| `/api/gifts/*`, `/api/invitations/gifts/*`, `/api/ai/gift-message` | Catálogo, detalhe, imagens, Pix individual, mural, configuração de proteção e ações exigem sessão válida e escopo do evento. Nome livre exige a mesma autorização D1, com `guest_id` nulo. |
 | `/api/gifts/messages/revoke[-protection]` | Exceção de privacidade em `/privacidade`. A configuração só anuncia a proteção antiautomação. O POST usa comprovante privado e desafio e retorna a mesma confirmação para comprovantes conhecidos, desconhecidos ou já processados, sem leitura de dados do presente ou do remetente. |
 | Galeria | Conteúdo `PUBLIC` continua acessível, `INVITED` mantém a sessão válida para o evento e `PRIVATE` permanece administrativo. |
 

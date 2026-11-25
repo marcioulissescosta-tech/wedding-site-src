@@ -7,13 +7,12 @@ import { exactFields, guestName, readJson } from '../public/rsvp/validation'
 import { checkGiftAbuse, type GiftAbuseBindings } from './abuse'
 import { attachDeclarationMessage, recordDeclaration, switchedGift, validGuest } from './declarations'
 import { submissionIntent } from './message-input'
-import { pixCode, pixKey, pixLabel } from './pix'
+import { pixFingerprint, verifyPix, type PixBindings, type PixMaterial } from './pix'
 import { giftFields, giftIdentity, imageHeaders, loopback, publicGift, type GiftBucket, type GiftDatabase } from './storage'
 
-export interface GiftPublicEnv extends GiftAbuseBindings {
+export interface GiftPublicEnv extends GiftAbuseBindings, PixBindings {
   DB: GiftDatabase
   GIFT_MEDIA?: GiftBucket
-  GIFTS_PIX_LIVE_ENABLED?: string
   GIFT_MURAL_LIVE_ENABLED?: string
 }
 
@@ -48,17 +47,21 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
         return object ? new Response(object.body, { headers: imageHeaders }) : missing()
       }
       if (isOpaqueId(name) && subpath === undefined) {
-        const row = await db.prepare(`SELECT ${giftFields}, x.key_uuid, x.receiver, x.city, x.test_only
-          ${giftIdentity} LEFT JOIN gift_pix x ON x.event_id = e.id AND x.published = 1 AND x.test_only = ?3
-          WHERE ${publicGift} AND g.id = ?2 AND g.event_id = ?4`).bind(now, name, loopback(url) ? 1 : 0, eventId)
-          .first<Gift & { key_uuid: string | null; receiver: string | null; city: string | null; test_only: number }>()
+        const row = await db.prepare(`SELECT ${giftFields}, x.kind, x.receiver, x.payload, x.bank_url AS bankUrl,
+          x.fingerprint, x.test_only AS testOnly ${giftIdentity}
+          LEFT JOIN gift_item_pix x ON x.gift_id = g.id AND x.event_id = g.event_id
+            AND x.state = 'PUBLISHED' AND x.cents = g.suggested_cents AND x.currency = 'BRL' AND x.test_only = ?3
+          WHERE ${publicGift} AND g.id = ?2 AND g.event_id = ?4`).bind(now, name, Number(loopback(url)), eventId)
+          .first<Gift & (PixMaterial | { kind: null; receiver: null; payload: null; bankUrl: null }) & { fingerprint: string | null; testOnly: number }>()
         if (!row) return missing()
-        const { key_uuid, receiver, city, test_only, ...gift } = row
-        const showPix = (loopback(url) || (url.protocol === 'https:' && env.GIFTS_PIX_LIVE_ENABLED === 'true'
-          && url.origin === env.GIFT_PUBLIC_ORIGIN)) && pixKey(key_uuid) && pixLabel(receiver, 25) === receiver && pixLabel(city, 15) === city
-        const result: GiftDetail = { ...gift, pix: showPix && key_uuid && receiver && city ? {
-          key: key_uuid, receiver, city, testOnly: test_only === 1, copyCode: pixCode(key_uuid, receiver, city, gift.suggestedCents),
-        } : null }
+        const { kind, receiver, payload, bankUrl, fingerprint, testOnly, ...gift } = row
+        const result: GiftDetail = { ...gift, pix: null }
+        if (kind && receiver && payload && (loopback(url) || url.origin === env.GIFT_PUBLIC_ORIGIN)) {
+          const material = { kind, receiver, payload, bankUrl }
+          if (fingerprint === await pixFingerprint(material, eventId, gift.id, gift.suggestedCents)
+            && await verifyPix(material, gift.id, gift.suggestedCents, url, env))
+            result.pix = { kind, receiver, cents: gift.suggestedCents, copyCode: payload, testOnly: Boolean(testOnly) }
+        }
         return json(result)
       }
       return missing()

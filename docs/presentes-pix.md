@@ -4,6 +4,8 @@ O catálogo, as imagens, o Pix e as declarações passaram a exigir uma sessão 
 
 O HANDOFF-005 implementa RF-011, RF-016 e RF-017 usando o SDD em `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. O catálogo oferece o mesmo presente a vários remetentes. Cada declaração tem status `DECLARED` e vincula um participante elegível ou guarda um nome informado. Um UUID por operação permite repetir uma requisição sem criar outra linha. Uma nova operação pode declarar o mesmo presente novamente.
 
+O HANDOFF-013 mantém a configuração global como histórico. A operação atual de pagamentos está em [Pix individual por presente](pix-por-presente.md).
+
 ## Desenvolvimento local
 
 ```powershell
@@ -31,14 +33,13 @@ As duas suítes Playwright usam a porta `4173`. Execute uma por vez. Cada suíte
 
 - `0003_gifts.sql` é aditiva. Guarda valores sugeridos em centavos, usa versões otimistas para edição e preserva as declarações quando um presente é arquivado. Uma declaração poderá ser referenciada pela entidade de mensagens no handoff correspondente.
 - `GET /api/gifts/catalog` e os endpoints de detalhe e mídia consultam publicação, exclusão e ciclo de vida do evento. A escolha por nome livre usa `/api/gifts/:id/contributions`. A escolha vinculada usa `/api/invitations/gifts/:id/senders` e `/api/invitations/gifts/:id/contributions`, sob o escopo do cookie de convite. A sessão, o participante e o evento são revalidados no D1 em cada operação. O prazo de RSVP rege o RSVP, enquanto revogação ou expiração do convite revogam a identificação vinculada.
-- O Pix estático usa uma chave aleatória em UUID e monta um único BR Code, com valor sugerido em centavos, `txid` sem referência (`***`) e CRC16. O QR é gerado no navegador a partir do mesmo texto oferecido para cópia. Copiar e declarar são ações independentes. O site orienta a conferir o recebedor no aplicativo bancário, que é onde uma eventual transferência acontece. [Manual de Padrões para Iniciação do Pix do Banco Central](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/Regulamento_Pix/II_ManualdePadroesparaIniciacaodoPix.pdf)
-- O painel exige uma proposta com confirmação textual e uma aprovação por outra conta autorizada no Access, que redigita a mesma chave e confirma a operação. Cada etapa exige uma asserção assinada emitida nos últimos dez minutos. A proposta expira em quinze minutos, guarda apenas o hash da chave e está vinculada à versão da configuração. A auditoria registra ator pseudonimizado, ação, alvo, instante e resultado, sem a chave. A configuração atual guarda a chave no D1 e a entrega pública depende de aprovação, publicação, evento ativo e habilitação no Worker.
+- Cada presente só entrega o próprio Pix publicado quando o valor fixo aprovado coincide com o catálogo. O mesmo payload gera o QR e o código para copiar. Copiar e declarar são ações independentes. A aprovação é vinculada à versão e exige uma segunda identidade Access.
 
 ## Mídia, rollback e expurgo
 
 A imagem recebe um identificador opaco e fica privada até ser associada e publicada explicitamente. O servidor valida o PNG e remove metadados. O painel converte PNG, JPEG e WebP para PNG antes do envio. O D1 rastreia o objeto antes do upload. A associação valida a versão e a mudança de estado em D1. A retirada bloqueia a entrega imediatamente, e a exclusão física é repetível pelo painel. O botão **Repetir limpeza de imagens** trata objetos aposentados e uploads abandonados há pelo menos uma hora. A operação só reivindica objetos sem referência ativa.
 
-Para uma futura publicação, aplique a migration antes dos Workers. Em caso de rollback, retire os endpoints com a versão anterior dos Workers e preserve as tabelas e a auditoria para recuperação. Antes do expurgo autorizado de um evento, use as chaves rastreadas para remover seus objetos R2 e verifique a remoção antes de excluir os metadados D1 em cascata. Quando o evento encerrar ou chegar ao prazo de expurgo, o Worker bloqueia o acesso conforme o ciclo de vida. A execução operacional do expurgo, inclusive dos backups sob controle do projeto, segue a DEC-011.
+Para uma futura publicação, aplique a migration antes dos Workers e siga as instruções de recuperação do [Pix individual por presente](pix-por-presente.md#migração-e-recuperação). Antes do expurgo autorizado de um evento, use as chaves rastreadas para remover seus objetos R2 e verifique a remoção antes de excluir os metadados D1 em cascata. Quando o evento encerrar ou chegar ao prazo de expurgo, o Worker bloqueia o acesso conforme o ciclo de vida. A execução operacional do expurgo, inclusive dos backups sob controle do projeto, segue a DEC-011.
 
 ## Pré-requisitos de produção
 

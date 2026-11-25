@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { GIFTS_API, INVITED_GIFTS_API, type GiftDetail } from '../shared/gifts'
 import { checkGiftAbuse, localGiftLimit } from '../worker/gifts/abuse'
-import { pixChecksum } from '../worker/gifts/pix'
+import { allowedBankUrl, parsePixEmv, pixChecksum, simulationCode, verifyPix } from '../worker/gifts/pix'
 import { giftFixture } from './gift-fixtures'
 import { databaseRuntime, fixture, sessionHeaders } from './rsvp-fixtures'
 
@@ -25,14 +25,42 @@ test('lists only published gifts and returns coherent approved synthetic Pix dat
   expect(detail.pix?.testOnly).toBe(true)
   expect(detail.pix?.receiver).toBe('RECEBEDOR FICTICIO')
   const code = detail.pix!.copyCode
-  expect(pixChecksum('123456789')).toBe('29B1')
-  expect(code.slice(-4) === pixChecksum(code.slice(0, -4))).toBe(true)
-  expect(code.includes(`0136${detail.pix!.key}`) && code.includes('5406123.45') && code.includes('62070503***')).toBe(true)
+  expect(code).toBe(simulationCode(detail.id, 12345, 'DEMO-FIXTURE'))
+  expect(parsePixEmv(code)).toBeUndefined()
   expect((await (await get(giftFixture('closed').id, closed)).json() as GiftDetail).pix).toBeNull()
   expect((await get(giftFixture('closed').id)).status).toBe(404)
   expect((await get(giftFixture('hidden').id)).status).toBe(404)
   expect((await fetch(`${origin}${GIFTS_API}/catalog`)).status).toBe(404)
   expect((await post('/api/admin/gifts', {})).status).toBe(404)
+})
+
+test('validates the supported fixed BR Code profile and fails closed for unsupported bank links', async () => {
+  const tlv = (id: string, value: string) => id + String(value.length).padStart(2, '0') + value
+  const root = '000201'
+  // The key is intentionally outside all supported payment key formats.
+  const account = tlv('00', 'br.gov.bcb.pix') + tlv('01', 'INVALID-TEST-KEY')
+  const amount = tlv('54', '123.45')
+  const tail = tlv('58', 'BR') + tlv('59', 'RECEBEDOR FICTICIO') + tlv('60', 'TESTE') + tlv('62', tlv('05', '***'))
+  const signed = (value: string) => value + '6304' + pixChecksum(value + '6304')
+  const body = root + tlv('26', account) + '520400005303986' + amount + tail
+  const valid = signed(body)
+  expect(pixChecksum('123456789')).toBe('29B1')
+  expect(parsePixEmv(valid)).toEqual({ cents: 12345, receiver: 'RECEBEDOR FICTICIO', key: 'INVALID-TEST-KEY' })
+  for (const malformed of [
+    body + '6304XXXX', signed(body.replace('5303986', '5303840')), signed(body.replace(amount, '')),
+    signed(body.replace(amount, '54040.00')), signed(body.replace(amount, '5412100000000.00')),
+    signed(body + amount), signed(body.replace(tlv('26', account), tlv('26', account + tlv('25', 'psp.example.invalid/charge')))),
+    signed(root + '010212' + body.slice(root.length)), signed(body + tlv('27', account)), signed(body.replace('5802BR', '5803BR')),
+  ]) expect(parsePixEmv(malformed)).toBeUndefined()
+  const host = 'psp.example.invalid'
+  const bankUrl = 'https://' + host + '/charge/test'
+  expect(allowedBankUrl(bankUrl, host)).toBe(bankUrl)
+  for (const url of [bankUrl.replace('https:', 'http:'), bankUrl + '?redirect=example.invalid',
+    bankUrl.replace(host, host + '.outside.invalid'), bankUrl.replace(host, 'user@' + host), bankUrl + '#other'])
+    expect(allowedBankUrl(url, host)).toBeUndefined()
+  expect(await verifyPix({ kind: 'BANK_LINK_WITH_VERIFIABLE_QR', payload: valid, bankUrl,
+    receiver: 'RECEBEDOR FICTICIO' }, 'test-gift', 12345, new URL('https://site.example.invalid'),
+  { GIFTS_PIX_LIVE_ENABLED: 'true', GIFTS_PIX_BANK_HOSTS: host })).toBe(false)
 })
 
 test('registers independent contributions and deduplicates simultaneous retries while preserving identity and visibility', async () => {

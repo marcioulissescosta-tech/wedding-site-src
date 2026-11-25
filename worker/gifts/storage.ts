@@ -1,4 +1,4 @@
-import { sensitiveHeaders } from '../public/responses'
+import { sensitiveHeaders } from '../public/responses.ts'
 
 export type Value = string | number | null
 export interface GiftStatement {

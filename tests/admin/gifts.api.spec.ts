@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { ADMIN_GIFTS_API, GIFTS_API, PIX_CONFIRMATION, type AdminGift, type GiftDetail, type GiftContributionRow, type PixAdmin, type GiftAuditRow } from '../../shared/gifts'
 import { adminGiftApi } from '../../worker/gifts/admin'
+import { ItemPixRepository } from '../../worker/gifts/item-pix'
+import { simulationCode } from '../../worker/gifts/pix'
 import { createPublicWorker } from '../../worker/public/index'
 import type { GiftBucket, GiftDatabase } from '../../worker/gifts/storage'
 import { createFixtureRuntime, fixtureGiftBucket } from '../../scripts/rsvp-fixtures'
@@ -90,47 +92,132 @@ test('isolates writes, creates and edits gifts, protects R2 images and archives 
     expect((await publicRequest(db, bucket, 'giftCatalogue', `/${id}`)).status).toBe(404)
     const rows = await (await call(`/gifts/contributions?giftId=${id}&mode=FREE`)).json() as { items: GiftContributionRow[] }
     expect(rows.items).toMatchObject([{ senderName: 'Remetente sintético da integração', status: 'DECLARED' }])
+    expect((await listing(id)).declarationCount).toBe(1)
     expect((await call(`/gifts/contributions?giftId=${id}`, { jwt: null })).status).toBe(403)
     const audit = await (await call('/gifts/audit?limit=50')).json() as { items: GiftAuditRow[] }
     expect(audit.items.map(row => row.action)).toEqual(expect.arrayContaining(['GIFT_CREATE', 'GIFT_UPDATE', 'IMAGE_ATTACH', 'IMAGE_PURGE', 'GIFT_UNPUBLISH', 'GIFT_ARCHIVE']))
   } finally { await env.dispose() }
 })
 
-test('only publishes approved Pix after a different recent identity re-enters the key', async () => {
+test('publishes individual Pix with two recent identities and atomically suspends changed prices', async () => {
   const event = fixture('giftPix').eventId
-  const base = `/gifts/pix/${event}`
+  const id = await newGift(event, 'Presente de teste Pix A')
+  const other = await newGift(event, 'Presente de teste Pix B')
+  const base = `/gifts/${id}/pix`
   const second = runtime().credentials.second
-  const key = crypto.randomUUID()
-  const data = { version: 0, key, receiver: 'Recebedor Síntese', city: 'Cidade teste', published: true, confirmation: PIX_CONFIRMATION }
-  expect((await call(`${base}/proposal`, { method: 'POST', body: { ...data, key: 'invalid' } })).status).toBe(400)
-  expect((await call(`${base}/proposal`, { method: 'POST', body: { ...data, confirmation: '' } })).status).toBe(400)
-  expect((await call(`${base}/proposal`, { method: 'POST', body: data })).status).toBe(204)
-  const settings = await (await call(base)).text()
-  expect(settings.includes(key)).toBe(false)
-  const pending = JSON.parse(settings) as PixAdmin
-  expect(pending.current).toBeNull()
-  const body = { key, proposalId: pending.proposal!.id, confirmation: PIX_CONFIRMATION }
-  expect((await call(`${base}/approval`, { method: 'POST', body })).status).toBe(409)
-  expect((await call(`${base}/approval`, { method: 'POST', body, jwt: runtime().credentials.sameAccount })).status).toBe(409)
-  expect((await call(`${base}/approval`, { method: 'POST', body, jwt: runtime().credentials.staleSecond })).status).toBe(403)
-  expect((await call(`${base}/approval`, { method: 'POST', body: { ...body, key: crypto.randomUUID() }, jwt: second })).status).toBe(409)
-  expect((await call(`${base}/approval`, { method: 'POST', body, jwt: second })).status).toBe(204)
-  expect((await call(`${base}/approval`, { method: 'POST', body, jwt: second })).status).toBe(409)
-  const id = await newGift(event, 'Presente de verificação Pix')
-  expect((await call(`/gifts/${id}/publication`, { method: 'POST', body: { version: 1, published: true } })).status).toBe(204)
+  const payload = 'DEMO-INTEGRACAO-A'
+  const data = { version: 0, kind: 'SIMULATION', receiver: 'RECEBEDOR FICTICIO', payload,
+    bankUrl: null, qrPayload: null, confirmation: PIX_CONFIRMATION }
+  for (const gift of [id, other]) {
+    expect((await call(`/gifts/${gift}/publication`, { method: 'POST', body: { version: 1, published: true } })).status).toBe(204)
+  }
   const env = local()
   try {
     const db = await env.getD1Database('DB')
     const bucket = await fixtureGiftBucket(env)
-    const result = await (await publicRequest(db, bucket, 'giftPix', `/${id}`)).json() as GiftDetail
-    expect(result.pix?.key === key && result.pix.copyCode.includes(key)).toBe(true)
-    expect(result.pix?.testOnly).toBe(true)
-    expect(result.pix?.receiver).toBe('RECEBEDOR SINTESE')
+    const detail = async (gift: string) => await (await publicRequest(db, bucket, 'giftPix', `/${gift}`)).json() as GiftDetail
+    const otherBase = `/gifts/${other}/pix`
+    await db.prepare(`INSERT INTO gift_pix(event_id,key_uuid,receiver,city,published,test_only,version,updated_at)
+      VALUES (?, ?, 'LEGADO FICTICIO', 'TESTE', 1, 1, 1, ?)`).bind(event, '!'.repeat(36), Date.now()).run()
+    expect((await detail(id)).pix).toBeNull()
+    expect((await call(`/gifts/pix/${event}`)).status).toBe(404)
+    expect((await call(base, { jwt: null })).status).toBe(403)
+    expect((await call(base + '/proposal', { method: 'POST', body: { ...data, qrPayload: 'DEMO-DIVERGENTE' } })).status).toBe(400)
+    expect((await call(base + '/proposal', { method: 'POST', body: { ...data, payload: 'invalid' } })).status).toBe(422)
+    const bank = 'payments.example.invalid'
+    const bankMaterial = { ...data, kind: 'BANK_LINK_WITH_VERIFIABLE_QR', bankUrl: 'https://' + bank + '/fixture', payload: '' }
+    async function bankRequest(body: Record<string, unknown>) {
+      const now = Date.now()
+      const repo = new ItemPixRepository(db, { actor: 'd'.repeat(64), account: 'e'.repeat(64), issuedAt: now }, now)
+      return repo.mutate(await listing(id), 'proposal', body, new URL('https://admin.example.invalid'),
+        { GIFTS_PIX_BANK_HOSTS: bank })
+    }
+    expect((await bankRequest({ ...bankMaterial, bankUrl: 'http://' + bank + '/fixture' })).status).toBe(400)
+    const unverified = await bankRequest(bankMaterial)
+    expect(unverified.status).toBe(422)
+    expect(await unverified.json()).toEqual({ error: 'pix_bank_verification_pending' })
+    // An imported artifact reserved for another gift cannot be reused, even at the same price.
+    const foreignMaterial = crypto.randomUUID()
+    const now = Date.now()
+    await db.prepare(`INSERT INTO gift_item_pix(id,event_id,gift_id,version,cents,kind,test_only,receiver,payload,fingerprint,
+      proposer,proposer_actor,created_at,expires_at,updated_at)
+      VALUES (?,?,?,1,?,'SIMULATION',1,?,?,?,?,?,?,?,?)`).bind(foreignMaterial, event, other, fields.suggestedCents,
+      data.receiver, simulationCode(id, fields.suggestedCents, payload), 'a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64),
+      now, now + 900_000, now).run()
+    try {
+      expect((await call(base + '/proposal', { method: 'POST', body: data })).status).toBe(409)
+    } finally {
+      await db.prepare('DELETE FROM gift_item_pix WHERE id = ?').bind(foreignMaterial).run()
+    }
+    const proposed = await Promise.all([call(base + '/proposal', { method: 'POST', body: data }),
+      call(base + '/proposal', { method: 'POST', body: data })])
+    expect(proposed.map(result => result.status).sort()).toEqual([204, 409])
+    const settings = await (await call(base)).text()
+    expect(settings).not.toContain(payload)
+    const pending = JSON.parse(settings) as PixAdmin
+    expect(pending.current).toBeNull()
+    expect((await call(base + '/qr?version=1')).status).toBe(404)
+    expect((await detail(id)).pix).toBeNull()
+    const approval = { payload, proposalId: pending.proposal!.id, version: pending.version, confirmation: PIX_CONFIRMATION }
+    const atExpiry = pending.proposal!.expiresAt
+    const simulatedIdentity = { actor: 'd'.repeat(64), account: 'e'.repeat(64), issuedAt: atExpiry }
+    const expiring = new ItemPixRepository(db, simulatedIdentity, atExpiry)
+    expect((await expiring.mutate(await listing(id), 'approval', approval, new URL(runtime().origin), {})).status).toBe(409)
+    expect((await call(base + '/approval', { method: 'POST', body: approval })).status).toBe(409)
+    expect((await call(base + '/approval', { method: 'POST', body: approval, jwt: runtime().credentials.sameAccount })).status).toBe(409)
+    expect((await call(base + '/approval', { method: 'POST', body: approval, jwt: runtime().credentials.staleSecond })).status).toBe(403)
+    expect((await call(base + '/approval', { method: 'POST', body: { ...approval, payload: 'DEMO-DIVERGENTE' }, jwt: second })).status).toBe(409)
+    expect((await call(otherBase + '/approval', { method: 'POST', body: approval, jwt: second })).status).toBe(409)
+    const approved = await Promise.all([call(base + '/approval', { method: 'POST', body: approval, jwt: second }),
+      call(base + '/approval', { method: 'POST', body: approval, jwt: second })])
+    expect(approved.map(result => result.status).sort()).toEqual([204, 409])
+    expect((await detail(id)).pix).toMatchObject({ kind: 'SIMULATION', cents: fields.suggestedCents, receiver: data.receiver, testOnly: true })
+    expect((await call(base + '/qr?version=1', { jwt: null })).status).toBe(403)
+    expect((await call(otherBase + '/qr?version=1')).status).toBe(404)
+    const qr = await call(base + '/qr?version=1')
+    expect(qr.status).toBe(200)
+    expect(qr.headers.get('content-type')).toBe('image/svg+xml')
+    expect(qr.headers.get('cache-control')).toBe('private, no-store')
+    expect(await qr.text()).toMatch(/^<svg/)
+    await expect(db.batch([
+      db.prepare('UPDATE gifts SET suggested_cents = suggested_cents + 1 WHERE id = ?').bind(id),
+      db.prepare("UPDATE gift_item_pix SET payload = 'DEMO-INVALID' WHERE id = ?").bind(approval.proposalId),
+    ])).rejects.toThrow('pix_immutable_material')
+    expect((await detail(id)).pix?.cents).toBe(fields.suggestedCents)
+    expect((await detail(other)).pix).toBeNull()
+    expect((await publicRequest(db, bucket, 'giftPix', `/${id}`, undefined, false)).status).toBe(404)
+    const secondPayload = 'DEMO-INTEGRACAO-B'
+    expect((await call(otherBase + '/proposal', { method: 'POST', body: { ...data, payload: secondPayload } })).status).toBe(204)
+    const otherPending = await (await call(otherBase)).json() as PixAdmin
+    expect((await call(otherBase + '/approval', { method: 'POST', jwt: second,
+      body: { ...approval, proposalId: otherPending.proposal!.id, payload: secondPayload } })).status).toBe(204)
+    const otherPix = (await detail(other)).pix
+    expect(otherPix?.copyCode).toContain(secondPayload)
+    expect((await call(`/gifts/${id}`, { method: 'PATCH', body: { ...fields, version: 2 } })).status).toBe(204)
+    expect((await detail(id)).pix?.copyCode).toContain(payload)
+    expect((await call(base + '/proposal', { method: 'POST', body: { ...data, version: 1 } })).status).toBe(204)
+    const replacement = await (await call(base)).json() as PixAdmin
+    expect((await call(`/gifts/${id}`, { method: 'PATCH', body: { ...fields, suggestedCents: fields.suggestedCents + 1, version: 3 } })).status).toBe(204)
+    expect((await detail(id)).pix).toBeNull()
+    expect((await call(base + '/qr?version=1')).status).toBe(404)
+    expect((await detail(other)).pix).toEqual(otherPix)
+    const latestOther = await listing(other)
+    expect((await call(`/gifts/${other}/publication`, { method: 'POST', body: { version: latestOther.version, published: false } })).status).toBe(204)
+    expect((await publicRequest(db, bucket, 'giftPix', `/${other}`)).status).toBe(404)
+    expect((await call(`/gifts/${other}/publication`, { method: 'POST', body: { version: latestOther.version + 1, published: true } })).status).toBe(204)
+    expect((await detail(other)).pix).toEqual(otherPix)
+    expect((await call(base + '/approval', { method: 'POST', jwt: second,
+      body: { ...approval, version: 2, proposalId: replacement.proposal!.id } })).status).toBe(409)
+    expect((await call(otherBase + '/revoke', { method: 'POST', body: { version: 1, confirmation: PIX_CONFIRMATION } })).status).toBe(204)
+    expect((await detail(other)).pix).toBeNull()
+    expect((await call(`/gifts/${other}/archive`, { method: 'POST', body: { version: latestOther.version + 2 } })).status).toBe(204)
+    expect((await call(otherBase + '/proposal', { method: 'POST', body: { ...data, version: 1 } })).status).toBe(404)
     const { items } = await (await call('/gifts/audit?limit=50')).json() as { items: GiftAuditRow[] }
-    const relevant = items.filter(row => row.targetId === body.proposalId)
-    expect(relevant.some(row => row.action === 'PIX_APPROVE' && row.result === 'SUCCESS')).toBe(true)
+    const relevant = items.filter(row => row.targetId === id && row.action.startsWith('ITEM_PIX'))
+    expect(relevant.some(row => row.action === 'ITEM_PIX_APPROVE' && row.result === 'SUCCESS')).toBe(true)
     expect(new Set(relevant.filter(row => row.result === 'SUCCESS').map(row => row.actor)).size).toBe(2)
-    expect(JSON.stringify(relevant).includes(key)).toBe(false)
+    expect(JSON.stringify(relevant)).not.toContain(payload)
+    expect(await db.prepare('SELECT published FROM gift_pix WHERE event_id = ?').bind(event).first()).toMatchObject({ published: 1 })
   } finally { await env.dispose() }
 })
 

@@ -17,12 +17,11 @@ export interface Gift {
 }
 
 export interface PixPublic {
-  key: string
+  kind: 'EMV' | 'BANK_LINK_WITH_VERIFIABLE_QR' | 'SIMULATION'
   receiver: string
-  city: string
+  cents: number
   copyCode: string
   testOnly: boolean
-  simulation?: true
 }
 
 export interface GiftDetail extends Gift { pix: PixPublic | null }
@@ -31,6 +30,7 @@ export interface GiftProtection { mode: 'local' | 'turnstile' | 'disabled'; site
 
 export interface AdminGift extends Gift {
   eventId: string
+  declarationCount: number
   version: number
   sortOrder: number
   published: number
@@ -47,10 +47,21 @@ export interface GiftContributionRow {
   status: 'DECLARED'
 }
 
+export interface ItemPixSummary {
+  id: string
+  version: number
+  kind: PixPublic['kind']
+  receiver: string
+  cents: number
+  state: 'PROPOSED' | 'PUBLISHED' | 'REVOKED' | 'SUSPENDED' | 'SUPERSEDED'
+}
+
 export interface PixAdmin {
   version: number
-  current: { receiver: string; city: string; published: number; testOnly: number } | null
-  proposal: { id: string; receiver: string; city: string; published: number; createdAt: number; own: boolean } | null
+  simulation: boolean
+  current: ItemPixSummary | null
+  proposal: (ItemPixSummary & { expiresAt: number; own: boolean }) | null
+  last: ItemPixSummary | null
 }
 
 export interface GiftAuditRow { id: number; action: string; targetId: string; actor: string; occurredAt: number; result: string }
