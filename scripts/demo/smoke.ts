@@ -3,11 +3,12 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
+import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type PixAdmin } from '../../shared/gifts.ts'
 import type { ContentState } from '../../shared/siteContent.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
-import { MAIN_EVENT, DEMO_WARNING } from './constants.ts'
+import { MAIN_EVENT, DEMO_WARNING, adminDemoGroups } from './constants.ts'
 import { resetDemo, samplePix, shortcuts } from './fixtures.ts'
 import { abstractImage } from './image.ts'
 import { checkBrowser, demoContext, diagnostics, launchDemoBrowser, prepareDemo, runDemoWorkers, type DemoWorkers } from './runtime.ts'
@@ -36,8 +37,9 @@ export async function smoke(root: string, headed: boolean) {
     console.log(`OK · ${label}`)
     passed++
   }
-  async function adminPage(operator: 0 | 1) {
+  async function adminPage(operator: 0 | 1, examine?: (page: Page) => void) {
     const page = await (await demoContext(browser!, workers!, undefined, operator)).newPage()
+    examine?.(page)
     await page.goto(workers!.admin.origin)
     await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
     return page
@@ -50,6 +52,9 @@ export async function smoke(root: string, headed: boolean) {
   let receipt = ''
   let media = ''
   let proposal = ''
+  let editedInvitation = ''
+  const adminReads: string[] = []
+  const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
@@ -58,10 +63,61 @@ export async function smoke(root: string, headed: boolean) {
       browser = await launchDemoBrowser(!headed)
     })
     const page = await (await demoContext(browser!, workers!)).newPage()
-    const first = await adminPage(0)
+    const first = await adminPage(0, page => page.on('request', request => {
+      const url = new URL(request.url())
+      if (request.method() === 'GET' && (url.pathname === '/api/admin/audit' || /\/invitations\/[^/]+\/guests$/.test(url.pathname)))
+        adminReads.push(url.pathname + url.search)
+    }))
     const second = await adminPage(1)
     const origin = workers!.site
     const links = shortcuts(state, origin)
+    await step('grupos e auditoria sob demanda, modal e expiração em fuso explícito', async () => {
+      const name = adminDemoGroups[1].name
+      await first.getByLabel('Buscar grupo').fill(name)
+      await first.getByRole('button', { name: 'Buscar', exact: true }).click()
+      const toggle = first.getByRole('button', { name: `Abrir grupo ${name}` })
+      await expect(toggle).toBeVisible()
+      assert.equal(adminReads.length, 0)
+      const groupId = (await toggle.getAttribute('aria-controls'))!
+      const row = first.locator(`#${groupId}`)
+      editedInvitation = groupId.slice('group-'.length)
+      await toggle.click()
+      await expect(row.getByText(/Pessoa fictícia 1/)).toBeVisible()
+      await expect(row.getByRole('button', { name: 'Editar Pessoa fictícia 1' })).toBeVisible()
+      await expect(row.getByRole('button', { name: 'Excluir Pessoa fictícia 1' })).toBeVisible()
+      await expect(row.getByLabel('Nome do novo participante')).toHaveCount(0)
+      assert(adminReads.every(path => path.startsWith(`/api/admin/invitations/${editedInvitation}/guests`)))
+      const edit = row.getByRole('button', { name: 'Editar grupo' })
+      const dialog = first.getByRole('dialog', { name: 'Editar grupo' })
+      await edit.click()
+      await expect(dialog.getByLabel('Fuso da expiração')).toHaveValue('America/New_York')
+      await expect(dialog.getByLabel('Nome do novo participante')).toBeVisible()
+      await dialog.getByLabel('Nome do grupo').fill('Rascunho fictício cancelado')
+      await dialog.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(edit).toBeFocused()
+      await edit.click()
+      await expect(dialog.getByLabel('Nome do grupo')).toHaveValue(name)
+      await dialog.getByLabel('Nome do grupo').fill(editedGroup)
+      await dialog.getByLabel('Limite de presenças').fill('4')
+      await dialog.getByLabel('Fuso da expiração').selectOption('America/Sao_Paulo')
+      await dialog.getByLabel('Data de expiração').fill('2032-02-29')
+      await dialog.getByLabel('Horário de expiração').fill('23:59')
+      await dialog.getByRole('button', { name: 'Salvar convite' }).click()
+      await expect(first.getByRole('button', { name: `Recolher grupo ${editedGroup}` })).toBeVisible()
+      const current = await api<AdminInvitation>(first, '/api/admin/invitations/' + editedInvitation)
+      assert.equal(new Date(current.expiresAt).toISOString(), '2032-03-01T02:59:00.000Z')
+      assert(!adminReads.some(path => path.startsWith('/api/admin/audit')))
+      const audit = first.getByRole('region', { name: 'Auditoria' })
+      await audit.getByRole('button', { name: 'Abrir auditoria' }).click()
+      await audit.getByLabel('Apenas o grupo aberto').check()
+      await audit.getByRole('button', { name: 'Próxima' }).click()
+      await expect(audit.getByText('Página 2')).toBeVisible()
+      assert(adminReads.some(path => path.startsWith('/api/admin/audit') && path.includes('before=')))
+      await audit.getByRole('button', { name: 'Fechar auditoria' }).click()
+      await expect(audit.getByLabel('Origem do registro')).toHaveCount(0)
+      await audit.getByRole('button', { name: 'Abrir auditoria' }).click()
+      await expect(audit.getByLabel('Origem do registro')).toBeVisible()
+    })
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
       for (const route of ['/evento', '/hospedagem', '/presentes']) {
         await page.goto(origin + route)
@@ -265,6 +321,12 @@ export async function smoke(root: string, headed: boolean) {
       await expect(publicPage.getByLabel('Nome completo do acompanhante 2')).toBeEnabled()
       const a = await adminPage(0)
       const b = await adminPage(1)
+      const updated = await api<AdminInvitation>(a, '/api/admin/invitations/' + editedInvitation)
+      assert.equal(updated.groupName, editedGroup)
+      assert.equal(updated.maxAttendees, 4)
+      assert.equal(new Date(updated.expiresAt).toISOString(), '2032-03-01T02:59:00.000Z')
+      const audit = await api<PageResult<unknown>>(a, `/api/admin/audit?invitationId=${editedInvitation}&limit=1`)
+      assert.equal(audit.hasMore, true)
       const preview = await a.evaluate(async id => (await fetch('/api/admin/gallery/media/' + id)).status, media)
       assert.equal(preview, 200)
       const approval = { key: samplePix, proposalId: proposal, confirmation: PIX_CONFIRMATION }

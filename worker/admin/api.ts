@@ -43,10 +43,15 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
     return json(await repo.invitations(q, state, page))
   }
   if (parts.length === 1 && collection === 'audit') {
-    const page = pagination(query, ['invitationId'])
+    const page = pagination(query, ['invitationId', 'before', 'source'])
     const target = query.get('invitationId')
-    if (!page || (target !== null && !isOpaqueId(target))) return invalid()
-    return json(await repo.history(target, page))
+    const cursor = query.get('before')
+    const source = query.get('source')
+    const match = cursor && /^(\d{1,16})\.(ADMIN|RSVP)\.([1-9]\d{0,15})$/.exec(cursor)
+    if (!page || (target !== null && !isOpaqueId(target)) || (source !== null && source !== 'ADMIN' && source !== 'RSVP')
+      || (cursor !== null && (!match || page.offset !== 0 || !integer(Number(match[1])) || !integer(Number(match[3]), 1)))) return invalid()
+    const before = match ? { occurredAt: Number(match[1]), source: match[2] === 'ADMIN' ? 'ADMIN' as const : 'RSVP' as const, id: Number(match[3]) } : null
+    return json(await repo.history(target, page, before, source))
   }
   if (collection === 'invitations' && id && isOpaqueId(id)) {
     if (parts.length === 2 && !query.size) {
@@ -54,7 +59,7 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
       return invitation ? json(invitation) : missing()
     }
     if (parts.length === 3 && child === 'guests') {
-      const page = pagination(query, ['status'])
+      const page = pagination(query, ['status'], Number.MAX_SAFE_INTEGER)
       const selected = query.get('status')
       if (!page || (selected !== null && !status(selected))) return invalid()
       return json(await repo.guests(id, selected, page))

@@ -5,7 +5,9 @@ import adminWorker from '../../worker/admin/index'
 import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
-import { createFixtureRuntime, HOUR } from '../../scripts/rsvp-fixtures'
+import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
+import type { AdminAuditPage, AdminSummary } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
 
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
@@ -78,6 +80,115 @@ const dbState = () => {
   if (!process.env.ADMIN_TEST_STATE) throw new Error('Missing isolated D1 state.')
   return createFixtureRuntime(process.env.ADMIN_TEST_STATE)
 }
+
+test('converts explicit civil date and time and rejects invalid or ambiguous values', async () => {
+  for (const [zone, expected] of [['UTC', '2032-02-29T23:59:00.000Z'], ['America/Sao_Paulo', '2032-03-01T02:59:00.000Z'],
+    ['America/New_York', '2032-03-01T04:59:00.000Z'], ['Europe/Lisbon', '2032-02-29T23:59:00.000Z']]) {
+    expect(expirationInstant('2032-02-29', '23:59', zone)).toBe(expected)
+    expect(expirationFields(Date.parse(expected), zone)).toMatchObject({ date: '2032-02-29', time: '23:59' })
+  }
+  expect(expirationInstant('2030-07-04', '11:59', 'Europe/Lisbon')).toBe('2030-07-04T10:59:00.000Z')
+  expect(() => expirationInstant('2030-03-10', '02:30', 'America/New_York')).toThrow(/não existe/)
+  expect(() => expirationInstant('2030-11-03', '01:30', 'America/New_York')).toThrow(/ocorre duas vezes/)
+  expect(() => expirationInstant('2030-02-29', '23:59', 'UTC')).toThrow(/data válida/)
+  expect(() => expirationInstant('2032-02-29', '24:11', 'UTC')).toThrow(/data válida/)
+  expect(() => expirationInstant('2030-02-28', '10:00', 'Fuso/inexistente')).toThrow(/fuso IANA/)
+  const data = new FormData()
+  data.set('expiryDate', '2030-11-03')
+  data.set('expiryTime', '01:30')
+  data.set('expiryZone', 'America/New_York')
+  expect(readExpiration(data, { instant: Date.parse('2030-11-03T06:30:05.123Z'), timeZone: 'America/New_York' })).toBe('2030-11-03T06:30:05.123Z')
+})
+
+test('paginates hundreds of group summaries and continues a filtered audit beyond the legacy offset cap', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const group = fixture('read')
+    const now = Date.now()
+    const rows = await Promise.all(Array.from({ length: 205 }, async (_, index) => {
+      const id = crypto.randomUUID()
+      return db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests)
+        VALUES (?,?,?,?,?,?,2,0)`).bind(id, group.eventId, `Escala sintética ${String(index).padStart(3, '0')}`, await tokenHash(id),
+        index % 2 ? 'REVOKED' : 'ACTIVE', now + HOUR)
+    }))
+    for (let start = 0; start < rows.length; start += 50) await db.batch(rows.slice(start, start + 50))
+    const a = await (await call('/invitations?q=Escala&limit=50&offset=0')).json() as { items: { id: string; timeZone: string }[]; hasMore: boolean }
+    const b = await (await call('/invitations?q=Escala&limit=50&offset=200')).json() as typeof a
+    expect([a.items.length, a.hasMore, b.items.length, b.hasMore]).toEqual([50, true, 5, false])
+    expect(a.items.every(item => item.timeZone === 'America/Sao_Paulo' && !Object.hasOwn(item, 'token_hash') && !Object.hasOwn(item, 'code'))).toBe(true)
+    const finalized = await (await call('/invitations?q=Escala&state=FINALIZED&limit=50&offset=100')).json() as typeof a
+    expect(finalized.items).toHaveLength(3)
+    await db.prepare(`WITH RECURSIVE fixture(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM fixture WHERE n < 10029)
+      INSERT INTO admin_audit(actor_ref,action,invitation_id,event_id,occurred_at,result)
+      SELECT ?,'INVITE_UPDATE',?,?,?,'SUCCESS' FROM fixture`).bind('a'.repeat(64), group.invitationId, group.eventId, now).run()
+    const filter = `/audit?invitationId=${group.invitationId}&source=ADMIN&limit=25`
+    expect((await call(filter, { jwt: null })).status).toBe(403)
+    const edge = await (await call(filter + '&offset=10000')).json() as AdminAuditPage
+    expect(edge.items).toHaveLength(25)
+    expect(edge.nextCursor).toBeTruthy()
+    const tail = await (await call(filter + '&before=' + edge.nextCursor)).json() as AdminAuditPage
+    expect(tail.items.length).toBeGreaterThanOrEqual(4)
+    expect(tail.items.every(item => item.invitationId === group.invitationId && item.source === 'ADMIN'
+      && !edge.items.some(previous => previous.id === item.id))).toBe(true)
+    expect((await call(filter + '&before=invalid')).status).toBe(400)
+  } finally { await local.dispose() }
+})
+
+test('summarizes nominal responses, companion capacity and confirmed attendance separately', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const summary = async () => (await (await call('/summary')).json()) as AdminSummary
+    const before = await summary()
+    const group = await seedGroup(db, 'Resumo sintético', { maxAdditional: 6, guests: [
+      { type: 'REGISTERED', name: 'Nominal Pendente' },
+      { type: 'REGISTERED', name: 'Nominal Confirmado', status: 'CONFIRMED' },
+      { type: 'REGISTERED', name: 'Nominal Rejeitado', status: 'DECLINED' },
+      { type: 'ADDITIONAL', name: 'Adicional Confirmado', status: 'CONFIRMED' },
+      { type: 'ADDITIONAL', name: 'Adicional Legado Pendente' },
+      { type: 'ADDITIONAL', name: 'Adicional Legado Rejeitado', status: 'DECLINED' },
+      { type: 'ADDITIONAL', name: 'Adicional Removido' },
+    ] })
+    await seedGroup(db, 'Resumo sintético vazio', { maxAdditional: 2, guests: [] })
+    expect((await call(`/invitations/${group.invitationId}/guests/${group.guests.at(-1)!.id}`, {
+      method: 'PATCH', body: { action: 'remove', version: 1 },
+    })).status).toBe(204)
+    const after = await summary()
+    expect({ nominal: after.nominal - before.nominal, additionalSlots: after.additionalSlots - before.additionalSlots,
+      available: after.availableAdditionalSlots - before.availableAdditionalSlots, pendingNominal: after.pendingNominal - before.pendingNominal,
+      rejected: after.declined - before.declined, confirmed: after.confirmed - before.confirmed,
+      confirmedNominal: after.confirmedNominal - before.confirmedNominal, confirmedAdditional: after.confirmedAdditional - before.confirmedAdditional,
+    }).toEqual({ nominal: 3, additionalSlots: 8, available: 5, pendingNominal: 1, rejected: 2,
+      confirmed: 2, confirmedNominal: 1, confirmedAdditional: 1 })
+  } finally { await local.dispose() }
+})
+
+test('derives finalized from pending participants and keeps the existing invitation usable', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const group = await seedGroup(db, 'Finalização sintética', { maxAdditional: 1, guests: [{ name: 'Nominal Fictício', type: 'REGISTERED' }] })
+    const base = `/invitations/${group.invitationId}`
+    const state = async () => (await (await call(base)).json()).state
+    expect(await state()).toBe('ACTIVE')
+    const session = await publicSession(db, group.token)
+    expect((await call(`${base}/guests/${group.guests[0].id}`, { method: 'PATCH', body: {
+      action: 'update', version: 1, name: 'Nominal Fictício', status: 'CONFIRMED',
+    } })).status).toBe(204)
+    expect(await state()).toBe('FINALIZED')
+    expect((await session.current()).status).toBe(200)
+    const list = async (filter: string) => (await (await call(`/invitations?q=${encodeURIComponent(group.groupName)}&state=${filter}`)).json()).items
+    expect(await list('FINALIZED')).toHaveLength(1)
+    expect(await list('ACTIVE')).toHaveLength(0)
+    expect((await call(base + '/guests', { method: 'POST', body: { name: 'Acompanhante Fictício', type: 'ADDITIONAL' } })).status).toBe(201)
+    expect(await state()).toBe('ACTIVE')
+    await db.prepare('UPDATE invitations SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, group.invitationId).run()
+    expect(await state()).toBe('EXPIRED')
+    await db.prepare("UPDATE invitations SET state = 'REVOKED' WHERE id = ?").bind(group.invitationId).run()
+    expect(await state()).toBe('REVOKED')
+  } finally { await local.dispose() }
+})
 
 async function publicSession(db: Parameters<typeof invitationApi>[2], secret: string, short = false) {
   const origin = runtime().bindings.PUBLIC_ORIGIN!

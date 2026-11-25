@@ -4,6 +4,16 @@ export const OTHER_EVENT = 'fixture-demo-other'
 export const CLOSED_EVENT = 'fixture-demo-closed'
 export const PROBE_KEY = 'fixture-demo/probe'
 export const DEMO_WARNING = 'SIMULAÇÃO — NÃO REALIZAR PAGAMENTO'
+export const adminDemoEvents = [
+  { id: 'fixture-demo-admin-utc', timeZone: 'UTC' },
+  { id: 'fixture-demo-admin-new-york', timeZone: 'America/New_York' },
+  { id: 'fixture-demo-admin-lisbon', timeZone: 'Europe/Lisbon' },
+] as const
+export const adminDemoGroups = [
+  { code: 'admin-utc', name: 'Grupo fictício para expiração UTC', event: adminDemoEvents[0].id, state: 'ACTIVE' },
+  { code: 'admin-new-york', name: 'Grupo fictício para expiração Nova York', event: adminDemoEvents[1].id, state: 'ACTIVE' },
+  { code: 'admin-lisboa', name: 'Grupo fictício para expiração Lisboa', event: adminDemoEvents[2].id, state: 'ACTIVE' },
+] as const
 export const rsvpDemoGroups = [
   { code: 'rsvp-duas', name: 'Grupo fictício com duas vagas livres', event: MAIN_EVENT, state: 'ACTIVE' },
   { code: 'rsvp-zero', name: 'Grupo fictício sem vagas adicionais', event: MAIN_EVENT, state: 'ACTIVE' },
@@ -21,4 +31,5 @@ export const demoGroups = [
   { code: 'outro-evento', name: 'Grupo fictício de outro evento', event: OTHER_EVENT, state: 'ACTIVE' },
   { code: 'evento-encerrado', name: 'Grupo fictício de evento encerrado', event: CLOSED_EVENT, state: 'ACTIVE' },
   ...rsvpDemoGroups,
+  ...adminDemoGroups,
 ] as const

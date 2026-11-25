@@ -5,7 +5,7 @@ const messages: Record<string, string> = {
   event_details_pending: 'A publicação de local e mapa exige aprovação da DEC-010, data e fuso válidos, local e endereço completos.',
   access_denied: 'A sessão administrativa está indisponível. Entre pelo Cloudflare Access.',
   request_denied: 'A origem da solicitação foi recusada.',
-  invalid_input: 'Confira os valores e informe datas ISO com fuso explícito.',
+  invalid_input: 'Confira os valores informados, incluindo a data e o fuso quando aplicável.',
   mutation_conflict: 'A alteração foi recusada. Atualize os dados e confira a versão, o estado e o prazo.',
   attendee_limit: 'O limite de presenças confirmadas foi atingido.',
   additional_limit: 'O limite de acompanhantes adicionais foi atingido.',
@@ -23,9 +23,9 @@ export function messageFor(error: unknown) {
     : 'Não foi possível concluir a operação. Tente novamente.'
 }
 
-export async function request(path: string, method = 'GET', body?: object) {
+export async function request(path: string, method = 'GET', body?: object, signal?: AbortSignal) {
   const response = await fetch(`${ADMIN_API}${path}`, { method, mode: 'same-origin', credentials: 'same-origin',
-    cache: 'no-store', redirect: 'error', referrerPolicy: 'origin',
+    cache: 'no-store', redirect: 'error', referrerPolicy: 'origin', signal,
     headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as { error?: string }
@@ -34,6 +34,6 @@ export async function request(path: string, method = 'GET', body?: object) {
   return response
 }
 
-export async function get<T>(path: string): Promise<T> {
-  return (await request(path)).json() as Promise<T>
+export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return (await request(path, 'GET', undefined, signal)).json() as Promise<T>
 }

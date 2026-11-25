@@ -26,6 +26,9 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
 | Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
 | Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
+| Expandir grupos, conferir Ativo e Finalizado, editar e excluir participantes por linha e incluir pelo modal | NÃO TESTADO | | |
+| Definir expiração com data, hora e fuso, incluindo rotação de convite expirado e horário de verão | NÃO TESTADO | | |
+| Abrir auditoria sob demanda, filtrar pelo grupo e navegar entre páginas | NÃO TESTADO | | |
 | Ajustar RSVP e conferir CSV sintético | NÃO TESTADO | | |
 | Pré-visualizar rascunho, publicar, despublicar e verificar no site | NÃO TESTADO | | |
 | Carregar foto, mudar legenda, ordem, layout e visibilidade | NÃO TESTADO | | |

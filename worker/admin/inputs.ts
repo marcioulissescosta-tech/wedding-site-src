@@ -47,14 +47,15 @@ export function search(value: unknown): string | undefined {
 export const inviteState = (value: unknown): value is InviteState => INVITE_STATES.includes(value as InviteState)
 export const status = (value: unknown): value is RsvpStatus => RSVP_STATUSES.includes(value as RsvpStatus)
 
-export function pagination(query: URLSearchParams, filters: string[]): Pagination | undefined {
+export function pagination(query: URLSearchParams, filters: string[], maxOffset = 10000): Pagination | undefined {
   const allowed = ['limit', 'offset', ...filters]
   let valid = true
   query.forEach((_, key) => { if (!allowed.includes(key) || query.getAll(key).length !== 1) valid = false })
   if (!valid) return
   const limit = query.get('limit') ?? String(PAGE_LIMIT)
   const offset = query.get('offset') ?? '0'
-  if (!/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50 || !/^\d{1,5}$/.test(offset) || Number(offset) > 10000) return
+  if (!/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50
+    || !/^\d{1,16}$/.test(offset) || !integer(Number(offset)) || Number(offset) > maxOffset) return
   return { limit: Number(limit), offset: Number(offset) }
 }
 

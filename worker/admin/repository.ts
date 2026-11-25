@@ -13,6 +13,7 @@ export interface AdminDatabase {
 }
 
 export interface Pagination { limit: number; offset: number }
+export type AuditCursor = Pick<AdminAuditEntry, 'occurredAt' | 'source' | 'id'>
 export interface InviteFields {
   groupName: string; maxAttendees: number; maxAdditionalGuests: number; expiresAt: number
 }
@@ -27,11 +28,13 @@ interface AuditTarget { id?: string; invitationId?: string; eventId?: string }
 const activeGuest = 'g.removed_at IS NULL AND g.admin_removed = 0'
 const retainedEvent = '(e.purge_deadline_at IS NULL OR e.purge_deadline_at > ?1)'
 const writableEvent = `${retainedEvent} AND (e.shutdown_at IS NULL OR e.shutdown_at > ?1)`
-const inviteState = "CASE WHEN i.state = 'REVOKED' THEN 'REVOKED' WHEN i.expires_at <= ?1 THEN 'EXPIRED' ELSE 'ACTIVE' END"
+const inviteState = `CASE WHEN i.state = 'REVOKED' THEN 'REVOKED' WHEN i.expires_at <= ?1 THEN 'EXPIRED'
+  WHEN EXISTS (SELECT 1 FROM guests p WHERE p.invitation_id = i.id AND p.removed_at IS NULL AND p.admin_removed = 0
+    AND p.rsvp_status = 'PENDING') THEN 'ACTIVE' ELSE 'FINALIZED' END`
 const counts = `count(CASE WHEN g.rsvp_status = 'CONFIRMED' THEN 1 END) AS confirmed,
   count(CASE WHEN g.rsvp_status = 'DECLINED' THEN 1 END) AS declined,
   count(CASE WHEN g.rsvp_status = 'PENDING' THEN 1 END) AS pending`
-const invitationColumns = `i.id, i.event_id AS eventId, i.group_name AS groupName, i.admin_version AS version,
+const invitationColumns = `i.id, i.event_id AS eventId, e.time_zone AS timeZone, i.group_name AS groupName, i.admin_version AS version,
   ${inviteState} AS state, i.expires_at AS expiresAt, i.max_attendees AS maxAttendees,
   i.max_additional_guests AS maxAdditionalGuests, ${counts},
   count(CASE WHEN g.guest_type = 'ADDITIONAL' THEN 1 END) AS additional`
@@ -83,8 +86,19 @@ export class AdminRepository {
   }
 
   summary() {
-    return this.bind(`SELECT count(DISTINCT i.id) AS invitations, ${counts} ${inviteJoin}
-      WHERE ${retainedEvent}`, this.now).first<AdminSummary>()
+    return this.bind(`WITH groups AS (
+      SELECT i.max_additional_guests AS slots, ${counts},
+        count(CASE WHEN g.guest_type = 'REGISTERED' THEN 1 END) AS nominal,
+        count(CASE WHEN g.guest_type = 'ADDITIONAL' THEN 1 END) AS additional,
+        count(CASE WHEN g.guest_type = 'REGISTERED' AND g.rsvp_status = 'PENDING' THEN 1 END) AS pendingNominal,
+        count(CASE WHEN g.guest_type = 'REGISTERED' AND g.rsvp_status = 'CONFIRMED' THEN 1 END) AS confirmedNominal
+      ${inviteJoin} WHERE ${retainedEvent} GROUP BY i.id
+    ) SELECT count(*) AS invitations, coalesce(sum(confirmed), 0) AS confirmed,
+      coalesce(sum(declined), 0) AS declined, coalesce(sum(pending), 0) AS pending,
+      coalesce(sum(nominal), 0) AS nominal, coalesce(sum(slots), 0) AS additionalSlots,
+      coalesce(sum(max(slots - additional, 0)), 0) AS availableAdditionalSlots,
+      coalesce(sum(pendingNominal), 0) AS pendingNominal, coalesce(sum(confirmedNominal), 0) AS confirmedNominal,
+      coalesce(sum(confirmed - confirmedNominal), 0) AS confirmedAdditional FROM groups`, this.now).first<AdminSummary>()
   }
 
   async invitations(q: string, state: InviteState | null, { limit, offset }: Pagination) {
@@ -180,7 +194,7 @@ export class AdminRepository {
         AND invitation_id IN (${writableInvite})`, this.now, invitationId, id, version)])
   }
 
-  async history(invitationId: string | null, { limit, offset }: Pagination) {
+  async history(invitationId: string | null, { limit, offset }: Pagination, before: AuditCursor | null, source: AdminAuditEntry['source'] | null) {
     const { results } = await this.bind(`SELECT * FROM (
       SELECT a.id, 'ADMIN' AS source, a.actor_ref AS actor, a.action, a.invitation_id AS invitationId,
         a.target_id AS targetId, a.occurred_at AS occurredAt, a.result, NULL AS previousStatus, NULL AS newStatus
@@ -190,8 +204,13 @@ export class AdminRepository {
       SELECT h.id, 'RSVP', NULL, h.action, h.invitation_id, h.guest_id, h.occurred_at, 'SUCCESS', h.previous_status, h.new_status
       FROM rsvp_history h JOIN invitations i ON i.id = h.invitation_id JOIN events e ON e.id = i.event_id
       WHERE ${retainedEvent} AND (?2 IS NULL OR h.invitation_id = ?2)
-    ) ORDER BY occurredAt DESC, source, id DESC LIMIT ?3 OFFSET ?4`, this.now, invitationId, limit + 1, offset).all<AdminAuditEntry>()
-    return page(results, limit)
+    ) WHERE (?8 IS NULL OR source = ?8) AND (?5 IS NULL OR occurredAt < ?5
+      OR (occurredAt = ?5 AND (source > ?6 OR (source = ?6 AND id < ?7))))
+    ORDER BY occurredAt DESC, source, id DESC LIMIT ?3 OFFSET ?4`, this.now, invitationId, limit + 1, offset,
+    before?.occurredAt ?? null, before?.source ?? null, before?.id ?? null, source).all<AdminAuditEntry>()
+    const result = page(results, limit)
+    const last = result.hasMore ? result.items.at(-1) : undefined
+    return last ? { ...result, nextCursor: `${last.occurredAt}.${last.source}.${last.id}` } : result
   }
 
   async export(filters: ExportFilters, limit: number) {

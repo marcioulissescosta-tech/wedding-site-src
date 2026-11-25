@@ -13,7 +13,7 @@ npm.cmd run demo:start
 
 O terminal informa as URLs em `127.0.0.1`. O Chromium abre o roteiro com links e códigos fictícios, o site e duas janelas administrativas. Use um link ou digite o código na página **Meu convite** para acessar evento, hospedagem e presentes. O mapa, o Pix, a IA e o desafio de código são simulações. Em outro terminal, use `npm.cmd run demo:status` para verificar e `npm.cmd run demo:stop` para encerrar preservando as alterações.
 
-[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md) · [Acesso por convite](docs/acesso-convites.md) · [Meu Convite e acompanhantes](docs/rsvp-lista-acompanhantes.md)
+[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md) · [Acesso por convite](docs/acesso-convites.md) · [Meu Convite e acompanhantes](docs/rsvp-lista-acompanhantes.md) · [Administração de convites](docs/admin-convites-ux.md)
 
 ## Executar no Windows
 
