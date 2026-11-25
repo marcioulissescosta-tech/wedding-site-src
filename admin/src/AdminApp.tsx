@@ -206,6 +206,7 @@ export function AdminApp() {
         <a href="#conteudo-admin" tabIndex={0}>Conteúdo do site</a><a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
     </div></header>
     <main className="frame" id="painel" tabIndex={-1}>
+      {import.meta.env.MODE === 'demo-local' && <p role="status"><strong>DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong></p>}
       <h1>Administração do casamento</h1>
       {summary.data && <p>Sessão administrativa autenticada</p>}
       {feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}

@@ -9,6 +9,7 @@ process.env.X_LOCAL_OBSERVABILITY = 'false'
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), cloudflare({
     ...(mode === 'messages-local' ? { config: { main: './scripts/messages-local-worker.ts' }, remoteBindings: false } : {}),
+    ...(mode === 'demo-local' ? { config: { main: './scripts/demo/public-worker.ts' }, remoteBindings: false, tunnel: false } : {}),
     persistState: process.env.RSVP_TEST_STATE ? { path: process.env.RSVP_TEST_STATE } : true,
   })],
 }))

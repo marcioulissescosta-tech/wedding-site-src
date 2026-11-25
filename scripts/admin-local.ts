@@ -29,7 +29,7 @@ export function migrateLocal(state: string) {
   })
 }
 
-export async function localAdmin(state: string, port?: number, publicPort = 5173) {
+export async function localAdmin(state: string, port?: number, publicPort = 5173, demo?: { output: string; eventId: string; issuerPort?: number }) {
   process.env.X_LOCAL_OBSERVABILITY = 'false'
   process.env.X_LOCAL_EXPLORER = 'false'
   if (!port) {
@@ -44,11 +44,12 @@ export async function localAdmin(state: string, port?: number, publicPort = 5173
     if (request.method !== 'GET' || request.url !== certsPath) { response.writeHead(404).end(); return }
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ keys: [jwk] }))
   })
-  const issuer = `http://${host}:${await listen(jwks)}`
+  const issuer = `http://${host}:${await listen(jwks, demo?.issuerPort)}`
   const origin = `http://${host}:${port}`
   const bindings = {
     ADMIN_ORIGIN: origin, PUBLIC_ORIGIN: `http://${host}:${publicPort}`, ACCESS_ISSUER: issuer,
     ACCESS_JWKS_URL: issuer + certsPath, ACCESS_AUDIENCE: audience, ACCESS_ALLOWLIST: JSON.stringify(accounts),
+    ...(demo && { SITE_EVENT_DETAILS_APPROVED: demo.eventId, SITE_DEMO_MAP_ORIGIN: `http://${host}:${publicPort}` }),
   }
 
   async function issue(overrides: JWTPayload = {}, variant?: 'wrong-key' | 'key-not-in-jwks' | 'wrong-algorithm') {
@@ -63,8 +64,9 @@ export async function localAdmin(state: string, port?: number, publicPort = 5173
   }
 
   try {
-    const worker = await unstable_dev(resolve(workerOutput, 'index.js'), {
-      config: resolve(workerOutput, 'wrangler.json'), port, persistTo: state, local: true, vars: bindings,
+    const output = demo?.output ?? workerOutput
+    const worker = await unstable_dev(resolve(output, 'index.js'), {
+      config: resolve(output, 'wrangler.json'), ip: host, port, persistTo: state, local: true, vars: bindings, ...(demo && { envFiles: [], inspect: false }),
       bundle: false, logLevel: 'none', experimental: { disableExperimentalWarning: true, disableDevRegistry: true, forceLocal: true },
     })
     return { origin, bindings, issue, accounts, async stop() { try { await worker.stop() } finally { await close(jwks) } } }
@@ -76,8 +78,8 @@ export async function localAdmin(state: string, port?: number, publicPort = 5173
 
 // The development browser receives the same signed assertion as the HTTP integration tests.
 // Intercept only this loopback origin. No assertion is placed in an app URL or browser storage.
-export async function signedBrowser(context: import('@playwright/test').BrowserContext, origin: string, jwt: string) {
-  await context.route(new RegExp(`^${origin.replaceAll('.', '\\.')}(/|$)`), route => route.continue({
-    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: jwt },
+export async function signedBrowser(context: import('@playwright/test').BrowserContext, origin: string, jwt: string | (() => Promise<string>)) {
+  await context.route(new RegExp(`^${origin.replaceAll('.', '\\.')}(/|$)`), async route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: typeof jwt === 'string' ? jwt : await jwt() },
   }))
 }

@@ -1,0 +1,43 @@
+# Checklist de homologação local
+
+- **Branch** `feature-local-acceptance`
+- **Versão ou commit testado** __________
+- **Data e navegador** __________
+- **Dispositivo, largura e orientação** __________
+- **Responsáveis** Luzia e Marcio
+
+Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidências sem dados pessoais, links de convite ou comprovantes. Em caso de ajuste, escolha **BLOQUEANTE**, **IMPORTANTE** ou **MELHORIA**.
+
+| Cenário | Resultado | Responsável | Evidência e comentário |
+|---|---|---|---|
+| Iniciar e abrir o roteiro, o site e as duas janelas administrativas | NÃO TESTADO | | |
+| Navegar pelo início, história, evento, mapa simulado, hospedagem e FAQ | NÃO TESTADO | | |
+| Usar menu, FAQ e ampliação de foto por toque e teclado | NÃO TESTADO | | |
+| Ver galeria pública e testar acesso de dois grupos ao mesmo álbum restrito | NÃO TESTADO | | |
+| Confirmar ou recusar RSVP, cadastrar acompanhante e observar a cota | NÃO TESTADO | | |
+| Ver convite após prazo apenas para leitura e ler a galeria daquele evento | NÃO TESTADO | | |
+| Testar revogação, expiração, outro evento e evento encerrado | NÃO TESTADO | | |
+| Declarar presente com participante e nome livre, sem confirmação de pagamento | NÃO TESTADO | | |
+| Testar cópia e QR com aviso de Pix não pagável | NÃO TESTADO | | |
+| Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
+| Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
+| Emitir, copiar, rotacionar e revogar convite pelo painel | NÃO TESTADO | | |
+| Ajustar RSVP e conferir CSV sintético | NÃO TESTADO | | |
+| Pré-visualizar rascunho, publicar, despublicar e verificar no site | NÃO TESTADO | | |
+| Carregar foto, mudar legenda, ordem, layout e visibilidade | NÃO TESTADO | | |
+| Criar e ocultar presente, propor e aprovar Pix com contas distintas | NÃO TESTADO | | |
+| Conferir auditorias e persistência depois de reiniciar | NÃO TESTADO | | |
+| Conferir 320/375/390/768/1280 px e orientação horizontal | NÃO TESTADO | | |
+
+## Comentários dos noivos
+
+| Tema | Luzia | Marcio | Prioridade |
+|---|---|---|---|
+| Aparência e identidade visual | | | |
+| Ordem e clareza das informações | | | |
+| Conforto no celular e ao usar teclado | | | |
+| Mensagens de erro e confirmação | | | |
+| Itens que precisam mudar antes do aceite | | | |
+
+- **Aceite da homologação local** __________
+- **Pendências para produção** __________

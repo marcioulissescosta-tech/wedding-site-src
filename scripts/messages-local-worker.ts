@@ -1,7 +1,7 @@
 import { createPublicWorker } from '../worker/public/index'
 import type { MessageGenerationService } from '../worker/gifts/message-generation'
 
-const fake: MessageGenerationService = {
+export const fake: MessageGenerationService = {
   async generate({ tone }) {
     return {
       romantico: 'Que o amor faça morada em cada pequeno gesto da vida a dois.',

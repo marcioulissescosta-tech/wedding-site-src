@@ -4,6 +4,17 @@ O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static
 
 Baseline consultada em `wedding-site-sdd/main`: [`82525faa53451912e3e64caeb6dbb3a21e9e9f3d`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/82525faa53451912e3e64caeb6dbb3a21e9e9f3d).
 
+## Experimentar o site completo localmente
+
+```powershell
+npm.cmd run demo:setup
+npm.cmd run demo:start
+```
+
+O terminal informa as URLs em `127.0.0.1`. O Chromium abre o roteiro com convites fictícios, o site e duas janelas administrativas com identidades de teste. O mapa, o Pix e a IA são simulações. Em outro terminal, use `npm.cmd run demo:status` para verificar e `npm.cmd run demo:stop` para encerrar preservando as alterações.
+
+[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md)
+
 ## Executar no Windows
 
 Use Node.js 24 LTS (24.13.1 ou superior dentro da linha 24), npm 11 ou superior e PowerShell. `npm.cmd` funciona também em terminais que bloqueiam scripts `.ps1`.

@@ -15,6 +15,7 @@ export function App() {
 
   return (
     <SiteLayout current={current}>
+      {import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</p>}
       <CurrentPage />
     </SiteLayout>
   )
