@@ -16,10 +16,10 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
   await catalog.getByLabel('Evento do presente').selectOption(fixture(info.project.name).eventId)
   await catalog.getByRole('textbox', { name: 'Título do presente' }).fill(title)
   await catalog.getByRole('textbox', { name: 'Descrição' }).fill('Item fictício e simbólico')
-  await catalog.getByRole('textbox', { name: 'Valor sugerido (R$)', exact: true }).fill('12,34')
+  await catalog.getByRole('textbox', { name: 'Valor fixo (R$)', exact: true }).fill('12,34')
   await activate(catalog.getByRole('button', { name: 'Criar presente' }))
-  const editor = catalog.locator('details').filter({ hasText: title })
-  const disclosure = editor.locator('summary')
+  const editor = catalog.locator(':scope > details').filter({ hasText: title })
+  const disclosure = editor.locator(':scope > summary')
   if (hasTouch) await disclosure.tap()
   else { await disclosure.focus(); await page.keyboard.press('Enter') }
   await editor.getByLabel('Selecionar imagem', { exact: false }).setInputFiles({
@@ -34,7 +34,8 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
   await expect(dialog.getByRole('heading')).toHaveText('Publicar presente?')
   await activate(dialog.getByRole('button', { name: 'Confirmar' }))
   await expect(disclosure).toContainText('Publicado')
-  await expect(page.getByRole('region', { name: 'Configuração Pix' }).getByLabel('Chave aleatória Pix')).toBeVisible()
+  await activate(editor.getByText('Configuração Pix do presente', { exact: true }))
+  await expect(editor.getByRole('region', { name: 'Configuração Pix' }).getByLabel('Código de simulação')).toBeVisible()
   for (const width of [320, 375, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)

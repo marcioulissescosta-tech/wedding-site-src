@@ -38,12 +38,16 @@ function GiftForm({ gift, events, pending, run }: { gift?: AdminGift; events: Ev
     event.preventDefault()
     const form = event.currentTarget
     const values = new FormData(form)
+    let amount: number | undefined
+    try { amount = integerCents(String(values.get('amount'))) } catch { /* The operation reports invalid input. */ }
     const saved = await run(async () => {
+      if (amount === undefined) throw new Error('invalid_input')
       const body = { title: values.get('title'), description: values.get('description'),
-        suggestedCents: integerCents(String(values.get('amount'))), sortOrder: Number(values.get('order')) }
+        suggestedCents: amount, sortOrder: Number(values.get('order')) }
       await request(gift ? `/gifts/${gift.id}` : '/gifts', gift ? 'PATCH' : 'POST',
         gift ? { ...body, version: gift.version } : { ...body, eventId: values.get('eventId') })
-    }, gift ? 'Presente atualizado.' : 'Presente criado como rascunho.')
+    }, gift && amount !== gift.suggestedCents ? 'Valor alterado. O Pix do presente precisa de nova proposta e aprovação.'
+      : gift ? 'Presente atualizado.' : 'Presente criado como rascunho.')
     if (saved && !gift) form.reset()
   }
   return <form onSubmit={event => void save(event)}>
@@ -57,12 +61,13 @@ function GiftForm({ gift, events, pending, run }: { gift?: AdminGift; events: Ev
       <div className="field"><label htmlFor={`${prefix}-description`}>Descrição</label>
         <textarea id={`${prefix}-description`} name="description" required maxLength={1000} rows={3} defaultValue={gift?.description} /></div>
       <div className="field-grid">
-        <div className="field"><label htmlFor={`${prefix}-amount`}>Valor sugerido (R$)</label>
+        <div className="field"><label htmlFor={`${prefix}-amount`}>Valor fixo (R$)</label>
           <input id={`${prefix}-amount`} name="amount" inputMode="decimal" placeholder="0,00" required maxLength={11}
             defaultValue={gift ? (gift.suggestedCents / 100).toFixed(2).replace('.', ',') : ''} /></div>
         <div className="field"><label htmlFor={`${prefix}-order`}>Ordem do catálogo</label>
           <input id={`${prefix}-order`} name="order" type="number" min={0} max={999999} required defaultValue={gift?.sortOrder ?? 0} /></div>
       </div>
+      {gift && <p>Alterar o valor suspende o Pix deste presente e exige nova aprovação.</p>}
       <button className="primary">{gift ? 'Salvar presente' : 'Criar presente'}</button>
     </fieldset>
   </form>
@@ -110,6 +115,7 @@ function GiftEditor({ gift, ...ops }: Operations & { gift: AdminGift }) {
     {gift.deletedAt !== null ? <p>O histórico de declarações deste presente continua disponível no painel.</p> : <>
       <GiftForm key={gift.version} gift={gift} events={[]} pending={ops.pending} run={ops.run} />
       <GiftImage key={`imagem-${gift.version}`} gift={gift} {...ops} />
+      <PixSettings gift={gift} {...ops} />
       <div className="actions">
         <button className="primary" disabled={ops.pending} onClick={() => ops.confirm(published ? 'Despublicar presente?' : 'Publicar presente?',
           published ? 'O presente e sua imagem sairão do catálogo.' : 'O presente e a imagem vinculada ficarão disponíveis no catálogo.', async () => {
@@ -124,58 +130,79 @@ function GiftEditor({ gift, ...ops }: Operations & { gift: AdminGift }) {
   </details>
 }
 
-function PixSettings({ events, revision, pending, run }: { events: EventOption[] } & Operations) {
-  const [selected, select] = useState('')
-  const eventId = selected || events[0]?.id
-  const base = eventId ? `/gifts/pix/${eventId}` : undefined
-  const settings = useQuery<PixAdmin>(base, revision)
-  const data = settings.data
+const pixKinds = { SIMULATION: 'Simulação local', EMV: 'BR Code EMV', BANK_LINK_WITH_VERIFIABLE_QR: 'Link de banco com QR' }
+
+function PixSettings({ gift, revision, pending, run, confirm }: { gift: AdminGift } & Operations) {
+  const [open, setOpen] = useState(false)
+  const [link, setLink] = useState(false)
+  const base = `/gifts/${gift.id}/pix`
+  const query = useQuery<PixAdmin>(open ? base : undefined, revision)
+  const data = query.data
   const proposal = data?.proposal
-  return <section className="panel" aria-labelledby="pix-admin-title">
-    <h2 id="pix-admin-title">Configuração Pix</h2>
-    {!eventId ? <p>Configuração pendente. Selecione um evento provisionado.</p> : <>
-      <p>Uma segunda identidade do Access precisa aprovar a proposta e digitar a mesma chave.</p>
-      <div className="field"><label htmlFor="pix-event">Evento da configuração Pix</label>
-        <select id="pix-event" value={eventId} onChange={event => select(event.target.value)}>{events.map(event =>
-          <option key={event.id} value={event.id}>{dateLabel(event.deadline)} · {event.id}</option>)}</select></div>
-      <QueryFeedback {...settings} />
+
+  function submit(event: FormEvent<HTMLFormElement>, step: 'proposal' | 'approval') {
+    event.preventDefault()
+    if (!data) return
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const common = { version: data.version, payload: fields.get('payload'), confirmation: fields.get('confirmation') }
+    const body = step === 'approval' ? { ...common, proposalId: proposal?.id }
+      : { ...common, kind: data.simulation ? 'SIMULATION' : link ? 'BANK_LINK_WITH_VERIFIABLE_QR' : 'EMV',
+        receiver: fields.get('receiver'), bankUrl: fields.get('bankUrl'), qrPayload: fields.get('qrPayload') || null }
+    void run(async () => {
+      await request(base + '/' + step, 'POST', body)
+      form.reset()
+    }, step === 'proposal' ? 'Proposta Pix aguarda a segunda identidade.' : 'Configuração Pix aprovada e publicada.')
+  }
+
+  return <details className="guest-editor" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Configuração Pix do presente</summary>
+    {open && <section aria-label="Configuração Pix">
+      <p>Valor fixo {money.format(gift.suggestedCents / 100)}. Confira o destino e o valor antes de autorizar outra cobrança.</p>
+      <QueryFeedback {...query} />
       {data && <>
-        <p>{data.current ? `Configuração ${data.current.published ? 'publicada' : 'privada'} · ${data.current.receiver} · ${data.current.city}` : 'Instruções de Pix em preparação.'}</p>
-        <form key={`${eventId}-${data.version}-${proposal?.id ?? ''}`} onSubmit={event => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const values = new FormData(form)
-          void run(async () => {
-            await request(`${base}/proposal`, 'POST', { version: data.version, key: values.get('key'), receiver: values.get('receiver'),
-              city: values.get('city'), published: values.has('published'), confirmation: values.get('confirmation') })
-            form.reset()
-          }, 'Proposta Pix aguarda a segunda identidade.')
-        }}><fieldset disabled={pending}>
-          <div className="field"><label htmlFor="pix-propose-key">Chave aleatória Pix</label><input id="pix-propose-key" name="key" required maxLength={36} autoComplete="off" spellCheck={false} /></div>
-          <div className="field-grid"><div className="field"><label htmlFor="pix-receiver">Recebedor</label><input id="pix-receiver" name="receiver" required maxLength={25} /></div>
-            <div className="field"><label htmlFor="pix-city">Cidade</label><input id="pix-city" name="city" required maxLength={15} /></div></div>
-          <label className="check"><input name="published" type="checkbox" /> Publicar instruções após aprovação</label>
-          <div className="field"><label htmlFor="pix-propose-confirm">Digite {PIX_CONFIRMATION} para propor</label>
-            <input id="pix-propose-confirm" name="confirmation" required autoComplete="off" /></div>
-          <button>Propor configuração Pix</button>
-        </fieldset></form>
+        <p>{data.current ? `${gift.published ? 'Pix publicado' : 'Pix oculto no catálogo'} · ${pixKinds[data.current.kind]} · ${data.current.receiver}`
+          : data.last?.state === 'SUSPENDED' ? 'Pix suspenso. Envie uma nova proposta para o valor atual.'
+            : data.last?.state === 'REVOKED' ? 'Pix revogado.' : proposal ? 'Pix aguardando aprovação.' : 'Pix não configurado.'}</p>
+        {data.simulation
+          ? <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>
+          : <p>O BR Code é conferido localmente. A confirmação de emissão e a verificação de links pelo banco aguardam integração.</p>}
+        <form key={`propose-${data.version}-${gift.suggestedCents}`} onSubmit={event => submit(event, 'proposal')}>
+          <fieldset disabled={pending}>
+            {!data.simulation && <label>Modalidade
+              <select value={link ? 'link' : 'emv'} onChange={event => setLink(event.target.value === 'link')}>
+                <option value="emv">BR Code EMV</option><option value="link">Link de banco com QR</option>
+              </select></label>}
+            {!data.simulation && link && <label>URL bancária HTTPS<input name="bankUrl" type="url" required maxLength={512} autoComplete="off" /></label>}
+            <label>{data.simulation ? 'Código de simulação' : 'BR Code fornecido pelo banco'}
+              <input name="payload" required={data.simulation || !link} maxLength={data.simulation ? 45 : 512} autoComplete="off" spellCheck={false} /></label>
+            {!data.simulation && <label>Texto decodificado do QR bancário, se fornecido
+              <input name="qrPayload" maxLength={512} autoComplete="off" spellCheck={false} /></label>}
+            <label>Recebedor<input name="receiver" required maxLength={25} readOnly={data.simulation}
+              defaultValue={data.simulation ? 'RECEBEDOR FICTICIO' : ''} /></label>
+            <label>Digite {PIX_CONFIRMATION} para propor<input name="confirmation" required autoComplete="off" /></label>
+            <button>Propor configuração Pix</button>
+          </fieldset>
+        </form>
         {proposal && <section className="panel">
-          <h3>Proposta pendente</h3><p>{proposal.receiver} · {proposal.city} · {proposal.published ? 'Publicar' : 'Manter privada'}</p>
-          {proposal.own ? <p>Outra identidade autorizada deve aprovar.</p> : <form key={proposal.id} onSubmit={event => {
-            event.preventDefault()
-            const form = event.currentTarget
-            const values = new FormData(form)
-            void run(async () => { await request(`${base}/approval`, 'POST', { proposalId: proposal.id, key: values.get('key'), confirmation: values.get('confirmation') }); form.reset() },
-              'Configuração Pix aprovada.')
-          }}><fieldset disabled={pending}>
-            <div className="field"><label htmlFor="pix-approve-key">Redigite a chave Pix da proposta</label><input id="pix-approve-key" name="key" required maxLength={36} autoComplete="off" spellCheck={false} /></div>
-            <div className="field"><label htmlFor="pix-approve-confirm">Digite {PIX_CONFIRMATION} para aprovar</label><input id="pix-approve-confirm" name="confirmation" required autoComplete="off" /></div>
-            <button className="primary">Aprovar configuração Pix</button>
-          </fieldset></form>}
+          <h4>Proposta pendente</h4>
+          <p>{proposal.receiver} · {money.format(proposal.cents / 100)} · {pixKinds[proposal.kind]} · Expira {dateLabel(proposal.expiresAt)}</p>
+          {proposal.own ? <p>Outra identidade autorizada deve aprovar.</p> : <form key={proposal.id} onSubmit={event => submit(event, 'approval')}>
+            <fieldset disabled={pending || !gift.published}>
+              <label>Redigite o material da proposta<input name="payload" required maxLength={512} autoComplete="off" spellCheck={false} /></label>
+              <label>Digite {PIX_CONFIRMATION} para aprovar<input name="confirmation" required autoComplete="off" /></label>
+              <button className="primary">Aprovar e publicar Pix</button>
+            </fieldset>
+            {!gift.published && <p>Publique o presente antes de aprovar o Pix.</p>}
+          </form>}
         </section>}
+        {(data.current || proposal) && <button disabled={pending} onClick={() => confirm('Revogar Pix deste presente?',
+          'A configuração publicada e a proposta pendente deste presente perderão efeito.', async () => {
+            await run(async () => { await request(base + '/revoke', 'POST', { version: data.version, confirmation: PIX_CONFIRMATION }) }, 'Pix revogado.')
+          })}>Revogar Pix</button>}
       </>}
-    </>}
-  </section>
+    </section>}
+  </details>
 }
 
 function GiftReports({ revision }: { revision: number }) {
@@ -235,7 +262,6 @@ export function GiftsAdmin({ events, ...ops }: Operations & { events: EventOptio
         if (result.pending) throw new Error('media_cleanup_pending')
       }, 'Limpeza de imagens pendentes executada.')}>Repetir limpeza de imagens</button>
     </section>
-    <PixSettings events={events} {...ops} />
     <GiftReports revision={ops.revision} />
   </>
 }

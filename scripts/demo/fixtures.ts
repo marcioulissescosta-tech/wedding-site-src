@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket } from '../rsvp-fixtures.ts'
+import { simulationFixtures } from '../gifts-fixtures.ts'
 import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, adminDemoEvents, adminDemoGroups, demoGroups, rsvpDemoGroups } from './constants.ts'
 import { abstractImage, imageHeight, imageWidth } from './image.ts'
 import { createShortCode, inviteHmac, normalizeShortCode } from '../../worker/public/rsvp/security.ts'
@@ -95,7 +96,8 @@ export function shortcuts(state: string, origin: string) {
   })
 }
 
-export const samplePix = uuid('change-pix')
+export const samplePix = 'DEMO-NOVA-COBRANCA'
+export const demoGift = (name: string) => uuid('gift-' + name)
 
 const rsvpExamples: Record<string, { seats?: number; slots?: number; nominal?: RsvpStatus[]; companions?: [string, RsvpStatus][] }> = {
   'rsvp-duas': { slots: 2, nominal: ['PENDING', 'CONFIRMED', 'DECLINED'] },
@@ -107,6 +109,30 @@ const rsvpExamples: Record<string, { seats?: number; slots?: number; nominal?: R
 }
 
 type Database = Awaited<ReturnType<ReturnType<typeof createFixtureRuntime>['getD1Database']>>
+
+async function demoPixFixtures(db: Database, now: number) {
+  const statements = [
+    ...await simulationFixtures(db, MAIN_EVENT, demoGift('breakfast'), 9000, 'DEMO-CAFE', now, true),
+    ...await simulationFixtures(db, MAIN_EVENT, demoGift('garden'), 11500, 'DEMO-JARDIM', now, true),
+  ]
+  for (const [name, title, order] of [
+    ['legacy-only', 'Presente fictício sem Pix individual', 10],
+    ['suspended', 'Presente fictício com Pix suspenso', 11],
+    ['pending', 'Presente fictício com proposta Pix', 12],
+    ['deleted', 'Presente fictício excluído', 13],
+  ] as const) {
+    const gift = demoGift(name)
+    statements.push(db.prepare(`INSERT INTO gifts(id,event_id,title,description,suggested_cents,sort_order,published,created_at,updated_at,deleted_at)
+      VALUES (?,?,?,'Cenário local para revisão do Pix individual.',?,?,?, ?,?,?)
+      ON CONFLICT(id) DO NOTHING`).bind(gift, MAIN_EVENT, title, 6700, order, Number(name !== 'deleted'), now, now, name === 'deleted' ? now : null))
+    if (name === 'suspended' || name === 'pending') {
+      statements.push(...await simulationFixtures(db, MAIN_EVENT, gift, 6700, 'DEMO-' + name.toUpperCase(), now, name === 'suspended'))
+      if (name === 'suspended') statements.push(db.prepare(`UPDATE gifts SET suggested_cents = 7000, version = version + 1, updated_at = ?2
+        WHERE id = ?1 AND version = 1 AND created_at = ?2 AND suggested_cents = 6700`).bind(gift, now))
+    }
+  }
+  return statements
+}
 
 async function invitationFixtures(db: Database, state: string, now: number, existing = false) {
   const pepper = demoPepper(state)
@@ -163,7 +189,8 @@ export async function seedDemo(state: string) {
     if (await db.prepare('SELECT id FROM events WHERE id = ?').bind(MAIN_EVENT).first()) {
       try { readFileSync(join(state, 'demo.key')) } catch { throw new Error('A chave dos atalhos está ausente. Consulte a recuperação no guia.') }
       const now = Date.now()
-      await db.batch([...adminEventFixtures(db, now), ...await invitationFixtures(db, state, now, true), auditFixture(db, now)])
+      await db.batch([...adminEventFixtures(db, now), ...await invitationFixtures(db, state, now, true),
+        auditFixture(db, now), ...await demoPixFixtures(db, now)])
       return false
     }
     const now = Date.now()
@@ -246,7 +273,8 @@ export async function seedDemo(state: string) {
       )
     }
     statements.push(db.prepare(`INSERT INTO gift_pix(event_id,key_uuid,receiver,city,published,test_only,version,updated_at)
-      VALUES (?,?,'RECEBEDOR FICTICIO','CIDADE TESTE',1,1,1,?)`).bind(MAIN_EVENT, uuid('initial-pix'), now))
+      VALUES (?,?,'RECEBEDOR FICTICIO','CIDADE TESTE',1,1,1,?)`).bind(MAIN_EVENT, '!'.repeat(36), now))
+    statements.push(...await demoPixFixtures(db, now))
     for (const [state, message] of [
       ['PRIVATE', 'Votos privados fictícios para leitura no painel.'],
       ['PENDING_REVIEW', 'Votos fictícios que aguardam moderação.'],

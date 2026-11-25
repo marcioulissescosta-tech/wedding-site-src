@@ -1,6 +1,28 @@
 import type { createFixtureRuntime } from './rsvp-fixtures.ts'
+import { pixFingerprint, simulationCode, simulationReceiver } from '../worker/gifts/pix.ts'
 
 type Database = Awaited<ReturnType<ReturnType<typeof createFixtureRuntime>['getD1Database']>>
+
+export async function simulationFixtures(db: Database, event: string, gift: string, cents: number, sample: string,
+  now: number, published: boolean) {
+  if (!event.startsWith('fixture-') || !/^DEMO-[A-Z0-9-]{1,40}$/.test(sample)) throw new Error('Cenário Pix local inválido.')
+  const id = crypto.randomUUID()
+  const payload = simulationCode(gift, cents, sample)
+  const fingerprint = await pixFingerprint({ kind: 'SIMULATION', receiver: simulationReceiver, payload, bankUrl: null }, event, gift, cents)
+  const proposer = '0'.repeat(64)
+  const approver = '1'.repeat(64)
+  return [
+    db.prepare(`INSERT INTO gift_item_pix (id,event_id,gift_id,version,cents,kind,test_only,receiver,payload,fingerprint,
+      proposer,proposer_actor,created_at,expires_at,updated_at)
+      SELECT ?1,?2,?3,1,?4,'SIMULATION',1,?5,?6,?7,?8,?8,?9,?10,?9
+      WHERE EXISTS (SELECT 1 FROM gifts WHERE id = ?3 AND event_id = ?2 AND suggested_cents = ?4
+        AND version = 1 AND deleted_at IS NULL AND published = 1)
+        AND NOT EXISTS (SELECT 1 FROM gift_item_pix WHERE gift_id = ?3)`)
+      .bind(id, event, gift, cents, simulationReceiver, payload, fingerprint, proposer, now, now + 900_000),
+    ...(published ? [db.prepare(`UPDATE gift_item_pix SET state = 'PUBLISHED', approver = ?2,
+      approver_actor = ?2, approved_at = ?3 WHERE id = ?1`).bind(id, approver, now)] : []),
+  ]
+}
 
 export async function seedGift(db: Database, eventId: string, title: string, options: { pix?: boolean; published?: boolean } = {}) {
   if (!eventId.startsWith('fixture-')) throw new Error('O seed de presentes exige um evento fictício.')
@@ -10,9 +32,7 @@ export async function seedGift(db: Database, eventId: string, title: string, opt
     published, created_at, updated_at) VALUES (?, ?, ?, ?, 12345, 0, ?, ?, ?)`)
     .bind(id, eventId, title, 'Item simbólico fictício para testes locais.', options.published === false ? 0 : 1, now, now)]
   if (options.pix) {
-    statements.push(db.prepare(`INSERT INTO gift_pix(event_id, key_uuid, receiver, city, published, test_only, version, updated_at)
-      VALUES (?, ?, 'RECEBEDOR FICTICIO', 'CIDADE TESTE', 1, 1, 1, ?)`)
-      .bind(eventId, crypto.randomUUID(), now))
+    statements.push(...await simulationFixtures(db, eventId, id, 12345, 'DEMO-FIXTURE', now, true))
   }
   await db.batch(statements)
   return { id, title }

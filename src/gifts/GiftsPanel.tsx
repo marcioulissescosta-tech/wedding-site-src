@@ -36,7 +36,7 @@ function CopyValue({ id, label, value }: { id: string; label: string; value: str
     }
   }
   return <div className="gift-field">
-    <label htmlFor={id}>{label}</label><textarea ref={input} id={id} value={value} readOnly rows={id === 'pix-key' ? 2 : 3} spellCheck={false} />
+    <label htmlFor={id}>{label}</label><textarea ref={input} id={id} value={value} readOnly rows={3} spellCheck={false} />
     <button type="button" className="rsvp-button" onClick={() => void copy()}>Copiar {label}</button>
     {message && <p role="status">{message}</p>}
   </div>
@@ -50,18 +50,17 @@ function PixInstructions({ pix }: { pix: PixPublic | null }) {
     if (!payload || !code.current) return
     void QRCode.toCanvas(code.current, payload, { width: 240, margin: 4, errorCorrectionLevel: 'M' }).catch(() => setQrFailed(true))
   }, [payload])
-  if (!pix) return <section className="content-panel"><h2>Instruções de Pix em preparação</h2></section>
+  if (!pix) return <section className="content-panel"><h2>Pix indisponível para este presente</h2></section>
+  const simulation = pix.kind === 'SIMULATION'
   return <section className="content-panel" aria-labelledby="gift-pix-instructions">
-    <h2 id="gift-pix-instructions">Instruções de Pix</h2>
-    {pix.simulation ? <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>
-      : pix.testOnly && <p><strong>Simulação local. Estes dados de teste não são pagáveis.</strong></p>}
-    <p>Recebedor cadastrado {pix.receiver} · {pix.city}</p>
-    {pix.simulation ? <p>O QR contém texto de demonstração e não inicia um pagamento.</p>
-      : <p>Confira o nome do recebedor no aplicativo bancário antes de autorizar qualquer transferência.</p>}
-    <canvas ref={code} role="img" aria-label="QR Code Pix" hidden={qrFailed} className="gift-qr" />
-    {qrFailed && <p>Use o código de texto para copiar o Pix.</p>}
-    <CopyValue id="pix-key" label="chave Pix" value={pix.key} />
-    <CopyValue id="pix-copy" label="Pix Copia e Cola" value={pix.copyCode} />
+    <h2 id="gift-pix-instructions">{simulation ? 'Simulação de Pix' : 'Instruções de Pix'}</h2>
+    {simulation && <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>}
+    <p>Recebedor cadastrado {pix.receiver} · {currency.format(pix.cents / 100)}</p>
+    {simulation ? <p>O QR contém apenas texto de demonstração.</p>
+      : <p>Confira o recebedor e o valor no aplicativo bancário antes de autorizar a transferência.</p>}
+    <canvas ref={code} role="img" aria-label={simulation ? 'QR de simulação' : 'QR Code Pix'} hidden={qrFailed} className="gift-qr" />
+    {qrFailed && <p>Use o texto abaixo para copiar o conteúdo.</p>}
+    <CopyValue id="pix-copy" label={simulation ? 'Texto da simulação' : 'Pix Copia e Cola'} value={pix.copyCode} />
   </section>
 }
 
@@ -222,7 +221,7 @@ function GiftCatalog() {
     {detail && <>
       <section className="content-panel">
         <h2 tabIndex={-1} ref={focus}>{detail.title}</h2>
-        <p>{detail.description}</p><p>Valor sugerido {currency.format(detail.suggestedCents / 100)}</p>
+        <p>{detail.description}</p><p>Valor do presente {currency.format(detail.suggestedCents / 100)}</p>
       </section>
       <Declaration key={detail.id} giftId={detail.id} protection={protection} />
       <PixInstructions key={detail.id} pix={detail.pix} />
@@ -234,7 +233,7 @@ function GiftCatalog() {
     {items?.length === 0 && <section className="content-panel"><h2>Em preparação</h2><p>Ainda não há presentes publicados.</p></section>}
     {items && items.length > 0 && <ul className="gift-grid">{items.map(gift => <li className="content-panel" key={gift.id}>
       {gift.mediaId && <GiftPhoto key={gift.mediaId} id={gift.mediaId} alt={gift.alt ?? ''} />}
-      <h2>{gift.title}</h2><p>{gift.description}</p><p>Valor sugerido {currency.format(gift.suggestedCents / 100)}</p>
+      <h2>{gift.title}</h2><p>{gift.description}</p><p>Valor do presente {currency.format(gift.suggestedCents / 100)}</p>
       <button className="rsvp-button" onClick={() => { setError(''); setDetail(undefined); select(gift.id) }} aria-label={`Ver presente ${gift.title}`}>Ver presente</button>
     </li>)}</ul>}
     {(offset > 0 || more) && <div className="gift-pagination">

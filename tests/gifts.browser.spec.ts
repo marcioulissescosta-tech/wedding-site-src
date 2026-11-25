@@ -12,21 +12,21 @@ test('opens, decodes and copies synthetic Pix with fallback and registers an ind
   const gift = giftFixture('active')
   await expect(page.getByRole('heading', { name: gift.title })).toBeVisible()
   await activate(page.getByRole('button', { name: `Ver presente ${gift.title}` }))
-  await expect(page.getByText(/Estes dados de teste não são pagáveis/)).toBeVisible()
+  await expect(page.getByText(/SIMULAÇÃO — NÃO REALIZAR PAGAMENTO/)).toBeVisible()
   for (const width of [320, 375, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 760 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   await page.setViewportSize({ width: 390, height: 780 })
-  const canvas = await page.getByRole('img', { name: 'QR Code Pix' }).evaluate(element => {
+  const canvas = await page.getByRole('img', { name: 'QR de simulação' }).evaluate(element => {
     const qr = element as HTMLCanvasElement
     return { width: qr.width, height: qr.height, data: Array.from(qr.getContext('2d')!.getImageData(0, 0, qr.width, qr.height).data) }
   })
-  const payload = await page.getByLabel('Pix Copia e Cola', { exact: true }).inputValue()
+  const payload = await page.getByLabel('Texto da simulação', { exact: true }).inputValue()
   expect(jsQR(Uint8ClampedArray.from(canvas.data), canvas.width, canvas.height)?.data === payload).toBe(true)
-  await activate(page.getByRole('button', { name: 'Copiar Pix Copia e Cola', exact: true }))
+  await activate(page.getByRole('button', { name: 'Copiar Texto da simulação', exact: true }))
   await expect(page.getByText(/Use a seleção para copiar manualmente/)).toBeVisible()
-  await expect(page.getByLabel('Pix Copia e Cola', { exact: true })).toBeFocused()
+  await expect(page.getByLabel('Texto da simulação', { exact: true })).toBeFocused()
   await page.getByLabel('Informar meu nome').check()
   await page.getByLabel('Seu nome', { exact: true }).fill('Remetente fictício')
   const submit = page.getByRole('button', { name: 'Registrar declaração' })

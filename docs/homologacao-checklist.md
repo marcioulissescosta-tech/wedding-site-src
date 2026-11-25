@@ -1,6 +1,6 @@
 # Checklist de homologação local
 
-- **Branch** `feature-local-acceptance`
+- **Branch testada** __________
 - **Versão ou commit testado** __________
 - **Data e navegador** __________
 - **Dispositivo, largura e orientação** __________
@@ -22,7 +22,8 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Ver convite após prazo apenas para leitura e ler a galeria daquele evento | NÃO TESTADO | | |
 | Testar revogação, expiração, outro evento e evento encerrado | NÃO TESTADO | | |
 | Declarar presente com participante e nome livre, sem confirmação de pagamento | NÃO TESTADO | | |
-| Testar cópia e QR com aviso de Pix não pagável | NÃO TESTADO | | |
+| CA-080 · Comparar valor e QR/ texto de simulação em dois presentes e confirmar ausência de fallback global | NÃO TESTADO | | |
+| CA-080 · Alterar valor de um presente e conferir suspensão isolada. Editar a descrição e conferir que a aprovação permanece | NÃO TESTADO | | |
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
 | Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
 | Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
@@ -32,7 +33,9 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Ajustar RSVP e conferir CSV sintético | NÃO TESTADO | | |
 | Pré-visualizar rascunho, publicar, despublicar e verificar no site | NÃO TESTADO | | |
 | Carregar foto, mudar legenda, ordem, layout e visibilidade | NÃO TESTADO | | |
-| Criar e ocultar presente, propor e aprovar Pix com contas distintas | NÃO TESTADO | | |
+| CA-081 · Conferir Pix indisponível no cenário sem configuração ou com cobrança suspensa | NÃO TESTADO | | |
+| CA-082 · Propor Pix fictício por presente, verificar bloqueio na própria conta e aprovar com a segunda identidade | NÃO TESTADO | | |
+| CA-082 · Ocultar, revogar e arquivar um presente. Verificar que o catálogo e a auditoria refletem as ações | NÃO TESTADO | | |
 | Conferir auditorias e persistência depois de reiniciar | NÃO TESTADO | | |
 | Conferir 320/375/390/768/1280 px e orientação horizontal | NÃO TESTADO | | |
 
@@ -46,5 +49,5 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Mensagens de erro e confirmação | | | |
 | Itens que precisam mudar antes do aceite | | | |
 
-- **Aceite da homologação local** __________
+- **CA-083 · Aceite da homologação local por Luzia e Marcio** __________
 - **Pendências para produção** __________

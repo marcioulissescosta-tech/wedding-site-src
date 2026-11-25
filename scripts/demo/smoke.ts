@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
 import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
-import { PIX_CONFIRMATION, type PixAdmin } from '../../shared/gifts.ts'
+import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
 import type { ContentState } from '../../shared/siteContent.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
 import { MAIN_EVENT, DEMO_WARNING, adminDemoGroups } from './constants.ts'
-import { resetDemo, samplePix, shortcuts } from './fixtures.ts'
+import { demoGift, resetDemo, samplePix, shortcuts } from './fixtures.ts'
 import { abstractImage } from './image.ts'
 import { checkBrowser, demoContext, diagnostics, launchDemoBrowser, prepareDemo, runDemoWorkers, type DemoWorkers } from './runtime.ts'
 
@@ -20,6 +21,53 @@ async function api<T>(page: Page, path: string, method = 'GET', payload?: object
   }, { path, method, payload })
   assert.equal(result.status, wanted)
   return result.value as T
+}
+
+async function verifyUpgrade(root: string) {
+  const prior = join(root, 'upgrade-0007')
+  const migrations = join(prior, 'migrations')
+  const state = join(prior, 'state')
+  const config = join(prior, 'wrangler.json')
+  mkdirSync(migrations, { recursive: true })
+  mkdirSync(state)
+  for (const file of readdirSync('migrations').filter(file => /^000[1-7]_.*\.sql$/.test(file)))
+    copyFileSync(resolve('migrations', file), join(migrations, file))
+  writeFileSync(config, JSON.stringify({ name: 'wedding-demo-upgrade', send_metrics: false, d1_databases: [
+    { binding: 'DB', database_name: 'wedding-rsvp-local', database_id: 'rsvp-local-only', migrations_dir: 'migrations', remote: false },
+  ] }))
+  execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'd1', 'migrations', 'apply',
+    'DB', '--config', config, '--local', '--persist-to', state], { stdio: 'pipe' })
+  writeFileSync(join(state, 'demo.key'), 'a'.repeat(64), { flag: 'wx' })
+  const original = createFixtureRuntime(state)
+  const now = Date.now()
+  const manual = 'Presente preservado da homologação'
+  try {
+    const db = await original.getD1Database('DB')
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 7)
+    await db.batch([
+      db.prepare("INSERT INTO events(id,time_zone,rsvp_deadline_at) VALUES (?,'UTC',?)").bind(MAIN_EVENT, now + 86_400_000),
+      db.prepare(`INSERT INTO gifts(id,event_id,title,description,suggested_cents,published,version,created_at,updated_at)
+        VALUES (?,?,?,'Editado manualmente no cenário anterior.',9900,1,2,?,?)`).bind(demoGift('breakfast'), MAIN_EVENT, manual, now, now),
+      db.prepare(`INSERT INTO gift_pix(event_id,key_uuid,receiver,city,published,test_only,version,updated_at)
+        VALUES (?,?,'LEGADO FICTICIO','TESTE',1,1,3,?)`).bind(MAIN_EVENT, '!'.repeat(36), now),
+      db.prepare(`INSERT INTO gift_pix_proposals(event_id,id,base_version,key_hash,receiver,city,published,proposer,created_at)
+        VALUES (?,?,3,?,'LEGADO FICTICIO','TESTE',1,?,?)`).bind(MAIN_EVENT, crypto.randomUUID(), '0'.repeat(64), '1'.repeat(64), now),
+    ])
+  } finally { await original.dispose() }
+  assert.equal(await prepareDemo(state), false)
+  assert.equal(await prepareDemo(state), false)
+  const upgraded = createFixtureRuntime(state)
+  try {
+    const db = await upgraded.getD1Database('DB')
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 8)
+    assert.deepEqual(await db.prepare('SELECT title,version,suggested_cents AS cents FROM gifts WHERE id = ?').bind(demoGift('breakfast')).first(),
+      { title: manual, version: 2, cents: 9900 })
+    assert.equal(await db.prepare('SELECT id FROM gift_item_pix WHERE gift_id = ?').bind(demoGift('breakfast')).first(), null)
+    assert.deepEqual(await db.prepare('SELECT version,published FROM gift_pix WHERE event_id = ?').bind(MAIN_EVENT).first(), { version: 3, published: 1 })
+    assert.deepEqual(await db.prepare('SELECT base_version FROM gift_pix_proposals WHERE event_id = ?').bind(MAIN_EVENT).first(), { base_version: 3 })
+    assert.deepEqual(await db.prepare('SELECT version,state FROM gift_item_pix WHERE gift_id = ?').bind(demoGift('suspended')).first(),
+      { version: 1, state: 'SUSPENDED' })
+  } finally { await upgraded.dispose() }
 }
 
 export async function smoke(root: string, headed: boolean) {
@@ -44,18 +92,21 @@ export async function smoke(root: string, headed: boolean) {
     await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
     return page
   }
-  const basePix = `/api/admin/gifts/pix/${MAIN_EVENT}`
+  const giftA = demoGift('breakfast')
+  const basePix = `/api/admin/gifts/${giftA}/pix`
   const home = `/api/admin/content/${MAIN_EVENT}/home`
   const intro = 'Texto fictício persistido pelo smoke da demonstração.'
   const message = 'Votos sintéticos editados após testar a IA.'
   const companion = 'Pessoa fictícia acompanhante do smoke'
   let receipt = ''
   let media = ''
-  let proposal = ''
+  let proposal: NonNullable<PixAdmin['proposal']>
+  let gardenCode = ''
   let editedInvitation = ''
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
+    await step('upgrade D1 0007–0008 preserva edições e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -238,17 +289,29 @@ export async function smoke(root: string, headed: boolean) {
       await page.getByRole('button', { name: /Abrir álbum Álbum fictício para convidados/ }).click()
       await expect(page.getByRole('img', { name: 'Círculo colorido sobre fundo abstrato' }).first()).toBeVisible()
     })
-    await step('QR não pagável, IA fake e declaração com votos', async () => {
+    await step('dois QR por presente, ausência de fallback, IA fake e declaração', async () => {
+      const anonymous = await (await demoContext(browser!, workers!)).newPage()
+      await anonymous.goto(origin)
+      await api(anonymous, `/api/gifts/${giftA}`, 'GET', undefined, 404)
+      await anonymous.close()
+      async function checkQr(title: string, cents: number) {
+        await page.goto(origin + '/presentes')
+        await page.getByRole('button', { name: `Ver presente ${title}` }).click()
+        await expect(page.getByText(DEMO_WARNING, { exact: true })).toBeVisible()
+        const payload = await page.getByLabel('Texto da simulação', { exact: true }).inputValue()
+        assert(payload.startsWith('SIMULACAO - NAO REALIZAR PAGAMENTO') && payload.includes(`BRL ${cents} centavos`))
+        const pixels = await page.getByRole('img', { name: 'QR de simulação' }).evaluate((element: HTMLCanvasElement) => ({
+          width: element.width, height: element.height,
+          data: Array.from(element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data),
+        }))
+        assert.equal(jsQR(Uint8ClampedArray.from(pixels.data), pixels.width, pixels.height)?.data, payload)
+        return payload
+      }
       await page.goto(origin + '/presentes')
-      await page.getByRole('button', { name: /Ver presente Café da manhã fictício/ }).click()
-      await expect(page.getByText(DEMO_WARNING, { exact: true })).toBeVisible()
-      const payload = await page.getByLabel('Pix Copia e Cola', { exact: true }).inputValue()
-      assert(payload.startsWith(DEMO_WARNING) && !payload.startsWith('000201'))
-      const pixels = await page.getByRole('img', { name: 'QR Code Pix' }).evaluate((element: HTMLCanvasElement) => ({
-        width: element.width, height: element.height,
-        data: Array.from(element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data),
-      }))
-      assert.equal(jsQR(Uint8ClampedArray.from(pixels.data), pixels.width, pixels.height)?.data, payload)
+      await page.getByRole('button', { name: 'Ver presente Presente fictício sem Pix individual' }).click()
+      await expect(page.getByRole('heading', { name: 'Pix indisponível para este presente' })).toBeVisible()
+      gardenCode = await checkQr('Passeio no jardim fictício', 11500)
+      assert.notEqual(await checkQr('Café da manhã fictício', 9000), gardenCode)
       await page.getByRole('button', { name: 'Carregar participantes do meu grupo' }).click()
       await page.getByLabel('Remetente do grupo').selectOption({ label: 'Pessoa fictícia 1' })
       await page.getByText('Sugestões para a mensagem', { exact: true }).click()
@@ -292,13 +355,20 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(uploaded, 204)
       const photos = await api<{ items: { id: string; mediaId: string }[] }>(first, '/api/admin/gallery/albums/' + album + '/items')
       media = photos.items.find(item => item.id === id)!.mediaId
-      const pix = await api<PixAdmin>(first, basePix)
-      await api(first, basePix + '/proposal', 'POST', { version: pix.version, key: samplePix,
-        receiver: 'PESSOA FICTICIA', city: 'CIDADE TESTE', published: true, confirmation: PIX_CONFIRMATION }, 204)
-      proposal = (await api<PixAdmin>(second, basePix)).proposal!.id
-      assert.equal((await api<PixAdmin>(second, basePix)).proposal?.own, false)
+      assert.equal((await api<PixAdmin>(first, `/api/admin/gifts/${demoGift('suspended')}/pix`)).last?.state, 'SUSPENDED')
+      const catalog = first.getByRole('region', { name: 'Catálogo de presentes' })
+      const editor = catalog.locator(':scope > details').filter({ hasText: 'Café da manhã fictício' })
+      await editor.locator(':scope > summary').click()
+      await editor.getByText('Configuração Pix do presente', { exact: true }).click()
+      const settings = editor.getByRole('region', { name: 'Configuração Pix' })
+      await settings.getByLabel('Código de simulação').fill(samplePix)
+      await settings.getByLabel(`Digite ${PIX_CONFIRMATION} para propor`).fill(PIX_CONFIRMATION)
+      await settings.getByRole('button', { name: 'Propor configuração Pix' }).click()
+      await expect(settings.getByText('Outra identidade autorizada deve aprovar.')).toBeVisible()
+      proposal = (await api<PixAdmin>(second, basePix)).proposal!
+      assert.equal(proposal.own, false)
     })
-    await step('reinício preserva D1, R2, atalhos e separação das duas contas', async () => {
+    await step('reinício preserva D1, R2, atalhos, proposta e separação das duas contas', async () => {
       await browser!.close()
       await workers!.stop()
       assert.equal(await prepareDemo(state), false)
@@ -329,9 +399,36 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(audit.hasMore, true)
       const preview = await a.evaluate(async id => (await fetch('/api/admin/gallery/media/' + id)).status, media)
       assert.equal(preview, 200)
-      const approval = { key: samplePix, proposalId: proposal, confirmation: PIX_CONFIRMATION }
+      const approval = { payload: samplePix, proposalId: proposal.id, version: proposal.version, confirmation: PIX_CONFIRMATION }
       await api(a, basePix + '/approval', 'POST', approval, 409)
-      await api(b, basePix + '/approval', 'POST', approval, 204)
+      const editor = b.getByRole('region', { name: 'Catálogo de presentes' }).locator(':scope > details').filter({ hasText: 'Café da manhã fictício' })
+      await editor.locator(':scope > summary').click()
+      await editor.getByText('Configuração Pix do presente', { exact: true }).click()
+      const settings = editor.getByRole('region', { name: 'Configuração Pix' })
+      await settings.getByLabel('Redigite o material da proposta').fill(samplePix)
+      await settings.getByLabel(`Digite ${PIX_CONFIRMATION} para aprovar`).fill(PIX_CONFIRMATION)
+      await settings.getByRole('button', { name: 'Aprovar e publicar Pix' }).click()
+      await expect(settings.getByRole('heading', { name: 'Proposta pendente' })).toHaveCount(0)
+      assert.equal((await api<PixAdmin>(b, basePix)).current?.version, proposal.version)
+    })
+    await step('Pix substituído no navegador e suspensão isolada ao editar o valor', async () => {
+      const publicPage = await (await demoContext(browser!, workers!)).newPage()
+      await publicPage.goto(shortcuts(state, workers!.site)[0].url)
+      await expect(publicPage.getByRole('listitem').filter({ hasText: companion })).toContainText('Confirmado')
+      const a = await adminPage(0)
+      await publicPage.goto(workers!.site + '/presentes')
+      await publicPage.getByRole('button', { name: 'Ver presente Café da manhã fictício' }).click()
+      assert((await publicPage.getByLabel('Texto da simulação').inputValue()).endsWith(samplePix))
+      const { items } = await api<{ items: AdminGift[] }>(a, `/api/admin/gifts?eventId=${MAIN_EVENT}`)
+      const gift = items.find(item => item.id === giftA)!
+      await api(a, `/api/admin/gifts/${gift.id}`, 'PATCH', { version: gift.version, title: gift.title,
+        description: gift.description, sortOrder: gift.sortOrder, suggestedCents: gift.suggestedCents + 100 }, 204)
+      await publicPage.reload()
+      await publicPage.getByRole('button', { name: 'Ver presente Café da manhã fictício' }).click()
+      await expect(publicPage.getByRole('heading', { name: 'Pix indisponível para este presente' })).toBeVisible()
+      await publicPage.reload()
+      await publicPage.getByRole('button', { name: 'Ver presente Passeio no jardim fictício' }).click()
+      assert.equal(await publicPage.getByLabel('Texto da simulação').inputValue(), gardenCode)
     })
     await step('reset perde somente o cenário descartável e mantém evento de controle', async () => {
       await browser!.close()

@@ -14,6 +14,8 @@ const messages: Record<string, string> = {
   invalid_image: 'Escolha uma imagem válida PNG, JPEG ou WebP de até 3 MB e informe o texto alternativo.',
   invalid_gallery_image: 'Escolha uma imagem PNG, JPEG ou WebP de até 15 MB, com proporção de no máximo 8:1 e PNG final de até 4 MB.',
   pix_session_stale: 'A sessão Access é antiga para editar Pix. Entre novamente antes de continuar.',
+  pix_material_unverified: 'O material Pix não corresponde ao valor, ao recebedor ou ao formato autorizado.',
+  pix_bank_verification_pending: 'Link bancário aguarda validação de valor, recebedor e vínculo com o QR pelo banco.',
   pix_production_locked: 'A configuração Pix está bloqueada até a validação de produção.',
   media_cleanup_pending: 'Algumas imagens ainda aguardam limpeza. Tente novamente mais tarde.',
 }
