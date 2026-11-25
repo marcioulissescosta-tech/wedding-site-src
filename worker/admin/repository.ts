@@ -28,7 +28,9 @@ interface AuditTarget { id?: string; invitationId?: string; eventId?: string }
 const activeGuest = 'g.removed_at IS NULL AND g.admin_removed = 0'
 const retainedEvent = '(e.purge_deadline_at IS NULL OR e.purge_deadline_at > ?1)'
 const writableEvent = `${retainedEvent} AND (e.shutdown_at IS NULL OR e.shutdown_at > ?1)`
-const inviteState = "CASE WHEN i.state = 'REVOKED' THEN 'REVOKED' WHEN i.expires_at <= ?1 THEN 'EXPIRED' ELSE 'ACTIVE' END"
+const inviteState = `CASE WHEN i.state = 'REVOKED' THEN 'REVOKED' WHEN i.expires_at <= ?1 THEN 'EXPIRED'
+  WHEN EXISTS (SELECT 1 FROM guests p WHERE p.invitation_id = i.id AND p.removed_at IS NULL AND p.admin_removed = 0
+    AND p.rsvp_status = 'PENDING') THEN 'ACTIVE' ELSE 'FINALIZED' END`
 const counts = `count(CASE WHEN g.rsvp_status = 'CONFIRMED' THEN 1 END) AS confirmed,
   count(CASE WHEN g.rsvp_status = 'DECLINED' THEN 1 END) AS declined,
   count(CASE WHEN g.rsvp_status = 'PENDING' THEN 1 END) AS pending`

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AdminAuditPage, AdminGuest, AdminInvitation, AdminSummary, EventOption, IssuedInvitation, Page } from '../../shared/admin'
 import type { RsvpStatus } from '../../shared/rsvp'
 import { get, messageFor, request } from './api'
-import { dateLabel, Dialog, inviteNames, Pagination, pageSize, QueryFeedback, StatusOptions, useQuery } from './components'
+import { dateLabel, Dialog, inviteNames, Pagination, pageSize, QueryFeedback, StatusOptions, statusNames, useQuery } from './components'
 import { DeadlineForm, ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
 import { readExpiration } from './expiration'
 import { GiftsAdmin } from './GiftsAdmin'
@@ -39,7 +39,8 @@ function Invitations({ selected, select, filter, setFilter, link, ...ops }: Oper
       <div className="field-grid">
         <div className="field"><label htmlFor="group-filter">Buscar grupo</label><input id="group-filter" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} /></div>
         <div className="field"><label htmlFor="state-filter">Estado do convite</label><select id="state-filter" value={state} onChange={event => { setOffset(0); setState(event.target.value) }}>
-          <option value="">Todos os estados</option><option value="ACTIVE">Ativo</option><option value="EXPIRED">Expirado</option><option value="REVOKED">Revogado</option>
+          <option value="">Todos os estados</option><option value="ACTIVE">Ativo</option><option value="FINALIZED">Finalizado</option>
+          <option value="EXPIRED">Expirado</option><option value="REVOKED">Revogado</option>
         </select></div>
       </div>
       <button>Buscar</button>
@@ -57,9 +58,7 @@ function Invitations({ selected, select, filter, setFilter, link, ...ops }: Oper
             onClick={event => { event.currentTarget.focus(); setNotice(''); select(expanded ? '' : item.id) }}>
             <strong>{item.groupName}</strong>
             <span id={`${panelId}-summary`}>
-              <span>{inviteNames[item.state]} · Expiração {dateLabel(item.expiresAt, item.timeZone)}</span>
-              <span>Confirmados {item.confirmed}/{item.maxAttendees} · Pendentes {item.pending} · Recusados {item.declined}</span>
-              <span>Acompanhantes {item.additional}/{item.maxAdditionalGuests}</span>
+              {inviteNames[item.state]} - Convidados {item.confirmed + item.pending + item.declined} - Confirmados {item.confirmed} - Acompanhantes {item.additional}
             </span>
           </button>
           <div id={panelId} hidden={!expanded}>{expanded && <InvitationDetails invite={item} link={link} {...ops} />}</div>
@@ -70,18 +69,16 @@ function Invitations({ selected, select, filter, setFilter, link, ...ops }: Oper
   </section>
 }
 
-function Participants({ invite, revision, pending, run, confirm }: OperationProps & { invite: AdminInvitation }) {
-  const [status, setStatus] = useState('')
-  const [offset, setOffset] = useState(0)
-  const base = `/invitations/${invite.id}/guests`
-  const result = useQuery<Page<AdminGuest>>(`${base}?limit=${pageSize}&offset=${offset}${status ? `&status=${status}` : ''}`, revision)
-  return <section aria-labelledby="participants-title">
-    <h3 id="participants-title">Participantes e RSVP</h3>
-    <form onSubmit={event => {
+function AddParticipant({ pending, add }: { pending: boolean; add: (body: object) => Promise<boolean> }) {
+  const [added, setAdded] = useState(false)
+  return <section aria-labelledby="add-participant-title">
+    <h3 id="add-participant-title">Novo participante</h3>
+    <form onSubmit={async event => {
       event.preventDefault()
       const form = event.currentTarget
       const data = new FormData(form)
-      void run(async () => { await request(base, 'POST', { name: data.get('name'), type: data.get('type') }); form.reset() }, 'Participante adicionado.')
+      setAdded(false)
+      if (await add({ name: data.get('name'), type: data.get('type') })) { form.reset(); setAdded(true) }
     }}>
       <fieldset disabled={pending}>
         <div className="field-grid">
@@ -93,18 +90,57 @@ function Participants({ invite, revision, pending, run, confirm }: OperationProp
         <button>Adicionar participante</button>
       </fieldset>
     </form>
-    <div className="field"><label htmlFor="status-filter">Filtrar respostas do grupo</label>
-      <select id="status-filter" value={status} onChange={event => { setStatus(event.target.value); setOffset(0) }}><StatusOptions any /></select></div>
+    {added && <p role="status">Participante adicionado.</p>}
+  </section>
+}
+
+async function loadParticipants(path: string, signal?: AbortSignal) {
+  const participants = new Map<string, AdminGuest>()
+  const limit = 50
+  for (let offset = 0; ; offset += limit) {
+    const page = await get<Page<AdminGuest>>(`${path}?limit=${limit}&offset=${offset}`, signal)
+    for (const guest of page.items) participants.set(guest.id, guest)
+    if (!page.hasMore) return [...participants.values()]
+  }
+}
+
+function Participants({ invite, revision, pending, run, confirm }: OperationProps & { invite: AdminInvitation }) {
+  const base = `/invitations/${invite.id}/guests`
+  const result = useQuery(base, revision, loadParticipants)
+  const [editing, setEditing] = useState<{ guest: AdminGuest; button: HTMLButtonElement }>()
+  const [error, setError] = useState('')
+  return <section aria-labelledby="participants-title">
+    <h3 id="participants-title">Participantes e RSVP</h3>
     <QueryFeedback {...result} />
     {result.data && <>
-      {result.data.items.length === 0 && <p>Nenhum participante nesse filtro.</p>}
-      <ul className="admin-rows">{result.data.items.map(guest => <li key={guest.id}><GuestEditor key={guest.version} guest={guest} pending={pending}
-        submit={change => void run(async () => { await request(`${base}/${guest.id}`, 'PATCH', change) }, 'Participante atualizado.')}
-        remove={() => confirm('Remover participante?', 'O participante sairá da lista ativa do grupo.', async () => {
-          await run(async () => { await request(`${base}/${guest.id}`, 'PATCH', { action: 'remove', version: guest.version }) }, 'Participante removido.')
-        })} /></li>)}</ul>
-      <Pagination offset={offset} hasMore={result.data.hasMore} move={setOffset} />
+      {result.data.length ? <ul className="admin-rows participant-rows">{result.data.map(guest => {
+        const name = guest.name ?? 'Acompanhante sem nome'
+        return <li key={guest.id}>
+          <div className="participant-label"><strong>{name}</strong>
+            <span className="participant-status" data-status={guest.status}>{guest.status === 'DECLINED' ? 'Rejeitado' : statusNames[guest.status]}</span>
+            {guest.type === 'ADDITIONAL' && <small>Acompanhante</small>}
+          </div>
+          <div className="actions">
+            <button type="button" aria-label={`Editar ${name}`} disabled={pending} onClick={event => {
+              setError(''); setEditing({ guest, button: event.currentTarget })
+            }}>Editar</button>
+            <button type="button" aria-label={`Excluir ${name}`} disabled={pending} onClick={() => confirm('Excluir participante?', 'O participante sairá da lista ativa do grupo.', async () => {
+              await run(async () => { await request(`${base}/${guest.id}`, 'PATCH', { action: 'remove', version: guest.version }) }, 'Participante removido.')
+            })}>Excluir</button>
+          </div>
+        </li>
+      })}</ul> : <p>Nenhum participante neste grupo.</p>}
     </>}
+    {editing && <Dialog title="Editar participante" close={() => setEditing(undefined)} busy={pending} returnFocus={editing.button}>
+      {error && <p role="alert">{error}</p>}
+      <GuestEditor guest={editing.guest} pending={pending} cancel={() => setEditing(undefined)} submit={async change => {
+        setError('')
+        if (await run(async () => {
+          try { await request(`${base}/${editing.guest.id}`, 'PATCH', change) }
+          catch (failure) { setError(messageFor(failure)); throw failure }
+        }, 'Participante atualizado.')) setEditing(undefined)
+      }} />
+    </Dialog>}
   </section>
 }
 
@@ -166,6 +202,7 @@ function InvitationDetails({ invite, link, ...ops }: OperationProps & {
 
   return <div className="group-expanded">
     <Participants invite={invite} {...ops} />
+    <p>Expiração {dateLabel(invite.expiresAt, invite.timeZone)} · Limite de presenças {invite.maxAttendees} · Vagas adicionais {invite.maxAdditionalGuests}</p>
     <div className="actions">
       {invite.state !== 'REVOKED' && <>
         <button ref={rotate} disabled={ops.pending} onClick={() => {
@@ -196,6 +233,13 @@ function InvitationDetails({ invite, link, ...ops }: OperationProps & {
         }, 'Convite atualizado.')
         if (saved) closeEditor()
         return saved
+      }} />
+      <AddParticipant pending={ops.pending || reading} add={body => {
+        setError('')
+        return ops.run(async () => {
+          try { await request(`${base}/guests`, 'POST', body) }
+          catch (failure) { setError(messageFor(failure)); throw failure }
+        }, 'Participante adicionado.')
       }} />
     </Dialog>}
     {rotation && <Dialog title="Rotacionar convite expirado" close={() => setRotation(false)} busy={ops.pending} returnFocus={rotate.current}>

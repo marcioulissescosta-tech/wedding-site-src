@@ -14,6 +14,9 @@ export default async function setup() {
   try {
     const db = await fixtureRuntime.getD1Database('DB')
     const fixtures = {
+      wide: await seedGroup(db, 'lista completa de participantes', { guests: Array.from({ length: 51 }, (_, index) => ({
+        type: 'REGISTERED', name: `Pessoa fictícia ${String(index + 1).padStart(2, '0')}`,
+      })) }),
       closed: await seedGroup(db, 'Administrativo encerrado', { deadline: Date.now() - HOUR, maxAttendees: 1,
         guests: [{ name: 'Pessoa síntese A', type: 'REGISTERED' }, { name: 'Pessoa síntese B', type: 'REGISTERED' }] }),
       read: await seedGroup(db, 'Relatório ação', { guests: [{ type: 'REGISTERED', name: '="Ação"' }] }),

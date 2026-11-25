@@ -5,7 +5,7 @@ import adminWorker from '../../worker/admin/index'
 import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
-import { createFixtureRuntime, HOUR } from '../../scripts/rsvp-fixtures'
+import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
 import type { AdminAuditPage } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
@@ -117,8 +117,8 @@ test('paginates hundreds of group summaries and continues a filtered audit beyon
     const b = await (await call('/invitations?q=Escala&limit=50&offset=200')).json() as typeof a
     expect([a.items.length, a.hasMore, b.items.length, b.hasMore]).toEqual([50, true, 5, false])
     expect(a.items.every(item => item.timeZone === 'America/Sao_Paulo' && !Object.hasOwn(item, 'token_hash') && !Object.hasOwn(item, 'code'))).toBe(true)
-    const active = await (await call('/invitations?q=Escala&state=ACTIVE&limit=50&offset=100')).json() as typeof a
-    expect(active.items).toHaveLength(3)
+    const finalized = await (await call('/invitations?q=Escala&state=FINALIZED&limit=50&offset=100')).json() as typeof a
+    expect(finalized.items).toHaveLength(3)
     await db.prepare(`WITH RECURSIVE fixture(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM fixture WHERE n < 10029)
       INSERT INTO admin_audit(actor_ref,action,invitation_id,event_id,occurred_at,result)
       SELECT ?,'INVITE_UPDATE',?,?,?,'SUCCESS' FROM fixture`).bind('a'.repeat(64), group.invitationId, group.eventId, now).run()
@@ -132,6 +132,32 @@ test('paginates hundreds of group summaries and continues a filtered audit beyon
     expect(tail.items.every(item => item.invitationId === group.invitationId && item.source === 'ADMIN'
       && !edge.items.some(previous => previous.id === item.id))).toBe(true)
     expect((await call(filter + '&before=invalid')).status).toBe(400)
+  } finally { await local.dispose() }
+})
+
+test('derives finalized from pending participants and keeps the existing invitation usable', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const group = await seedGroup(db, 'Finalização sintética', { maxAdditional: 1, guests: [{ name: 'Nominal Fictício', type: 'REGISTERED' }] })
+    const base = `/invitations/${group.invitationId}`
+    const state = async () => (await (await call(base)).json()).state
+    expect(await state()).toBe('ACTIVE')
+    const session = await publicSession(db, group.token)
+    expect((await call(`${base}/guests/${group.guests[0].id}`, { method: 'PATCH', body: {
+      action: 'update', version: 1, name: 'Nominal Fictício', status: 'CONFIRMED',
+    } })).status).toBe(204)
+    expect(await state()).toBe('FINALIZED')
+    expect((await session.current()).status).toBe(200)
+    const list = async (filter: string) => (await (await call(`/invitations?q=${encodeURIComponent(group.groupName)}&state=${filter}`)).json()).items
+    expect(await list('FINALIZED')).toHaveLength(1)
+    expect(await list('ACTIVE')).toHaveLength(0)
+    expect((await call(base + '/guests', { method: 'POST', body: { name: 'Acompanhante Fictício', type: 'ADDITIONAL' } })).status).toBe(201)
+    expect(await state()).toBe('ACTIVE')
+    await db.prepare('UPDATE invitations SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, group.invitationId).run()
+    expect(await state()).toBe('EXPIRED')
+    await db.prepare("UPDATE invitations SET state = 'REVOKED' WHERE id = ?").bind(group.invitationId).run()
+    expect(await state()).toBe('REVOKED')
   } finally { await local.dispose() }
 })
 

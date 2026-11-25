@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { AdminGuest, AdminInvitation, EventOption } from '../../shared/admin'
 import { MAX_GUEST_NAME, type RsvpStatus } from '../../shared/rsvp'
-import { dateLabel, StatusOptions, statusNames } from './components'
+import { dateLabel, StatusOptions } from './components'
 import { expirationFields, readExpiration } from './expiration'
 
 export type Run = (task: () => Promise<void>, success: string) => Promise<boolean>
@@ -100,15 +100,12 @@ export function DeadlineForm({ events, pending, submit }: { events: EventOption[
   </form>
 }
 
-export function GuestEditor({ guest, pending, submit, remove }: {
-  guest: AdminGuest; pending: boolean; submit: (change: object) => void; remove: () => void
+export function GuestEditor({ guest, pending, submit, cancel }: {
+  guest: AdminGuest; pending: boolean; submit: (change: object) => void; cancel: () => void
 }) {
   const name = useId()
   const status = useId()
-  return <details className="guest-editor">
-    <summary tabIndex={0}>{guest.name ?? 'Acompanhante sem nome'} · {statusNames[guest.status]}</summary>
-    <p>{guest.type === 'REGISTERED' ? 'Participante nominal' : 'Acompanhante adicional'}</p>
-    <form onSubmit={event => {
+  return <form onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)
       submit({ action: 'update', version: guest.version,
@@ -118,7 +115,7 @@ export function GuestEditor({ guest, pending, submit, remove }: {
         <div className="field"><label htmlFor={name}>Nome do participante</label><input name="name" id={name} autoComplete="off"
           required={guest.type === 'REGISTERED'} defaultValue={guest.name ?? ''} maxLength={MAX_GUEST_NAME} /></div>
         <div className="field"><label htmlFor={status}>Resposta do participante</label>
-          <select name="status" id={status} defaultValue={guest.status}><StatusOptions /></select></div>
+          <select name="status" id={status} defaultValue={guest.status}><StatusOptions declined="Rejeitado" /></select></div>
         <div className="actions">
           <button className="primary">Salvar participante</button>
           {guest.type === 'ADDITIONAL' && <button type="button" onClick={event => {
@@ -126,9 +123,8 @@ export function GuestEditor({ guest, pending, submit, remove }: {
             const replacement = form && new FormData(form).get('name')
             submit({ action: 'replace', version: guest.version, name: replacement, status: 'PENDING' })
           }}>Substituir acompanhante</button>}
-          <button type="button" onClick={remove}>Remover participante</button>
+          <button type="button" onClick={cancel}>Cancelar</button>
         </div>
       </fieldset>
     </form>
-  </details>
 }

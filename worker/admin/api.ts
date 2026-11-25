@@ -59,7 +59,7 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
       return invitation ? json(invitation) : missing()
     }
     if (parts.length === 3 && child === 'guests') {
-      const page = pagination(query, ['status'])
+      const page = pagination(query, ['status'], Number.MAX_SAFE_INTEGER)
       const selected = query.get('status')
       if (!page || (selected !== null && !status(selected))) return invalid()
       return json(await repo.guests(id, selected, page))

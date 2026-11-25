@@ -5,23 +5,23 @@ import { get, messageFor } from './api'
 export const pageSize = 25
 
 export const statusNames: Record<RsvpStatus, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado' }
-export const inviteNames = { ACTIVE: 'Ativo', EXPIRED: 'Expirado', REVOKED: 'Revogado' }
+export const inviteNames = { ACTIVE: 'Ativo', FINALIZED: 'Finalizado', EXPIRED: 'Expirado', REVOKED: 'Revogado' }
 
 export function dateLabel(value: number, timeZone = 'UTC') {
   try { return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(value) + ' ' + timeZone }
   catch { return new Date(value).toISOString() }
 }
 
-export function useQuery<T>(path: string | undefined, revision: number) {
+export function useQuery<T>(path: string | undefined, revision: number, load = get<T>) {
   const [state, setState] = useState<{ path?: string; data?: T; error?: string }>({})
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    void get<T>(path, controller.signal).then(data => { if (!controller.signal.aborted) setState({ path, data }) }, error => {
+    void load(path, controller.signal).then(data => { if (!controller.signal.aborted) setState({ path, data }) }, error => {
       if (!controller.signal.aborted) setState({ path, error: messageFor(error) })
     })
     return () => controller.abort()
-  }, [path, revision])
+  }, [path, revision, load])
   return state.path === path ? state : {}
 }
 
@@ -30,9 +30,9 @@ export function QueryFeedback({ data, error }: { data?: unknown; error?: string 
   return data === undefined ? <p role="status">Carregando…</p> : null
 }
 
-export function StatusOptions({ any = false }: { any?: boolean }) {
+export function StatusOptions({ any = false, declined = statusNames.DECLINED }: { any?: boolean; declined?: string }) {
   return <>{any && <option value="">Todas as respostas</option>}
-    {RSVP_STATUSES.map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</>
+    {RSVP_STATUSES.map(status => <option key={status} value={status}>{status === 'DECLINED' ? declined : statusNames[status]}</option>)}</>
 }
 
 export function Pagination({ offset, hasMore, move }: { offset: number; hasMore: boolean; move: (next: number) => void }) {

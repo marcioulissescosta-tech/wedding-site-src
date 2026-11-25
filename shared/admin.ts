@@ -2,7 +2,7 @@ import type { Guest, RsvpStatus } from './rsvp'
 
 export const ADMIN_API = '/api/admin'
 export const ACCESS_ASSERTION_HEADER = 'Cf-Access-Jwt-Assertion'
-export const INVITE_STATES = ['ACTIVE', 'EXPIRED', 'REVOKED'] as const
+export const INVITE_STATES = ['ACTIVE', 'FINALIZED', 'EXPIRED', 'REVOKED'] as const
 export type InviteState = typeof INVITE_STATES[number]
 
 export interface EventOption {
