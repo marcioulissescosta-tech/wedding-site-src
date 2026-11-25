@@ -11,6 +11,13 @@ export function guestName(value: unknown): string | undefined {
   if (name && Array.from(name).length <= MAX_GUEST_NAME) return name
 }
 
+export function companionName(value: unknown): string | undefined {
+  const name = guestName(value)
+  if (!name) return
+  const parts = name.split(/\s+/u)
+  if (parts.length >= 2 && parts.every(part => /\p{L}/u.test(part) && /^[\p{L}\p{M}\p{Pd}.'’ʼ]+$/u.test(part))) return parts.join(' ')
+}
+
 export function guestChange(fields: Fields): GuestChange | undefined {
   const { action, version, status } = fields
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return

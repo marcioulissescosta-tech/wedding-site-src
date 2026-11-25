@@ -15,6 +15,11 @@ export default async function setup() {
   try {
     const db = await runtime.getD1Database('DB')
     const now = Date.now()
+    const browserGroup = (name: string) => seedGroup(db, name, { maxAttendees: 4, maxAdditional: 2, guests: [
+      { name: 'Pessoa fictícia A', type: 'REGISTERED', status: 'PENDING' },
+      { name: 'Pessoa fictícia B', type: 'REGISTERED', status: 'CONFIRMED' },
+      { name: 'Pessoa fictícia C', type: 'REGISTERED', status: 'DECLINED' },
+    ] })
     const gallery = await seedGroup(db, 'galeria após o RSVP', { deadline: now - HOUR })
     const fixtures = {
       gallery,
@@ -29,24 +34,28 @@ export default async function setup() {
         deadline: now - HOUR, maxAdditional: 2,
         guests: [{ type: 'REGISTERED', name: 'Pessoa fictícia A' }, { type: 'ADDITIONAL', name: 'Acompanhante fictício' }],
       }),
-      race: await seedGroup(db, 'concorrência', { maxAttendees: 1 }),
+      race: await seedGroup(db, 'concorrência', { maxAttendees: 1, maxAdditional: 2 }),
+      raceAdd: await seedGroup(db, 'concorrência ao confirmar acompanhantes', { maxAttendees: 1, maxAdditional: 2 }),
+      slotRace: await seedGroup(db, 'duas abas', { maxAttendees: 4, maxAdditional: 2 }),
       giftClosed: await seedGroup(db, 'somente leitura para presentes', {
         deadline: now - HOUR, maxAdditional: 2,
         guests: [{ type: 'REGISTERED', name: 'Pessoa fictícia A' }, { type: 'ADDITIONAL', name: 'Acompanhante fictício' }],
       }),
       lifecycle: await seedGroup(db, 'ciclo de acompanhante', { maxAdditional: 2 }),
-      unnamed: await seedGroup(db, 'sem nome', { guests: [{ type: 'ADDITIONAL', name: null }] }),
+      unnamed: await seedGroup(db, 'registros legados', { maxAdditional: 2, guests: [
+        { type: 'ADDITIONAL', name: null, status: 'PENDING' }, { type: 'ADDITIONAL', name: 'Pessoa fictícia recusada', status: 'DECLINED' },
+      ] }),
       nominal: await seedGroup(db, 'nominal', { maxAdditional: 0 }),
       revocable: await seedGroup(db, 'revogável'),
       expiring: await seedGroup(db, 'expiração'),
       rotating: await seedGroup(db, 'rotação'),
       boundary: await seedGroup(db, 'fronteira', { deadline: now + HOUR }),
-      chromium: await seedGroup(db, 'Chromium'),
-      edge: await seedGroup(db, 'Edge'),
-      firefox: await seedGroup(db, 'Firefox'),
-      webkit: await seedGroup(db, 'WebKit'),
-      android: await seedGroup(db, 'Android'),
-      ios: await seedGroup(db, 'iOS'),
+      chromium: await browserGroup('Chromium'),
+      edge: await browserGroup('Edge'),
+      firefox: await browserGroup('Firefox'),
+      webkit: await browserGroup('WebKit'),
+      android: await browserGroup('Android'),
+      ios: await browserGroup('iOS'),
     }
     process.env.RSVP_TEST_FIXTURES = JSON.stringify(fixtures)
     const gifts = {

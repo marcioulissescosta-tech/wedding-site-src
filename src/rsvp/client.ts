@@ -108,9 +108,9 @@ export async function loadInvitation(): Promise<InvitationView | null> {
   return (await request('/current')).json() as Promise<InvitationView>
 }
 
-export async function saveGuest(name: string): Promise<void> {
+export async function saveGuest(name: string, operationId: string, occupied: number): Promise<void> {
   await request('/guests', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, operationId, occupied }),
   })
 }
 
