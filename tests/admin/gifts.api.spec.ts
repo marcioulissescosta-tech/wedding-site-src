@@ -92,6 +92,7 @@ test('isolates writes, creates and edits gifts, protects R2 images and archives 
     expect((await publicRequest(db, bucket, 'giftCatalogue', `/${id}`)).status).toBe(404)
     const rows = await (await call(`/gifts/contributions?giftId=${id}&mode=FREE`)).json() as { items: GiftContributionRow[] }
     expect(rows.items).toMatchObject([{ senderName: 'Remetente sintético da integração', status: 'DECLARED' }])
+    expect((await listing(id)).declarationCount).toBe(1)
     expect((await call(`/gifts/contributions?giftId=${id}`, { jwt: null })).status).toBe(403)
     const audit = await (await call('/gifts/audit?limit=50')).json() as { items: GiftAuditRow[] }
     expect(audit.items.map(row => row.action)).toEqual(expect.arrayContaining(['GIFT_CREATE', 'GIFT_UPDATE', 'IMAGE_ATTACH', 'IMAGE_PURGE', 'GIFT_UNPUBLISH', 'GIFT_ARCHIVE']))
@@ -155,6 +156,7 @@ test('publishes individual Pix with two recent identities and atomically suspend
     expect(settings).not.toContain(payload)
     const pending = JSON.parse(settings) as PixAdmin
     expect(pending.current).toBeNull()
+    expect((await call(base + '/qr?version=1')).status).toBe(404)
     expect((await detail(id)).pix).toBeNull()
     const approval = { payload, proposalId: pending.proposal!.id, version: pending.version, confirmation: PIX_CONFIRMATION }
     const atExpiry = pending.proposal!.expiresAt
@@ -170,6 +172,13 @@ test('publishes individual Pix with two recent identities and atomically suspend
       call(base + '/approval', { method: 'POST', body: approval, jwt: second })])
     expect(approved.map(result => result.status).sort()).toEqual([204, 409])
     expect((await detail(id)).pix).toMatchObject({ kind: 'SIMULATION', cents: fields.suggestedCents, receiver: data.receiver, testOnly: true })
+    expect((await call(base + '/qr?version=1', { jwt: null })).status).toBe(403)
+    expect((await call(otherBase + '/qr?version=1')).status).toBe(404)
+    const qr = await call(base + '/qr?version=1')
+    expect(qr.status).toBe(200)
+    expect(qr.headers.get('content-type')).toBe('image/svg+xml')
+    expect(qr.headers.get('cache-control')).toBe('private, no-store')
+    expect(await qr.text()).toMatch(/^<svg/)
     await expect(db.batch([
       db.prepare('UPDATE gifts SET suggested_cents = suggested_cents + 1 WHERE id = ?').bind(id),
       db.prepare("UPDATE gift_item_pix SET payload = 'DEMO-INVALID' WHERE id = ?").bind(approval.proposalId),
@@ -190,6 +199,7 @@ test('publishes individual Pix with two recent identities and atomically suspend
     const replacement = await (await call(base)).json() as PixAdmin
     expect((await call(`/gifts/${id}`, { method: 'PATCH', body: { ...fields, suggestedCents: fields.suggestedCents + 1, version: 3 } })).status).toBe(204)
     expect((await detail(id)).pix).toBeNull()
+    expect((await call(base + '/qr?version=1')).status).toBe(404)
     expect((await detail(other)).pix).toEqual(otherPix)
     const latestOther = await listing(other)
     expect((await call(`/gifts/${other}/publication`, { method: 'POST', body: { version: latestOther.version, published: false } })).status).toBe(204)

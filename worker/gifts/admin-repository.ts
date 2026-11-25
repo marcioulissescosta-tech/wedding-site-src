@@ -6,7 +6,8 @@ type AuditAction = 'GIFT_CREATE' | 'GIFT_UPDATE' | 'GIFT_PUBLISH' | 'GIFT_UNPUBL
   | 'IMAGE_ATTACH' | 'IMAGE_REMOVE' | 'IMAGE_PURGE'
 type AuditResult = 'SUCCESS' | 'REJECTED' | 'FAILED'
 export type AssetRef = { id: string; eventId: string; key: string }
-const catalogFields = `${giftFields}, g.event_id AS eventId, g.version, g.sort_order AS sortOrder, g.published, g.deleted_at AS deletedAt`
+const catalogFields = `${giftFields}, g.event_id AS eventId, g.version, g.sort_order AS sortOrder, g.published, g.deleted_at AS deletedAt,
+  (SELECT count(*) FROM gift_contributions WHERE gift_id = g.id) AS declarationCount`
 const eventWritable = `event_id IN (SELECT e.id FROM events e WHERE ${activeEvent})`
 const page = <T>(rows: T[], limit: number) => ({ items: rows.slice(0, limit), hasMore: rows.length > limit })
 
@@ -22,10 +23,11 @@ export class GiftAdminRepository {
     eventId, this.actor, action, id, this.now, ...(result ? [result] : []))
   }
 
-  private async write(statement: GiftStatement, action: AuditAction, eventId: string, id: string) {
+  private async write(statement: GiftStatement | GiftStatement[], action: AuditAction, eventId: string, id: string) {
     try {
-      const result = await this.db.batch<{ result: AuditResult }>([statement, this.audit(action, eventId, id)])
-      return result[1].results[0]?.result === 'SUCCESS'
+      const statements = Array.isArray(statement) ? statement : [statement]
+      const result = await this.db.batch<{ result: AuditResult }>([...statements, this.audit(action, eventId, id)])
+      return result.at(-1)?.results[0]?.result === 'SUCCESS'
     } catch (error) {
       await this.audit(action, eventId, id, 'FAILED').first().catch(() => undefined)
       throw error
@@ -89,6 +91,15 @@ export class GiftAdminRepository {
     return this.write(this.bind(`UPDATE gifts SET media_id = NULL, version = version + 1, updated_at = ?1
       WHERE id = ?2 AND version = ?3 AND deleted_at IS NULL AND media_id IS NOT NULL AND ${eventWritable}`,
     this.now, gift.id, version), 'IMAGE_REMOVE', gift.eventId, gift.id)
+  }
+
+  editImageAlt(gift: AdminGift, version: number, alt: string) {
+    return this.write([
+      this.bind(`UPDATE gift_media SET alt = ?4 WHERE state = 'ACTIVE' AND id = (
+        SELECT media_id FROM gifts WHERE id = ?2 AND version = ?3 AND deleted_at IS NULL AND ${eventWritable}
+      )`, this.now, gift.id, version, alt),
+      this.bind(`UPDATE gifts SET version = version + 1, updated_at = ?1 WHERE id = ?2 AND changes() = 1`, this.now, gift.id),
+    ], 'GIFT_UPDATE', gift.eventId, gift.id)
   }
 
   async abandon(asset: AssetRef) {

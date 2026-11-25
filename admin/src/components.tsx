@@ -12,17 +12,19 @@ export function dateLabel(value: number, timeZone = 'UTC') {
   catch { return new Date(value).toISOString() }
 }
 
-export function useQuery<T>(path: string | undefined, revision: number, load = get<T>) {
-  const [state, setState] = useState<{ path?: string; data?: T; error?: string }>({})
+export function useQuery<T>(path: string | undefined, revision: number, load = get<T>): {
+  data?: T; error?: string; refreshing?: boolean
+} {
+  const [state, setState] = useState<{ path?: string; revision?: number; data?: T; error?: string }>({})
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    void load(path, controller.signal).then(data => { if (!controller.signal.aborted) setState({ path, data }) }, error => {
-      if (!controller.signal.aborted) setState({ path, error: messageFor(error) })
+    void load(path, controller.signal).then(data => { if (!controller.signal.aborted) setState({ path, revision, data }) }, error => {
+      if (!controller.signal.aborted) setState({ path, revision, error: messageFor(error) })
     })
     return () => controller.abort()
   }, [path, revision, load])
-  return state.path === path ? state : {}
+  return state.path === path ? { ...state, refreshing: path !== undefined && state.revision !== revision } : {}
 }
 
 export function QueryFeedback({ data, error }: { data?: unknown; error?: string }) {

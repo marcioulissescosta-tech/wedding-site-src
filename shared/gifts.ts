@@ -30,6 +30,7 @@ export interface GiftProtection { mode: 'local' | 'turnstile' | 'disabled'; site
 
 export interface AdminGift extends Gift {
   eventId: string
+  declarationCount: number
   version: number
   sortOrder: number
   published: number

@@ -1,3 +1,4 @@
+import { toString as qrSvg } from 'qrcode/lib/browser.js'
 import { ADMIN_GIFTS_API } from '../../shared/gifts'
 import { isOpaqueId } from '../../shared/rsvp'
 import type { AccessIdentity } from '../admin/access'
@@ -68,6 +69,15 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
         const gift = await repo.gift(id)
         return gift && gift.deletedAt === null ? json(await pix.state(gift, loopback(url))) : missing()
       }
+      if (parts.length === 3 && isOpaqueId(id) && action === 'pix' && step === 'qr') {
+        const version = url.searchParams.get('version')
+        if (url.searchParams.size !== 1 || !version || !/^[1-9]\d*$/.test(version) || !integer(Number(version), 1)) return invalid()
+        const gift = await repo.gift(id)
+        const payload = gift?.deletedAt === null && await pix.previewPayload(gift, Number(version), url, env)
+        return payload ? new Response(await qrSvg(payload, { type: 'svg', margin: 4 }), {
+          headers: { ...sensitiveHeaders, 'Content-Type': 'image/svg+xml' },
+        }) : missing()
+      }
       if (!url.search && parts.length === 2 && isOpaqueId(id) && action === 'image') {
         const gift = await repo.gift(id)
         const image = gift && await repo.image(gift)
@@ -123,6 +133,11 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
     if (parts.length === 2 && action === 'publication' && method === 'POST') {
       if (!exactFields(fields, ['version', 'published']) || typeof fields.published !== 'boolean') return invalid()
       return editResult(await repo.publish(gift, fields.version, fields.published))
+    }
+    if (parts.length === 2 && action === 'image' && method === 'PATCH') {
+      const alt = text(fields.alt, 160)
+      if (!alt || !exactFields(fields, ['version', 'alt'])) return invalid()
+      return editResult(await repo.editImageAlt(gift, fields.version, alt))
     }
     if (parts.length === 2 && ((action === 'archive' && method === 'POST') || (action === 'image' && method === 'DELETE'))) {
       if (!exactFields(fields, ['version'])) return invalid()

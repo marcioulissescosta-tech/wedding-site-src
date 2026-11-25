@@ -54,6 +54,16 @@ export class ItemPixRepository {
       proposal: pending ? { ...pending.summary, expiresAt: pending.expiresAt, own: pending.own } : null }
   }
 
+  async previewPayload(gift: AdminGift, version: number, url: URL, env: PixBindings) {
+    const row = await this.bind(`SELECT p.kind, p.receiver, p.payload, p.bank_url AS bankUrl, p.fingerprint, p.cents
+      FROM gift_item_pix p JOIN gifts g ON g.id = p.gift_id AND g.event_id = p.event_id
+      WHERE p.gift_id = ? AND p.version = ? AND p.state = 'PUBLISHED'
+        AND p.cents = g.suggested_cents AND g.deleted_at IS NULL`, gift.id, version)
+      .first<PixMaterial & { fingerprint: string; cents: number }>()
+    if (row && row.fingerprint === await pixFingerprint(row, gift.eventId, gift.id, row.cents)
+      && await verifyPix(row, gift.id, row.cents, url, env)) return row.payload
+  }
+
   private proposal(gift: AdminGift, id: string) {
     return this.bind(`SELECT ${summary}, payload, bank_url AS bankUrl, fingerprint, expires_at AS expiresAt,
       proposer = ?3 OR proposer_actor = ?4 AS own FROM gift_item_pix WHERE gift_id = ?1 AND id = ?2 AND state = 'PROPOSED'`,

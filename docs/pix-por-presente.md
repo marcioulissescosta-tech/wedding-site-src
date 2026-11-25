@@ -24,6 +24,7 @@ Todas as rotas administrativas abaixo estão sob `/api/admin/gifts/:giftId/pix`,
 | Método e rota | Contrato |
 |---|---|
 | `GET /` | Versão atual, configuração publicada, proposta vigente e estado mais recente |
+| `GET /qr?version=N` | Prévia SVG autenticada da cobrança aprovada na versão indicada. A resposta usa `no-store` |
 | `POST /proposal` | `version`, `confirmation`, `kind`, `receiver`, `payload`, `bankUrl` e `qrPayload`. Os dois últimos aceitam `null`. Use a frase apresentada no painel |
 | `POST /approval` | `version`, `proposalId`, `confirmation` e o mesmo `payload` entregue ao segundo operador para conferência |
 | `POST /revoke` | `version` e `confirmation`. Revoga cobrança e proposta do presente |

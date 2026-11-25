@@ -357,8 +357,22 @@ export async function smoke(root: string, headed: boolean) {
       media = photos.items.find(item => item.id === id)!.mediaId
       assert.equal((await api<PixAdmin>(first, `/api/admin/gifts/${demoGift('suspended')}/pix`)).last?.state, 'SUSPENDED')
       const catalog = first.getByRole('region', { name: 'Catálogo de presentes' })
-      const editor = catalog.locator(':scope > details').filter({ hasText: 'Café da manhã fictício' })
-      await editor.locator(':scope > summary').click()
+      const toggle = catalog.getByRole('button', { name: 'Abrir presente Café da manhã fictício' })
+      const details = catalog.locator('#' + await toggle.getAttribute('aria-controls'))
+      await toggle.click()
+      const preview = details.getByRole('img', { name: 'QR de simulação' })
+      await expect.poll(() => preview.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
+      const pixels = await preview.evaluate((image: HTMLImageElement) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 330
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0, 330, 330)
+        return Array.from(context.getImageData(0, 0, 330, 330).data)
+      })
+      const code = jsQR(Uint8ClampedArray.from(pixels), 330, 330)?.data
+      assert(code?.startsWith('SIMULACAO - NAO REALIZAR PAGAMENTO') && code.endsWith('DEMO-CAFE'))
+      await details.getByRole('button', { name: 'Editar presente' }).click()
+      const editor = first.getByRole('dialog', { name: 'Editar presente' })
       await editor.getByText('Configuração Pix do presente', { exact: true }).click()
       const settings = editor.getByRole('region', { name: 'Configuração Pix' })
       await settings.getByLabel('Código de simulação').fill(samplePix)
@@ -401,8 +415,12 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(preview, 200)
       const approval = { payload: samplePix, proposalId: proposal.id, version: proposal.version, confirmation: PIX_CONFIRMATION }
       await api(a, basePix + '/approval', 'POST', approval, 409)
-      const editor = b.getByRole('region', { name: 'Catálogo de presentes' }).locator(':scope > details').filter({ hasText: 'Café da manhã fictício' })
-      await editor.locator(':scope > summary').click()
+      const catalog = b.getByRole('region', { name: 'Catálogo de presentes' })
+      const toggle = catalog.getByRole('button', { name: 'Abrir presente Café da manhã fictício' })
+      const details = catalog.locator('#' + await toggle.getAttribute('aria-controls'))
+      await toggle.click()
+      await details.getByRole('button', { name: 'Editar presente' }).click()
+      const editor = b.getByRole('dialog', { name: 'Editar presente' })
       await editor.getByText('Configuração Pix do presente', { exact: true }).click()
       const settings = editor.getByRole('region', { name: 'Configuração Pix' })
       await settings.getByLabel('Redigite o material da proposta').fill(samplePix)
