@@ -74,6 +74,7 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await expect(detail.getByRole('heading', { name: 'Participantes e RSVP' })).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(toggle).toContainText('Ativo - Convidados 2 - Confirmados 0 - Acompanhantes 0')
+  await expect(detail.getByText('Expiração 29/02/2032 23:59 · Limite de presenças 1 · Vagas adicionais 1', { exact: true })).toBeVisible()
   await expect(detail.getByText(/Nominal síntese A/)).toBeVisible()
   await expect(detail.getByLabel('Nome do novo participante')).toHaveCount(0)
   await expect(detail.getByLabel('Filtrar respostas do grupo')).toHaveCount(0)

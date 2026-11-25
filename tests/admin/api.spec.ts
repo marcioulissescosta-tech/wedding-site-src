@@ -7,7 +7,7 @@ import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
 import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
-import type { AdminAuditPage } from '../../shared/admin'
+import type { AdminAuditPage, AdminSummary } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
 
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
@@ -132,6 +132,35 @@ test('paginates hundreds of group summaries and continues a filtered audit beyon
     expect(tail.items.every(item => item.invitationId === group.invitationId && item.source === 'ADMIN'
       && !edge.items.some(previous => previous.id === item.id))).toBe(true)
     expect((await call(filter + '&before=invalid')).status).toBe(400)
+  } finally { await local.dispose() }
+})
+
+test('summarizes nominal responses, companion capacity and confirmed attendance separately', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const summary = async () => (await (await call('/summary')).json()) as AdminSummary
+    const before = await summary()
+    const group = await seedGroup(db, 'Resumo sintético', { maxAdditional: 6, guests: [
+      { type: 'REGISTERED', name: 'Nominal Pendente' },
+      { type: 'REGISTERED', name: 'Nominal Confirmado', status: 'CONFIRMED' },
+      { type: 'REGISTERED', name: 'Nominal Rejeitado', status: 'DECLINED' },
+      { type: 'ADDITIONAL', name: 'Adicional Confirmado', status: 'CONFIRMED' },
+      { type: 'ADDITIONAL', name: 'Adicional Legado Pendente' },
+      { type: 'ADDITIONAL', name: 'Adicional Legado Rejeitado', status: 'DECLINED' },
+      { type: 'ADDITIONAL', name: 'Adicional Removido' },
+    ] })
+    await seedGroup(db, 'Resumo sintético vazio', { maxAdditional: 2, guests: [] })
+    expect((await call(`/invitations/${group.invitationId}/guests/${group.guests.at(-1)!.id}`, {
+      method: 'PATCH', body: { action: 'remove', version: 1 },
+    })).status).toBe(204)
+    const after = await summary()
+    expect({ nominal: after.nominal - before.nominal, additionalSlots: after.additionalSlots - before.additionalSlots,
+      available: after.availableAdditionalSlots - before.availableAdditionalSlots, pendingNominal: after.pendingNominal - before.pendingNominal,
+      rejected: after.declined - before.declined, confirmed: after.confirmed - before.confirmed,
+      confirmedNominal: after.confirmedNominal - before.confirmedNominal, confirmedAdditional: after.confirmedAdditional - before.confirmedAdditional,
+    }).toEqual({ nominal: 3, additionalSlots: 8, available: 5, pendingNominal: 1, rejected: 2,
+      confirmed: 2, confirmedNominal: 1, confirmedAdditional: 1 })
   } finally { await local.dispose() }
 })
 

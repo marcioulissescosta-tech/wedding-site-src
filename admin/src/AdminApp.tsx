@@ -4,7 +4,7 @@ import type { RsvpStatus } from '../../shared/rsvp'
 import { get, messageFor, request } from './api'
 import { dateLabel, Dialog, inviteNames, Pagination, pageSize, QueryFeedback, StatusOptions, statusNames, useQuery } from './components'
 import { DeadlineForm, ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
-import { readExpiration } from './expiration'
+import { expirationLabel, readExpiration } from './expiration'
 import { GiftsAdmin } from './GiftsAdmin'
 import { MessagesAdmin } from './MessagesAdmin'
 import { GalleryAdmin } from './GalleryAdmin'
@@ -202,7 +202,7 @@ function InvitationDetails({ invite, link, ...ops }: OperationProps & {
 
   return <div className="group-expanded">
     <Participants invite={invite} {...ops} />
-    <p>Expiração {dateLabel(invite.expiresAt, invite.timeZone)} · Limite de presenças {invite.maxAttendees} · Vagas adicionais {invite.maxAdditionalGuests}</p>
+    <p>Expiração {expirationLabel(invite.expiresAt, invite.timeZone)} · Limite de presenças {invite.maxAttendees} · Vagas adicionais {invite.maxAdditionalGuests}</p>
     <div className="actions">
       {invite.state !== 'REVOKED' && <>
         <button ref={rotate} disabled={ops.pending} onClick={() => {
@@ -368,10 +368,13 @@ export function AdminApp() {
       {feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
       <section className="panel" id="resumo" aria-labelledby="summary-title">
         <h2 id="summary-title">Resumo RSVP</h2><QueryFeedback {...summary} />
-        {summary.data && <dl className="metrics"><div><dt>Convites</dt><dd>{summary.data.invitations}</dd></div>
-          <div><dt>Confirmados</dt><dd>{summary.data.confirmed}</dd></div>
-          <div><dt>Pendentes</dt><dd>{summary.data.pending}</dd></div>
-          <div><dt>Recusados</dt><dd>{summary.data.declined}</dd></div></dl>}
+        {summary.data && <dl className="metrics">
+          <div><dt>Convidados</dt><dd>{summary.data.nominal}</dd></div>
+          <div><dt>Acompanhantes</dt><dd>{summary.data.additionalSlots}</dd></div>
+          <div><dt>A confirmar</dt><dd>{summary.data.pendingNominal}<small>{summary.data.availableAdditionalSlots} vagas de acompanhante a preencher</small></dd></div>
+          <div><dt>Rejeitados</dt><dd>{summary.data.declined}</dd></div>
+          <div><dt>Confirmados</dt><dd>{summary.data.confirmed}<small>Nominais {summary.data.confirmedNominal} · Acompanhantes {summary.data.confirmedAdditional}</small></dd></div>
+        </dl>}
       </section>
       <Invitations revision={inviteRevision} selected={selected} select={setSelected} filter={filter} setFilter={setFilter}
         link={showLink} pending={pending} run={runInvitation} confirm={confirm} />

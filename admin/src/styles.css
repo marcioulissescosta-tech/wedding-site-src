@@ -31,6 +31,7 @@ main { padding-block: 1rem 4rem; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .6rem; margin: 0; }
 .metrics div, .cards li { background: #eef0e6; padding: .85rem; border-radius: .35rem; min-width: 0; }
 .metrics dd { margin: 0; font-weight: 700; font-size: 1.4rem; }
+.metrics dd small { display: block; font-size: .8rem; font-weight: 400; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .6rem; padding: 0; list-style: none; }
 .cards h3 { margin-block-start: 0; }
 .cards button { margin-top: .4rem; }

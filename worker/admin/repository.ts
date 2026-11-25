@@ -86,8 +86,19 @@ export class AdminRepository {
   }
 
   summary() {
-    return this.bind(`SELECT count(DISTINCT i.id) AS invitations, ${counts} ${inviteJoin}
-      WHERE ${retainedEvent}`, this.now).first<AdminSummary>()
+    return this.bind(`WITH groups AS (
+      SELECT i.max_additional_guests AS slots, ${counts},
+        count(CASE WHEN g.guest_type = 'REGISTERED' THEN 1 END) AS nominal,
+        count(CASE WHEN g.guest_type = 'ADDITIONAL' THEN 1 END) AS additional,
+        count(CASE WHEN g.guest_type = 'REGISTERED' AND g.rsvp_status = 'PENDING' THEN 1 END) AS pendingNominal,
+        count(CASE WHEN g.guest_type = 'REGISTERED' AND g.rsvp_status = 'CONFIRMED' THEN 1 END) AS confirmedNominal
+      ${inviteJoin} WHERE ${retainedEvent} GROUP BY i.id
+    ) SELECT count(*) AS invitations, coalesce(sum(confirmed), 0) AS confirmed,
+      coalesce(sum(declined), 0) AS declined, coalesce(sum(pending), 0) AS pending,
+      coalesce(sum(nominal), 0) AS nominal, coalesce(sum(slots), 0) AS additionalSlots,
+      coalesce(sum(max(slots - additional, 0)), 0) AS availableAdditionalSlots,
+      coalesce(sum(pendingNominal), 0) AS pendingNominal, coalesce(sum(confirmedNominal), 0) AS confirmedNominal,
+      coalesce(sum(confirmed - confirmedNominal), 0) AS confirmedAdditional FROM groups`, this.now).first<AdminSummary>()
   }
 
   async invitations(q: string, state: InviteState | null, { limit, offset }: Pagination) {

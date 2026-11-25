@@ -18,6 +18,14 @@ export function expirationFields(instant: number, timeZone: string) {
   return civilParts(formatter(timeZone), instant)
 }
 
+export function expirationLabel(instant: number, timeZone: string) {
+  let fields
+  try { fields = expirationFields(instant, timeZone) }
+  catch { fields = expirationFields(instant, 'UTC') }
+  const { date, time } = fields
+  return `${date.split('-').reverse().join('/')} ${time}`
+}
+
 export function expirationInstant(date: string, time: string, timeZone: string) {
   let wall: number
   try { wall = toUtcMilliseconds(`${date}T${time}:00Z`) }

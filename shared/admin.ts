@@ -17,6 +17,12 @@ export interface AdminSummary {
   confirmed: number
   declined: number
   pending: number
+  nominal: number
+  additionalSlots: number
+  availableAdditionalSlots: number
+  pendingNominal: number
+  confirmedNominal: number
+  confirmedAdditional: number
 }
 
 export interface AdminInvitation {
