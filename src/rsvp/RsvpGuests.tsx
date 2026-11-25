@@ -19,7 +19,7 @@ function NominalRow({ guest, readOnly, pending, mutate }: {
   }
 
   return <li className="rsvp-row">
-    <div><h3>{title}</h3><p>Resposta atual <strong className="rsvp-state" data-status={guest.status}>{labels[guest.status]}</strong></p></div>
+    <div><h3>{title}</h3>{readOnly && <p className="rsvp-state" data-status={guest.status}>{labels[guest.status]}</p>}</div>
     {!readOnly && <fieldset role="radiogroup" aria-labelledby={`${id}-status`} className="rsvp-tristate" aria-busy={pending} aria-disabled={pending}>
       <legend id={`${id}-status`} className="sr-only">Resposta de {title}</legend>
       <div className="rsvp-switch" data-status={guest.status}>

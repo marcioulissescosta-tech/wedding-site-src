@@ -10,7 +10,7 @@ Pendente (neutro) ↔ Confirmado (verde)
               Recusado (vermelho)
 ```
 
-Escolha a posição da chave por toque, mouse ou setas do teclado. A resposta é salva automaticamente. O texto **Resposta atual** mostra o valor persistido. Ao mudar a resposta em outra aba ou atingir a capacidade, confira o aviso e o estado recarregado. A posição central permite voltar a **Pendente**. Os nomes nominais são somente leitura e a recusa de um nominal não aumenta a cota adicional.
+Escolha a posição da chave por toque, mouse ou setas do teclado. A resposta é salva automaticamente e a posição selecionada mostra o valor persistido. Após o prazo, o estado aparece como texto. Ao mudar a resposta em outra aba ou atingir a capacidade, confira o aviso e o estado recarregado. A posição central permite voltar a **Pendente**. Os nomes nominais são somente leitura e a recusa de um nominal não aumenta a cota adicional.
 
 ## Acompanhantes
 
