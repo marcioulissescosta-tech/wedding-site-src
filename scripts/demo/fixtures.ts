@@ -1,10 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket } from '../rsvp-fixtures.ts'
-import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, demoGroups } from './constants.ts'
+import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, demoGroups, rsvpDemoGroups } from './constants.ts'
 import { abstractImage, imageHeight, imageWidth } from './image.ts'
 import { createShortCode, inviteHmac, normalizeShortCode } from '../../worker/public/rsvp/security.ts'
+import type { RsvpStatus } from '../../shared/rsvp.ts'
 
 const day = 86_400_000
 const zone = 'America/Sao_Paulo'
@@ -60,20 +61,28 @@ export function demoPepper(state: string) {
 function demoCodes(state: string): Record<string, string> {
   const path = join(state, 'demo-codes.enc')
   const key = createHmac('sha256', seedKey(state)).update('invite-code-fixtures').digest()
+  let codes: Record<string, string> = {}
   try {
     const data = readFileSync(path)
     const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12))
     cipher.setAuthTag(data.subarray(12, 28))
-    return JSON.parse(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'))
+    codes = JSON.parse(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'))
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-  const generated = new Set<string>()
-  while (generated.size < demoGroups.length) generated.add(createShortCode())
-  const distinct = [...generated]
-  const codes = Object.fromEntries(demoGroups.map((group, index) => [group.code, distinct[index]]))
+  const missing = [...demoGroups.map(group => group.code), 'rsvp-rotacionado-atual'].filter(label => !codes[label])
+  if (!missing.length) return codes
+  const assigned = new Set(Object.values(codes))
+  for (const label of missing) {
+    let code = createShortCode()
+    while (assigned.has(code)) code = createShortCode()
+    assigned.add(code)
+    codes[label] = code
+  }
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   const data = Buffer.concat([cipher.update(JSON.stringify(codes)), cipher.final()])
-  writeFileSync(path, Buffer.concat([iv, cipher.getAuthTag(), data]), { flag: 'wx', mode: 0o600 })
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`
+  writeFileSync(temporary, Buffer.concat([iv, cipher.getAuthTag(), data]), { flag: 'wx', mode: 0o600 })
+  renameSync(temporary, path)
   return codes
 }
 
@@ -88,17 +97,56 @@ export function shortcuts(state: string, origin: string) {
 
 export const samplePix = uuid('change-pix')
 
+const rsvpExamples: Record<string, { seats?: number; slots?: number; nominal?: RsvpStatus[]; companions?: [string, RsvpStatus][] }> = {
+  'rsvp-duas': { slots: 2, nominal: ['PENDING', 'CONFIRMED', 'DECLINED'] },
+  'rsvp-zero': { slots: 0, nominal: ['PENDING', 'DECLINED'] },
+  'rsvp-limite': { seats: 1, slots: 2, nominal: ['CONFIRMED'] },
+  'rsvp-legados': { slots: 2, companions: [['Nome Fictício Pendente', 'PENDING'], ['Nome Fictício Recusado', 'DECLINED']] },
+  'rsvp-compactacao': { slots: 2, companions: [['Zélia Fictícia', 'CONFIRMED'], ['Ana Fictícia', 'CONFIRMED']] },
+  'somente-leitura': { slots: 2, companions: [['Acompanhante Fictício Confirmado', 'CONFIRMED']] },
+}
+
+type Database = Awaited<ReturnType<ReturnType<typeof createFixtureRuntime>['getD1Database']>>
+
+async function invitationFixtures(db: Database, state: string, now: number, existing = false) {
+  const pepper = demoPepper(state)
+  const entries = shortcuts(state, '')
+  const codes = demoCodes(state)
+  const additions = new Set<string>(rsvpDemoGroups.map(group => group.code))
+  const statements: ReturnType<Database['prepare']>[] = []
+  for (const entry of entries) {
+    const id = uuid(entry.code)
+    const rotated = entry.code === 'rsvp-rotacionado'
+    const digest = rotated ? hash(createHmac('sha256', seedKey(state)).update('rsvp-rotacionado-atual').digest('base64url')) : entry.digest
+    const codeHash = await inviteHmac(pepper, 'invite-code', normalizeShortCode(rotated ? codes['rsvp-rotacionado-atual'] : entry.shortCode)!)
+    if (existing && (!additions.has(entry.code) || await db.prepare('SELECT 1 FROM invitations WHERE id = ?').bind(id).first())) {
+      statements.push(db.prepare(`UPDATE invitations SET short_code_hash = ? WHERE id = ? AND event_id = ? AND token_hash = ? AND short_code_hash IS NULL`)
+        .bind(codeHash, id, entry.event, digest))
+      continue
+    }
+    const example = rsvpExamples[entry.code] ?? {}
+    statements.push(db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests,short_code_hash)
+      VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, entry.event, entry.name, digest, entry.state,
+      entry.code === 'expirado' ? now - 1000 : now + 30 * day, example.seats ?? 3, example.slots ?? 1, codeHash))
+    const guests = [
+      ...(example.nominal ?? ['CONFIRMED', 'PENDING']).map((status, index) => ({ name: `Pessoa fictícia ${index + 1}`, type: 'REGISTERED', status })),
+      ...(example.companions ?? []).map(([name, status]) => ({ name, type: 'ADDITIONAL', status })),
+    ]
+    for (const [index, guest] of guests.entries()) {
+      statements.push(db.prepare(`INSERT INTO guests(id,invitation_id,display_name,guest_type,rsvp_status,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?)`).bind(uuid(entry.code + guest.name), id, guest.name, guest.type, guest.status, now + index, now + index))
+    }
+  }
+  return statements
+}
+
 export async function seedDemo(state: string) {
   const runtime = createFixtureRuntime(state)
   try {
     const db = await runtime.getD1Database('DB')
     if (await db.prepare('SELECT id FROM events WHERE id = ?').bind(MAIN_EVENT).first()) {
       try { readFileSync(join(state, 'demo.key')) } catch { throw new Error('A chave dos atalhos está ausente. Consulte a recuperação no guia.') }
-      const pepper = demoPepper(state)
-      const entries = shortcuts(state, '')
-      await db.batch(await Promise.all(entries.map(async entry => db.prepare(`UPDATE invitations SET short_code_hash = ?
-        WHERE id = ? AND event_id = ? AND token_hash = ? AND short_code_hash IS NULL`)
-        .bind(await inviteHmac(pepper, 'invite-code', normalizeShortCode(entry.shortCode)!), uuid(entry.code), entry.event, entry.digest))))
+      await db.batch(await invitationFixtures(db, state, Date.now(), true))
       return false
     }
     const now = Date.now()
@@ -107,17 +155,7 @@ export async function seedDemo(state: string) {
       [OTHER_EVENT, now + 7 * day, at, null], [CLOSED_EVENT, now - 3 * day, now - 2 * day, now - day]] as const
     const statements = eventRows.map(([id, deadline, date, shutdown]) => db.prepare(
       'INSERT INTO events(id,time_zone,rsvp_deadline_at,event_at,shutdown_at) VALUES (?,?,?,?,?)').bind(id, zone, deadline, date, shutdown))
-    const pepper = demoPepper(state)
-    for (const entry of shortcuts(state, '')) {
-      const invitation = uuid(entry.code)
-      statements.push(db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests,short_code_hash)
-        VALUES (?,?,?,?,?,?,3,1,?)`).bind(invitation, entry.event, entry.name, entry.digest, entry.state,
-        entry.code === 'expirado' ? now - 1000 : now + 30 * day, await inviteHmac(pepper, 'invite-code', normalizeShortCode(entry.shortCode)!)))
-      for (const [index, label] of ['Pessoa fictícia 1', 'Pessoa fictícia 2'].entries()) {
-        statements.push(db.prepare(`INSERT INTO guests(id,invitation_id,display_name,guest_type,rsvp_status,created_at,updated_at)
-          VALUES (?,?,?,'REGISTERED',?,?,?)`).bind(uuid(entry.code + label), invitation, label, index ? 'PENDING' : 'CONFIRMED', now, now))
-      }
-    }
+    statements.push(...await invitationFixtures(db, state, now))
 
     const fingerprint = hash(JSON.stringify([at, zone]))
     const contents = {

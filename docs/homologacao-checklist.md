@@ -16,7 +16,9 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Digitar código com e sem hífen, abrir link em outra aba e testar logout isolado | NÃO TESTADO | | |
 | Usar menu, FAQ e ampliação de foto por toque e teclado | NÃO TESTADO | | |
 | Ver galeria pública e testar acesso de dois grupos ao mesmo álbum restrito | NÃO TESTADO | | |
-| Confirmar ou recusar RSVP, cadastrar acompanhante e observar a cota | NÃO TESTADO | | |
+| Alternar os três estados nominais por teclado ou toque e conferir após recarregar | NÃO TESTADO | | |
+| Confirmar acompanhantes imediatamente e observar 0, 1 e 2 vagas, foco e compactação após remoção | NÃO TESTADO | | |
+| Conferir capacidade total distinta da cota, disputa entre abas e estado real dos legados | NÃO TESTADO | | |
 | Ver convite após prazo apenas para leitura e ler a galeria daquele evento | NÃO TESTADO | | |
 | Testar revogação, expiração, outro evento e evento encerrado | NÃO TESTADO | | |
 | Declarar presente com participante e nome livre, sem confirmação de pagamento | NÃO TESTADO | | |

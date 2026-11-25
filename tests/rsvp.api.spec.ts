@@ -94,68 +94,108 @@ test('persists individual states and denies nominal changes, forged group IDs an
   expect((await auth.view()).guests.find(guest => guest.id === attendee)?.status).toBe('PENDING')
 })
 
-test('serializes simultaneous confirmations and additions without overbooking or extra audit', async () => {
+test('enforces separate capacity limits on concurrent confirmations and additions without extra audit', async () => {
   const auth = await client('race')
   const results = await Promise.all(fixture('race').guests.map(guest => auth.modify(guest.id, { action: 'respond', version: 1, status: 'CONFIRMED' })))
   expect(results.map(response => response.status).sort()).toEqual([204, 409])
   expect(await results.find(response => response.status === 409)?.json()).toEqual({ error: 'attendee_limit' })
   const additions = await Promise.all([auth.add('Acompanhante fictício A'), auth.add('Acompanhante fictício B')])
-  expect(additions.map(response => response.status).sort()).toEqual([201, 409])
-  expect(await additions.find(response => response.status === 409)?.json()).toEqual({ error: 'additional_limit' })
+  expect(additions.map(response => response.status).sort()).toEqual([409, 409])
+  expect(await additions[0].json()).toEqual({ error: 'attendee_limit' })
   const view = await auth.view()
   expect(view.guests.filter(guest => guest.status === 'CONFIRMED')).toHaveLength(1)
-  expect(view.guests.filter(guest => guest.type === 'ADDITIONAL')).toHaveLength(1)
+  expect(view.guests.filter(guest => guest.type === 'ADDITIONAL')).toHaveLength(0)
   expect(view.remainingAttendees).toBe(0)
-  expect(view.remainingAdditionalGuests).toBe(0)
+  expect(view.remainingAdditionalGuests).toBe(2)
+
+  const empty = await client('raceAdd')
+  const saved = await Promise.all([empty.add('Acompanhante fictício A'), empty.add('Acompanhante fictício B')])
+  expect(saved.map(response => response.status).sort()).toEqual([201, 409])
+  expect(await saved.find(response => response.status === 409)?.json()).toEqual({ error: 'attendee_limit' })
+  expect((await empty.view()).guests.filter(guest => guest.type === 'ADDITIONAL')).toEqual([expect.objectContaining({ status: 'CONFIRMED' })])
 
   const runtime = databaseRuntime()
   try {
     const db = await runtime.getD1Database('DB')
     const { results: history } = await db.prepare('SELECT action FROM rsvp_history WHERE invitation_id = ? ORDER BY id')
       .bind(fixture('race').invitationId).all()
-    expect(history).toEqual([{ action: 'RSVP_CHANGED' }, { action: 'ADDITIONAL_ADDED' }])
+    expect(history).toEqual([{ action: 'RSVP_CHANGED' }])
+    const { results } = await db.prepare('SELECT action, new_status FROM rsvp_history WHERE invitation_id = ?')
+      .bind(fixture('raceAdd').invitationId).all()
+    expect(results).toEqual([{ action: 'ADDITIONAL_ADDED', new_status: 'CONFIRMED' }])
   } finally { await runtime.dispose() }
 })
 
-test('corrects, replaces and reuses only additional spots with name-free auditing', async () => {
+test('locks confirmed companions, compacts without modifying survivors and records name-free history', async () => {
   const auth = await client('lifecycle')
-  expect((await auth.add('Primeiro fictício')).status).toBe(201)
-  expect((await auth.add('Segundo fictício')).status).toBe(201)
-  const guest = (await auth.view()).guests.find(person => person.name === 'Primeiro fictício')!
-  expect((await auth.modify(guest.id, { action: 'respond', version: 1, status: 'DECLINED' })).status).toBe(204)
-  expect((await auth.add('Excedente fictício')).status).toBe(409)
-  expect((await auth.modify(guest.id, { action: 'rename', version: 2, name: 'Nome fictício corrigido' })).status).toBe(204)
-  expect((await auth.view()).guests.find(person => person.id === guest.id)?.status).toBe('DECLINED')
-  expect((await auth.modify(guest.id, { action: 'replace', version: 3, name: 'Substituto fictício' })).status).toBe(204)
-  expect((await auth.modify(guest.id, { action: 'respond', version: 3, status: 'CONFIRMED' })).status).toBe(409)
-  expect((await auth.view()).guests.find(person => person.id === guest.id)?.status).toBe('PENDING')
-  expect((await auth.modify(guest.id, { action: 'remove', version: 4 })).status).toBe(204)
+  expect((await auth.add('Zélia Fictícia')).status).toBe(201)
+  expect((await auth.add('  Ana   Fictícia-D’Ávila  ')).status).toBe(201)
+  const companions = () => auth.view().then(view => view.guests.filter(person => person.type === 'ADDITIONAL'))
+  const [first, second] = await companions()
+  expect([first, second]).toMatchObject([{ name: 'Zélia Fictícia', status: 'CONFIRMED' }, { name: 'Ana Fictícia-D’Ávila', status: 'CONFIRMED' }])
+  const commands: GuestChange[] = [
+    ...(['PENDING', 'CONFIRMED', 'DECLINED'] as const).map(status => ({ action: 'respond' as const, status, version: first.version })),
+    { action: 'rename', name: 'Nome fictício corrigido', version: first.version },
+    { action: 'replace', name: 'Substituto fictício', version: first.version },
+  ]
+  for (const command of commands) {
+    const rejected = await auth.modify(first.id, command)
+    expect(rejected.status).toBe(409)
+    expect(await rejected.json()).toEqual({ error: 'additional_immutable' })
+  }
+  const excess = await auth.add('Excedente fictício')
+  expect(excess.status).toBe(409)
+  expect(await excess.json()).toEqual({ error: 'additional_limit' })
+  expect((await auth.modify(first.id, { action: 'remove', version: first.version + 1 })).status).toBe(409)
+  expect((await auth.modify(first.id, { action: 'remove', version: first.version })).status).toBe(204)
+  expect(await companions()).toEqual([second])
   expect((await auth.add('Nova pessoa fictícia')).status).toBe(201)
   const view = await auth.view()
-  expect(view.guests.find(person => person.id === guest.id)).toBeUndefined()
   expect(view.remainingAdditionalGuests).toBe(0)
   const runtime = databaseRuntime()
   try {
     const db = await runtime.getD1Database('DB')
-    const result = await db.prepare('SELECT * FROM rsvp_history WHERE guest_id = ? ORDER BY id').bind(guest.id).all()
-    expect((result.results as { action: string }[]).map(row => row.action)).toEqual([
-      'ADDITIONAL_ADDED', 'RSVP_CHANGED', 'ADDITIONAL_RENAMED', 'ADDITIONAL_REPLACED', 'ADDITIONAL_REMOVED',
-    ])
-    expect(JSON.stringify(result.results)).not.toMatch(/fictício|display_name/)
-    expect(await db.prepare('SELECT display_name FROM guests WHERE id = ?').bind(guest.id).first()).toEqual({ display_name: null })
+    const result = await db.prepare('SELECT * FROM rsvp_history WHERE guest_id = ? ORDER BY id').bind(first.id).all()
+    expect(result.results).toMatchObject([{ action: 'ADDITIONAL_ADDED', new_status: 'CONFIRMED' },
+      { action: 'ADDITIONAL_REMOVED', previous_status: 'CONFIRMED', new_status: 'PENDING' }])
+    expect(JSON.stringify(result.results)).not.toMatch(/Fictícia|display_name/)
+    expect(await db.prepare('SELECT display_name, removed_at FROM guests WHERE id = ?').bind(first.id).first())
+      .toEqual({ display_name: null, removed_at: expect.any(Number) })
   } finally { await runtime.dispose() }
 })
 
-test('rejects invalid inputs without confirming an unnamed companion', async () => {
+test('validates full names and keeps legacy pending and declined records until removed', async () => {
   const auth = await client('unnamed')
-  for (const name of ['', ' ', 'x'.repeat(121), 'Pessoa\u0000 fictícia']) expect((await auth.add(name)).status).toBe(400)
+  for (const name of ['', ' ', 'x'.repeat(121), 'Pessoa\u0000 fictícia', 'Pessoa', 'Pessoa 123']) expect((await auth.add(name)).status).toBe(400)
   const guest = fixture('unnamed').guests[0]
-  expect((await auth.modify(guest.id, { action: 'respond', version: 1, status: 'CONFIRMED' })).status).toBe(400)
+  expect((await auth.modify(guest.id, { action: 'respond', version: 1, status: 'CONFIRMED' })).status).toBe(409)
   expect((await auth.submit(`/guests/${guest.id}`, 'PATCH', { action: 'respond', status: 'YES', version: 1 })).status).toBe(400)
   expect((await auth.request('/guests', { method: 'POST', body: '{}' })).status).toBe(400)
   expect((await auth.request('/guests', { method: 'POST', body: '{', headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
   expect((await auth.add('x'.repeat(2049))).status).toBe(400)
-  expect((await auth.view()).guests[0]).toMatchObject({ name: null, status: 'PENDING', version: 1 })
+  const legacy = await auth.view()
+  expect(legacy.guests).toEqual(expect.arrayContaining([expect.objectContaining({ name: null, status: 'PENDING', version: 1 }),
+    expect.objectContaining({ name: 'Pessoa fictícia recusada', status: 'DECLINED', version: 1 })]))
+  expect(legacy.remainingAttendees).toBe(legacy.maxAttendees)
+  expect(legacy.remainingAdditionalGuests).toBe(0)
+  expect(await (await auth.add('Nome Fictício')).json()).toEqual({ error: 'additional_limit' })
+  expect((await auth.modify(guest.id, { action: 'remove', version: 1 })).status).toBe(204)
+  expect((await auth.view()).remainingAdditionalGuests).toBe(1)
+})
+
+test('deduplicates retries and rejects another tab writing to the same observed slot', async () => {
+  const first = await client('slotRace')
+  const second = await client('slotRace')
+  const operationId = crypto.randomUUID()
+  const firstPayload = { name: 'Nome Fictício Original', operationId, occupied: 0 }
+  const competing = { name: 'Nome Fictício Concorrente', operationId: crypto.randomUUID(), occupied: 0 }
+  const attempt = (tab: typeof first, data: object) => tab.submit('/guests', 'POST', data)
+  const retries = await Promise.all([attempt(first, firstPayload), attempt(second, firstPayload)])
+  expect(retries.map(item => item.status)).toEqual([201, 201])
+  expect(await (await attempt(second, competing)).json()).toEqual({ error: 'stale_slots' })
+  expect((await attempt(second, { ...competing, occupied: 1 })).status).toBe(201)
+  expect((await first.view()).guests.filter(guest => guest.type === 'ADDITIONAL').map(guest => guest.id)).toEqual([operationId, competing.operationId])
+  expect((await attempt(first, { ...firstPayload, name: 'Outro Nome', occupied: 2 })).status).toBe(409)
 })
 
 test('allows post-deadline reads and rejects every guest write', async () => {

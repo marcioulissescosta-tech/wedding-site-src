@@ -41,13 +41,6 @@ export const authorizedSession = `SELECT i.id, i.event_id, i.group_name, i.max_a
 
 const writableInvitation = `SELECT id FROM authorized WHERE rsvp_deadline_at > ?3`
 
-const assignments = {
-  respond: "rsvp_status = ?6, last_action = 'RSVP_CHANGED'",
-  rename: "display_name = ?6, last_action = 'ADDITIONAL_RENAMED'",
-  replace: "display_name = ?6, rsvp_status = 'PENDING', last_action = 'ADDITIONAL_REPLACED'",
-  remove: "display_name = ?6, rsvp_status = 'PENDING', removed_at = ?3, last_action = 'ADDITIONAL_REMOVED'",
-} as const
-
 export class RsvpRepository {
   constructor(private readonly db: RsvpDatabase) {}
 
@@ -97,27 +90,39 @@ export class RsvpRepository {
     }
   }
 
-  async addGuest(session: Session, now: number, name: string): Promise<boolean> {
+  async addGuest(session: Session, now: number, name: string, operationId: string = crypto.randomUUID(), occupied: number | null = null): Promise<boolean> {
     const row = await this.db.prepare(`
       WITH authorized AS (${authorizedSession})
       INSERT INTO guests(id, invitation_id, display_name, guest_type, rsvp_status, created_at, updated_at, last_action)
-      SELECT ?4, id, ?5, 'ADDITIONAL', 'PENDING', ?3, ?3, 'ADDITIONAL_ADDED'
-      FROM (${writableInvitation})
+      SELECT ?4, a.id, ?5, 'ADDITIONAL', 'CONFIRMED',
+        max(?3, coalesce((SELECT max(g.created_at) + 1 FROM guests g WHERE g.invitation_id = a.id
+          AND g.guest_type = 'ADDITIONAL' AND g.removed_at IS NULL), ?3)), ?3, 'ADDITIONAL_ADDED'
+      FROM authorized a WHERE a.rsvp_deadline_at > ?3 AND (?6 IS NULL OR ?6 = (SELECT count(*) FROM guests g
+        WHERE g.invitation_id = a.id AND g.guest_type = 'ADDITIONAL' AND g.removed_at IS NULL))
+      ON CONFLICT(id) DO NOTHING
       RETURNING id
-    `).bind(session.context, session.hash, now, crypto.randomUUID(), name).first<{ id: string }>()
-    return row !== null
+    `).bind(session.context, session.hash, now, operationId, name, occupied).first<{ id: string }>()
+    if (row) return true
+    const replay = await this.db.prepare(`WITH authorized AS (${authorizedSession})
+      SELECT g.id FROM guests g WHERE g.invitation_id IN (${writableInvitation}) AND g.id = ?4
+        AND g.display_name = ?5 AND g.guest_type = 'ADDITIONAL' AND g.rsvp_status = 'CONFIRMED'
+        AND g.removed_at IS NULL AND g.last_action = 'ADDITIONAL_ADDED'`)
+      .bind(session.context, session.hash, now, operationId, name).first<{ id: string }>()
+    return replay !== null
   }
 
   async changeGuest(session: Session, now: number, id: string, change: GuestChange): Promise<boolean> {
-    const value = change.action === 'respond' ? change.status : change.action === 'remove' ? null : change.name
+    if (change.action !== 'respond' && change.action !== 'remove') return false
+    const respond = change.action === 'respond'
+    const values = respond ? [change.status] : []
     const row = await this.db.prepare(`
       WITH authorized AS (${authorizedSession})
-      UPDATE guests SET ${assignments[change.action]}, updated_at = ?3, version = version + 1
+      UPDATE guests SET ${respond ? "rsvp_status = ?6, last_action = 'RSVP_CHANGED'"
+        : "display_name = NULL, rsvp_status = 'PENDING', removed_at = ?3, last_action = 'ADDITIONAL_REMOVED'"}, updated_at = ?3, version = version + 1
       WHERE invitation_id IN (${writableInvitation}) AND id = ?4 AND version = ?5 AND removed_at IS NULL AND admin_removed = 0
-        AND (?7 = 'respond' OR guest_type = 'ADDITIONAL')
-        AND (?7 <> 'respond' OR ?6 <> 'CONFIRMED' OR display_name IS NOT NULL)
+        AND guest_type = '${respond ? 'REGISTERED' : 'ADDITIONAL'}'
       RETURNING id
-    `).bind(session.context, session.hash, now, id, change.version, value, change.action).first<{ id: string }>()
+    `).bind(session.context, session.hash, now, id, change.version, ...values).first<{ id: string }>()
     return row !== null
   }
 }

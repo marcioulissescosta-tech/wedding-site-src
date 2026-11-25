@@ -2,7 +2,7 @@ import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken, isOpaqueId } fr
 import { json, problem, sensitiveHeaders } from '../responses'
 import { authorizedSession, RsvpRepository, type RsvpDatabase, type Session } from './repository'
 import { createToken, inviteHmac, normalizeShortCode, tokenHash } from './security'
-import { emptyBody, exactFields, guestChange, guestName, readJson } from './validation'
+import { companionName, emptyBody, exactFields, guestChange, readJson } from './validation'
 import { allowCodeAttempt, codeChallenge, codeConfig, type InviteCodeBindings } from './code'
 import type { GiftDatabase } from '../../gifts/storage'
 
@@ -133,25 +133,33 @@ export async function invitationApi(request: Request, url: URL, db: GiftDatabase
 
     const fields = await readJson(request)
     if (!fields) return invalid()
+    const writeTime = Date.now()
     if (pathname === GUESTS_PATH) {
-      const name = guestName(fields.name)
-      if (!name || !exactFields(fields, ['name'])) return invalid()
-      if (await repository.addGuest(session, now, name)) return new Response(null, { status: 201, headers: sensitiveHeaders })
-    } else {
-      const change = guestChange(fields)
-      if (!change) return invalid()
-      if (await repository.changeGuest(session, now, id, change)) return new Response(null, { status: 204, headers: sensitiveHeaders })
-      const view = await repository.view(session, now)
+      const legacy = exactFields(fields, ['name'])
+      const { operationId, occupied } = fields
+      const guarded = exactFields(fields, ['name', 'operationId', 'occupied']) && typeof operationId === 'string'
+        && isOpaqueId(operationId) && typeof occupied === 'number' && Number.isSafeInteger(occupied) && occupied >= 0
+      if (!legacy && !guarded) return invalid()
+      const name = companionName(fields.name)
+      if (!name) return problem(400, 'invalid_full_name')
+      if (await repository.addGuest(session, writeTime, name, guarded ? operationId : undefined, guarded ? occupied : null))
+        return new Response(null, { status: 201, headers: sensitiveHeaders })
+      const view = await repository.view(session, writeTime)
       if (!view) return unavailable()
       if (view.readOnly) return readOnly()
-      const guest = view.guests.find(guest => guest.id === id)
-      if (!guest || (change.action !== 'respond' && guest.type !== 'ADDITIONAL')) return problem(404, 'participant_unavailable')
-      if (guest.version !== change.version) return problem(409, 'stale_participant')
-      return invalid()
+      return problem(409, 'stale_slots')
     }
-
-    const view = await repository.view(session, now)
-    return view?.readOnly ? readOnly() : unavailable()
+    const change = guestChange(fields)
+    if (!change) return invalid()
+    if (await repository.changeGuest(session, writeTime, id, change)) return new Response(null, { status: 204, headers: sensitiveHeaders })
+    const view = await repository.view(session, writeTime)
+    if (!view) return unavailable()
+    if (view.readOnly) return readOnly()
+    const guest = view.guests.find(guest => guest.id === id)
+    if (!guest || (change.action !== 'respond' && guest.type === 'REGISTERED')) return problem(404, 'participant_unavailable')
+    if (guest.type === 'ADDITIONAL' && change.action !== 'remove') return problem(409, 'additional_immutable')
+    if (guest.version !== change.version) return problem(409, 'stale_participant')
+    return invalid()
   } catch (error) {
     return mutationFailure(error)
   }
