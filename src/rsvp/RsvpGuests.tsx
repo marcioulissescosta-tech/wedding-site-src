@@ -1,41 +1,35 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { MAX_GUEST_NAME, RSVP_STATUSES, type Guest, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
+import { MAX_GUEST_NAME, type Guest, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
 import { changeGuest, saveGuest } from './client'
 
 export type RsvpMutation = (perform: () => Promise<void>, success: string, reconciled?: (view: InvitationView) => boolean) => Promise<boolean>
 
 const labels: Record<RsvpStatus, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado' }
+const switchPositions = ['DECLINED', 'PENDING', 'CONFIRMED'] as const
 
 function NominalRow({ guest, readOnly, pending, mutate }: {
   guest: Guest; readOnly: boolean; pending: boolean; mutate: RsvpMutation
 }) {
   const id = useId()
-  const [choice, setChoice] = useState<{ version: number; status: RsvpStatus }>()
-  const form = useRef<HTMLFormElement>(null)
-  const status = choice?.version === guest.version ? choice.status : guest.status
   const title = guest.name ?? 'Convidado nominal'
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (pending || readOnly || status === guest.status) return
-    await mutate(() => changeGuest(guest.id, { version: guest.version, action: 'respond', status }), 'Resposta salva.')
-    setChoice(undefined)
-    requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>('input:checked')?.focus())
+  function save(status: RsvpStatus) {
+    if (pending || status === guest.status) return
+    void mutate(() => changeGuest(guest.id, { version: guest.version, action: 'respond', status }), 'Resposta salva.')
   }
 
   return <li className="rsvp-row">
     <div><h3>{title}</h3><p>Resposta atual <strong className="rsvp-state" data-status={guest.status}>{labels[guest.status]}</strong></p></div>
-    {!readOnly && <form className="rsvp-response" ref={form} onSubmit={event => void save(event)}>
-      <fieldset role="radiogroup" aria-labelledby={`${id}-status`} className="rsvp-tristate" disabled={pending}>
-        <legend id={`${id}-status`} className="sr-only">Resposta de {title}</legend>
-        {RSVP_STATUSES.map(value => <label key={value} data-status={value}>
-          <input type="radio" name={id} value={value} checked={status === value}
-            onChange={() => setChoice({ version: guest.version, status: value })} />
+    {!readOnly && <fieldset role="radiogroup" aria-labelledby={`${id}-status`} className="rsvp-tristate" aria-busy={pending} aria-disabled={pending}>
+      <legend id={`${id}-status`} className="sr-only">Resposta de {title}</legend>
+      <div className="rsvp-switch" data-status={guest.status}>
+        {switchPositions.map(value => <label key={value}>
+          <input className="sr-only" type="radio" name={id} value={value} checked={guest.status === value}
+            onChange={() => save(value)} />
           <span>{labels[value]}</span>
         </label>)}
-      </fieldset>
-      <button className="rsvp-button" disabled={pending || status === guest.status}>Salvar resposta</button>
-    </form>}
+      </div>
+    </fieldset>}
   </li>
 }
 

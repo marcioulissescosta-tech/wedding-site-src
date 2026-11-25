@@ -10,7 +10,7 @@ Pendente (neutro) ↔ Confirmado (verde)
               Recusado (vermelho)
 ```
 
-Escolha o estado por toque, mouse ou setas do teclado e selecione **Salvar resposta**. O texto **Resposta atual** mostra o valor persistido. Ao mudar a resposta em outra aba ou atingir a capacidade, confira o aviso e o estado recarregado. É possível voltar a **Pendente**. Os nomes nominais são somente leitura e a recusa de um nominal não aumenta a cota adicional.
+Escolha a posição da chave por toque, mouse ou setas do teclado. A resposta é salva automaticamente. O texto **Resposta atual** mostra o valor persistido. Ao mudar a resposta em outra aba ou atingir a capacidade, confira o aviso e o estado recarregado. A posição central permite voltar a **Pendente**. Os nomes nominais são somente leitura e a recusa de um nominal não aumenta a cota adicional.
 
 ## Acompanhantes
 
@@ -37,6 +37,6 @@ Registros legados `PENDING` e `DECLINED` aparecem como **Registro anterior**, co
 
 ## Homologar localmente
 
-1. Abra **Grupo fictício com duas vagas livres** e percorra os três estados dos nominais. Escolha um estado, salve e recarregue. Adicione dois acompanhantes fictícios, remova o primeiro e confirme que o segundo passou à vaga 1.
+1. Abra **Grupo fictício com duas vagas livres** e percorra os três estados dos nominais. Escolha um estado, aguarde o salvamento automático e recarregue. Adicione dois acompanhantes fictícios, remova o primeiro e confirme que o segundo passou à vaga 1.
 2. Compare com **Grupo fictício sem vagas adicionais**, **Aurora** com uma vaga e **Grupo fictício com capacidade total atingida**. Abra o mesmo grupo em duas abas para observar a atualização da lista e a validação de vagas no servidor.
 3. Abra os convites de registros legados e de RSVP encerrado. Confirme que nenhum registro muda sozinho. Teste o código e o link do convite e os atalhos revogado, expirado e rotacionado. Registre o aceite no checklist. [Guia local](homologacao-local.md) · [Checklist](homologacao-checklist.md).

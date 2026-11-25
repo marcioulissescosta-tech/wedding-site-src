@@ -182,16 +182,21 @@
   .rsvp-row { @apply grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]; }
   .rsvp-row h3 { @apply font-serif text-xl text-ink; }
   .rsvp-row .rsvp-secondary { @apply mt-0; }
-  .rsvp-response { @apply grid min-w-0 justify-items-start gap-2; }
-  .rsvp-tristate { @apply flex min-w-0 flex-wrap gap-1; }
-  .rsvp-tristate label { @apply flex min-h-11 cursor-pointer items-center gap-1 rounded-sm border border-transparent px-2 text-sm font-semibold; }
-  .rsvp-tristate input { @apply accent-accent; }
-  .rsvp-tristate label:has(input:checked), .rsvp-state { @apply rounded-sm bg-sage px-2 py-1 text-ink; }
-  .rsvp-tristate label:has(input:checked) { @apply border-current; }
-  .rsvp-tristate label:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
-  .rsvp-tristate label[data-status='CONFIRMED']:has(input:checked), .rsvp-state[data-status='CONFIRMED'] { background: #e8f1e6; color: #245139; }
-  .rsvp-tristate label[data-status='DECLINED']:has(input:checked), .rsvp-state[data-status='DECLINED'] { background: #f8e8e3; color: #862b2c; }
-  .rsvp-state { @apply w-fit; }
+  .rsvp-tristate { @apply m-0 min-w-0 border-0 p-0; }
+  .rsvp-switch { @apply relative grid grid-cols-3 rounded-full border border-line bg-sage p-1; }
+  .rsvp-switch::before {
+    @apply absolute inset-y-1 left-1 rounded-full border border-current bg-panel;
+    content: '';
+    width: calc((100% - 0.5rem) / 3);
+  }
+  .rsvp-switch[data-status='PENDING']::before { transform: translateX(100%); }
+  .rsvp-switch[data-status='CONFIRMED']::before { transform: translateX(200%); }
+  .rsvp-switch label { @apply relative grid min-h-11 cursor-pointer place-items-center rounded-full px-1 text-center text-xs font-semibold sm:px-2 sm:text-sm; }
+  .rsvp-tristate[aria-busy='true'] label { @apply cursor-wait; }
+  .rsvp-switch label:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+  .rsvp-switch[data-status='CONFIRMED']::before, .rsvp-state[data-status='CONFIRMED'] { background: #e8f1e6; color: #245139; }
+  .rsvp-switch[data-status='DECLINED']::before, .rsvp-state[data-status='DECLINED'] { background: #f8e8e3; color: #862b2c; }
+  .rsvp-state { @apply w-fit rounded-sm bg-sage px-2 py-1 text-ink; }
   .rsvp-slot { @apply mr-1 text-sm text-copy; }
   .rsvp-actions { @apply flex min-w-0 flex-wrap items-center gap-2; }
   .rsvp-companion-form { @apply col-span-full; }
