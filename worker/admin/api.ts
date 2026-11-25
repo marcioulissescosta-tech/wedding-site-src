@@ -1,11 +1,11 @@
 import { ADMIN_API } from '../../shared/admin'
 import { INVITATION_PAGE, isOpaqueId } from '../../shared/rsvp'
 import { json, problem, sensitiveHeaders } from '../public/responses'
-import { createToken, tokenHash } from '../public/rsvp/security'
+import { createShortCode, createToken, inviteHmac, invitePepper, normalizeShortCode, tokenHash } from '../public/rsvp/security'
 import { exactFields, guestName, readJson } from '../public/rsvp/validation'
 import { rsvpCsv } from './csv'
 import { CSV_LIMIT, eventId, exportFilters, instant, integer, inviteFields, inviteState, pagination, registeredNames, search, status, type Fields } from './inputs'
-import { AdminRepository, type AdminDatabase } from './repository'
+import { AdminRepository, isShortCodeCollision, type AdminDatabase } from './repository'
 
 const invitationKeys = ['groupName', 'expiresAt', 'maxAttendees', 'maxAdditionalGuests']
 const invalid = () => problem(400, 'invalid_input')
@@ -13,8 +13,19 @@ const missing = () => problem(404, 'not_found')
 const conflict = () => problem(409, 'mutation_conflict')
 const editResult = (saved: boolean) => saved ? new Response(null, { status: 204, headers: sensitiveHeaders }) : conflict()
 
-function issueResponse(id: string, token: string, origin: string, code: number) {
-  return json({ id, link: `${origin}${INVITATION_PAGE}#${token}` }, code)
+async function issue(id: string, origin: string, pepper: string | undefined, statusCode: number,
+  save: (token: string, code: string) => Promise<boolean>) {
+  if (!pepper) return problem(503, 'code_unavailable')
+  const token = createToken()
+  const hash = await tokenHash(token)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = createShortCode()
+    try {
+      if (!await save(hash, await inviteHmac(pepper, 'invite-code', normalizeShortCode(code)!))) return conflict()
+      return json({ id, link: `${origin}${INVITATION_PAGE}#${token}`, code }, statusCode)
+    } catch (error) { if (!isShortCodeCollision(error)) throw error }
+  }
+  return problem(503, 'temporarily_unavailable')
 }
 
 async function read(repo: AdminRepository, parts: string[], query: URLSearchParams): Promise<Response> {
@@ -52,7 +63,7 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
   return missing()
 }
 
-async function create(repo: AdminRepository, parts: string[], fields: Fields, now: number, origin: string): Promise<Response> {
+async function create(repo: AdminRepository, parts: string[], fields: Fields, now: number, origin: string, pepper?: string): Promise<Response> {
   const [collection, id, child] = parts
   if (parts.length === 1 && collection === 'invitations') {
     const settings = inviteFields(fields)
@@ -61,9 +72,7 @@ async function create(repo: AdminRepository, parts: string[], fields: Fields, no
       || !exactFields(fields, [...invitationKeys, 'registered', 'eventId'])) return invalid()
     if (!(await repo.mayCreate(fields.eventId))) return missing()
     const invitationId = crypto.randomUUID()
-    const token = createToken()
-    await repo.create(invitationId, fields.eventId, settings, names, await tokenHash(token))
-    return issueResponse(invitationId, token, origin, 201)
+    return issue(invitationId, origin, pepper, 201, (hash, code) => repo.create(invitationId, fields.eventId as string, settings, names, hash, code))
   }
   if (parts.length === 1 && collection === 'export') {
     const filters = exportFilters(fields)
@@ -88,8 +97,8 @@ async function create(repo: AdminRepository, parts: string[], fields: Fields, no
     const expiresAt = fields.expiresAt === null ? null : instant(fields.expiresAt)
     if (!exactFields(fields, ['version', 'expiresAt']) || !integer(fields.version, 1) || expiresAt === undefined
       || (expiresAt !== null && expiresAt <= now)) return invalid()
-    const token = createToken()
-    return (await repo.rotate(id, fields.version, await tokenHash(token), expiresAt)) ? issueResponse(id, token, origin, 200) : conflict()
+    const version = fields.version
+    return issue(id, origin, pepper, 200, (hash, code) => repo.rotate(id, version, hash, expiresAt, code))
   }
   return missing()
 }
@@ -121,7 +130,7 @@ async function edit(repo: AdminRepository, parts: string[], fields: Fields): Pro
   return editResult(await repo.updateGuest(id, guest, fields.version, name, fields.status, replace))
 }
 
-export async function adminApi(request: Request, url: URL, db: AdminDatabase, actor: string, publicOrigin: string) {
+export async function adminApi(request: Request, url: URL, db: AdminDatabase, actor: string, publicOrigin: string, codePepper?: string) {
   const parts = url.pathname.slice(ADMIN_API.length + 1).split('/')
   const now = Date.now()
   const repo = new AdminRepository(db, actor, now)
@@ -132,7 +141,7 @@ export async function adminApi(request: Request, url: URL, db: AdminDatabase, ac
     if (url.search) return invalid()
     const fields = await readJson(request, 32 * 1024)
     if (!fields) return invalid()
-    return request.method === 'POST' ? await create(repo, parts, fields, now, publicOrigin) : await edit(repo, parts, fields)
+    return request.method === 'POST' ? await create(repo, parts, fields, now, publicOrigin, invitePepper(codePepper)) : await edit(repo, parts, fields)
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (message.includes('rsvp_additional_limit')) return problem(409, 'additional_limit')

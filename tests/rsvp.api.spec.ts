@@ -20,7 +20,7 @@ async function client(key: string) {
   expect(response.headers.get('referrer-policy')).toBe('no-referrer')
   const setCookie = response.headers.get('set-cookie') ?? ''
   expect(/; HttpOnly; SameSite=Strict;/.test(setCookie), 'session cookie policy').toBe(true)
-  expect(setCookie.includes(`; Path=${INVITATION_API};`), 'cookie scope').toBe(true)
+  expect(setCookie.includes('; Path=/api/;'), 'cookie scope').toBe(true)
   expect(setCookie.includes(fixture(key).token), 'original token is absent from the cookie').toBe(false)
   const body = await response.json() as { context: string }
   expect(Object.keys(body)).toEqual(['context'])
@@ -246,7 +246,7 @@ test('stores only credential hashes, restricts HTTPS cookies and revokes a close
     }), url, db)
     expect(response.status).toBe(200)
     const cookieHeader = response.headers.get('set-cookie') ?? ''
-    expect(cookieHeader.startsWith('__Secure-rsvp_session=') && cookieHeader.endsWith('; Secure'), 'HTTPS-only cookie').toBe(true)
+    expect(cookieHeader.startsWith('__Secure-rsvp_session_') && cookieHeader.includes('Path=/api/; HttpOnly') && cookieHeader.endsWith('; Secure'), 'HTTPS-only cookie').toBe(true)
     const cookie = cookieHeader.split(';')[0]
     const sessionSecret = cookie.slice(cookie.indexOf('=') + 1)
     const { context } = await response.json() as { context: string }
@@ -256,13 +256,19 @@ test('stores only credential hashes, restricts HTTPS cookies and revokes a close
     expect(session.invitation_token_hash === await tokenHash(token), 'stored invitation digest').toBe(true)
     const invitation = await db.prepare('SELECT token_hash FROM invitations WHERE id = ?').bind(invitationId).first() as { token_hash: string }
     expect(invitation.token_hash === await tokenHash(token), 'stored invitation credential digest').toBe(true)
+    const current = new URL(`https://rsvp.example.invalid${INVITATION_API}/current`)
+    const legacy = await invitationApi(new Request(current, {
+      headers: { Cookie: `__Secure-rsvp_session=${sessionSecret}`, [RSVP_CONTEXT_HEADER]: context },
+    }), current, db)
+    expect(legacy.status).toBe(200)
+    expect(legacy.headers.getSetCookie().some(header => header.startsWith(`__Secure-rsvp_session_${context}=`)
+      && header.includes('Path=/api/;'))).toBe(true)
 
     const logout = await invitationApi(new Request(url, {
       method: 'DELETE', headers: { Origin: url.origin, Cookie: cookie, [RSVP_CONTEXT_HEADER]: context },
     }), url, db)
     expect(logout.status).toBe(204)
     expect(logout.headers.get('set-cookie')?.includes('Max-Age=0')).toBe(true)
-    const current = new URL(`https://rsvp.example.invalid${INVITATION_API}/current`)
     const replay = await invitationApi(new Request(current, {
       headers: { Cookie: cookie, [RSVP_CONTEXT_HEADER]: context },
     }), current, db)

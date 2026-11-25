@@ -22,6 +22,6 @@ test('opens, closes and navigates the menu by touch', async ({ page }) => {
   expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   await link.tap()
   await expect(page).toHaveURL(/\/convite$/)
-  await expect(page.getByText(/Abra o link individual enviado pelos noivos/)).toBeVisible()
+  await expect(page.getByLabel('Código do convite')).toBeVisible()
   await expect(navigation).toBeHidden()
 })

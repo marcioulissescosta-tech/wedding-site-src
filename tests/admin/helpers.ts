@@ -1,10 +1,11 @@
 import type { seedGroup } from '../../scripts/rsvp-fixtures'
 import type { AccessBindings } from '../../worker/admin/access'
+import type { InviteCodeBindings } from '../../worker/public/rsvp/code'
 import { ACCESS_ASSERTION_HEADER, ADMIN_API } from '../../shared/admin'
 
 export function runtime() {
   return JSON.parse(process.env.ADMIN_TEST_RUNTIME ?? '{}') as {
-    origin: string; bindings: AccessBindings; credentials: Record<string, string>
+    origin: string; bindings: AccessBindings & Pick<InviteCodeBindings, 'INVITE_CODE_PEPPER'>; credentials: Record<string, string>
   }
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openFixture } from './rsvp-fixtures'
 
 const pages = [
   ['/', 'Luzia e Marcio'],
@@ -38,6 +39,9 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page).toHaveURL(/\/evento$/)
   await expect(page).toHaveTitle('O evento | Luzia e Marcio')
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'O evento' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await openFixture(page)
+  await page.goto('/evento')
 
   const event = page.getByRole('region', { name: 'Informações do evento' })
   await expect(event.getByText('A definir', { exact: true })).toHaveCount(2)

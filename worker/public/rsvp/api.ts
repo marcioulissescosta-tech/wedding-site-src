@@ -1,10 +1,14 @@
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken, isOpaqueId } from '../../../shared/rsvp'
 import { json, problem, sensitiveHeaders } from '../responses'
-import { RsvpRepository, type RsvpDatabase, type Session } from './repository'
-import { createToken, tokenHash } from './security'
+import { authorizedSession, RsvpRepository, type RsvpDatabase, type Session } from './repository'
+import { createToken, inviteHmac, normalizeShortCode, tokenHash } from './security'
 import { emptyBody, exactFields, guestChange, guestName, readJson } from './validation'
+import { allowCodeAttempt, codeChallenge, codeConfig, type InviteCodeBindings } from './code'
+import type { GiftDatabase } from '../../gifts/storage'
 
 const SESSION_PATH = `${INVITATION_API}/session`
+const CODE_PATH = `${INVITATION_API}/code/session`
+const CHALLENGE_PATH = `${INVITATION_API}/code/challenge`
 const CURRENT_PATH = `${INVITATION_API}/current`
 const GUESTS_PATH = `${INVITATION_API}/guests`
 const SESSION_SECONDS = 30 * 60
@@ -16,20 +20,36 @@ function cookieName(url: URL) {
   return url.protocol === 'https:' ? '__Secure-rsvp_session' : 'rsvp_session_local'
 }
 
-function sessionCookie(url: URL, value: string, age: number): string {
+function sessionCookie(url: URL, context: string, value: string, age: number, legacy = false): string {
   const secure = url.protocol === 'https:' ? '; Secure' : ''
-  return `${cookieName(url)}=${value}; Path=${INVITATION_API}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
+  const name = legacy ? cookieName(url) : `${cookieName(url)}_${context}`
+  return `${name}=${value}; Path=${legacy ? INVITATION_API : '/api/'}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
 }
 
-export async function readSession(request: Request, url: URL): Promise<Session | undefined> {
+function sessionCredential(request: Request, url: URL) {
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) return
   const context = request.headers.get(RSVP_CONTEXT_HEADER) ?? ''
   if (!isOpaqueId(context)) return
-  const prefix = `${cookieName(url)}=`
-  const credentials = request.headers.get('cookie')?.split(';').map(part => part.trim())
-    .filter(part => part.startsWith(prefix)) ?? []
+  const cookies = request.headers.get('cookie')?.split(';').map(part => part.trim()) ?? []
+  const scoped = `${cookieName(url)}_${context}=`
+  const legacy = !cookies.some(part => part.startsWith(scoped))
+  const prefix = legacy ? `${cookieName(url)}=` : scoped
+  const credentials = cookies.filter(part => part.startsWith(prefix))
   if (credentials.length !== 1) return
   const credential = credentials[0].slice(prefix.length)
-  if (isInvitationToken(credential)) return { context, hash: await tokenHash(credential) }
+  if (isInvitationToken(credential)) return { context, credential, legacy }
+}
+
+export async function readSession(request: Request, url: URL): Promise<(Session & { legacy: boolean }) | undefined> {
+  const saved = sessionCredential(request, url)
+  if (saved) return { context: saved.context, hash: await tokenHash(saved.credential), legacy: saved.legacy }
+}
+
+export async function sessionEvent(request: Request, url: URL, db: RsvpDatabase, now: number) {
+  const session = await readSession(request, url)
+  if (!session) return
+  return (await db.prepare(`SELECT event_id FROM (${authorizedSession})`).bind(session.context, session.hash, now)
+    .first<{ event_id: string }>())?.event_id
 }
 
 function mutationFailure(error: unknown): Response {
@@ -40,11 +60,11 @@ function mutationFailure(error: unknown): Response {
   return problem(503, 'temporarily_unavailable')
 }
 
-export async function invitationApi(request: Request, url: URL, db: RsvpDatabase): Promise<Response> {
+export async function invitationApi(request: Request, url: URL, db: GiftDatabase & RsvpDatabase, env: InviteCodeBindings = {}): Promise<Response> {
   const now = Date.now()
   const { pathname } = url
   const id = pathname.startsWith(`${GUESTS_PATH}/`) ? pathname.slice(GUESTS_PATH.length + 1) : ''
-  const methods = pathname === SESSION_PATH ? ['POST', 'DELETE'] : pathname === CURRENT_PATH ? ['GET']
+  const methods = pathname === SESSION_PATH ? ['POST', 'DELETE'] : pathname === CODE_PATH ? ['POST'] : [CURRENT_PATH, CHALLENGE_PATH].includes(pathname) ? ['GET']
     : pathname === GUESTS_PATH ? ['POST'] : isOpaqueId(id) ? ['PATCH'] : []
   if (!methods.length) return problem(404, 'not_found')
   if (!methods.includes(request.method)) return problem(405, 'method_not_allowed', { Allow: methods.join(', ') })
@@ -54,19 +74,40 @@ export async function invitationApi(request: Request, url: URL, db: RsvpDatabase
 
   const repository = new RsvpRepository(db)
   try {
-    if (pathname === SESSION_PATH && request.method === 'POST') {
-      const authorization = request.headers.get('authorization') ?? ''
-      const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
-      if (!isInvitationToken(token)) return unavailable()
-      if (!(await emptyBody(request))) return invalid()
+    if (pathname === CHALLENGE_PATH) return url.search ? unavailable() : await codeChallenge(url, env)
+    if ((pathname === SESSION_PATH || pathname === CODE_PATH) && request.method === 'POST') {
+      const short = pathname === CODE_PATH
+      let lookup: string
+      if (short) {
+        if (url.search) return unavailable()
+        const config = codeConfig(url, env)
+        if (!config) return problem(503, 'code_unavailable')
+        const input = await readJson(request, 3072)
+        if (!(await allowCodeAttempt(request, url, db, env, config, input?.challenge, now))) return unavailable()
+        const code = input && exactFields(input, ['code', 'challenge']) ? normalizeShortCode(input.code) : undefined
+        lookup = await inviteHmac(config.key, 'invite-code', code ?? 'invalid')
+      } else {
+        const authorization = request.headers.get('authorization') ?? ''
+        const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
+        if (!isInvitationToken(token)) return unavailable()
+        if (!(await emptyBody(request))) return invalid()
+        lookup = await tokenHash(token)
+      }
       const credential = createToken()
       const session = { context: crypto.randomUUID(), hash: await tokenHash(credential) }
-      if (!(await repository.openSession(await tokenHash(token), session, now, now + SESSION_SECONDS * 1000))) {
+      const sessionTime = Date.now()
+      if (!(await repository.openSession(lookup, session, sessionTime, sessionTime + SESSION_SECONDS * 1000, short))) {
         return unavailable()
       }
+      const previous = await readSession(request, url)
       // Expired credentials cannot authorize requests even if housekeeping is delayed.
-      await repository.clearExpiredSessions(now).catch(() => undefined)
-      return json({ context: session.context }, 200, { 'Set-Cookie': sessionCookie(url, credential, SESSION_SECONDS) })
+      await repository.clearExpiredSessions(sessionTime).catch(() => undefined)
+      const response = json({ context: session.context }, 200, { 'Set-Cookie': sessionCookie(url, session.context, credential, SESSION_SECONDS) })
+      if (previous) {
+        await repository.closeSession(previous)
+        response.headers.append('Set-Cookie', sessionCookie(url, previous.context, '', 0, previous.legacy))
+      }
+      return response
     }
 
     const session = await readSession(request, url)
@@ -74,12 +115,20 @@ export async function invitationApi(request: Request, url: URL, db: RsvpDatabase
     if (pathname === SESSION_PATH) {
       await repository.closeSession(session)
       return new Response(null, {
-        status: 204, headers: { ...sensitiveHeaders, 'Set-Cookie': sessionCookie(url, '', 0) },
+        status: 204, headers: { ...sensitiveHeaders, 'Set-Cookie': sessionCookie(url, session.context, '', 0, session.legacy) },
       })
     }
     if (pathname === CURRENT_PATH) {
       const view = await repository.view(session, now)
-      return view ? json(view) : unavailable()
+      if (!view) return unavailable()
+      const previous = session.legacy ? sessionCredential(request, url) : undefined
+      const response = json(view)
+      // Promote a valid legacy cookie without extending the stored D1 expiry or replacing other tabs.
+      if (previous) {
+        response.headers.append('Set-Cookie', sessionCookie(url, session.context, previous.credential, SESSION_SECONDS))
+        response.headers.append('Set-Cookie', sessionCookie(url, session.context, '', 0, true))
+      }
+      return response
     }
 
     const fields = await readJson(request)

@@ -1,12 +1,13 @@
 import jsQR from 'jsqr'
 import { expect, test, type Locator } from '@playwright/test'
 import { giftFixture } from './gift-fixtures'
-import { fixture } from './rsvp-fixtures'
+import { fixture, openFixture } from './rsvp-fixtures'
 
 test('opens, decodes and copies synthetic Pix with fallback and registers an independent declaration', async ({ page, hasTouch }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { async writeText() { throw new Error('fixture denied clipboard') } } }))
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.setViewportSize({ width: 320, height: 760 })
+  await openFixture(page)
   await page.goto('/presentes')
   const gift = giftFixture('active')
   await expect(page.getByRole('heading', { name: gift.title })).toBeVisible()
@@ -26,6 +27,7 @@ test('opens, decodes and copies synthetic Pix with fallback and registers an ind
   await activate(page.getByRole('button', { name: 'Copiar Pix Copia e Cola', exact: true }))
   await expect(page.getByText(/Use a seleção para copiar manualmente/)).toBeVisible()
   await expect(page.getByLabel('Pix Copia e Cola', { exact: true })).toBeFocused()
+  await page.getByLabel('Informar meu nome').check()
   await page.getByLabel('Seu nome', { exact: true }).fill('Remetente fictício')
   const submit = page.getByRole('button', { name: 'Registrar declaração' })
   if (hasTouch) await submit.tap()
@@ -53,10 +55,10 @@ test('reuses the invitation in the same tab and offers explicit recovery for an 
   await expect(page.getByText('Declaração registrada.', { exact: true })).toBeVisible()
 
   await page.evaluate(() => sessionStorage.setItem('rsvp-session-context', crypto.randomUUID()))
-  await openGift()
-  await expect(page.getByRole('alert')).toContainText('Reabra o link do convite ou escolha informar seu nome')
-  await expect(people).toHaveCount(0)
+  await page.goto('/presentes')
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
   await expect(page.getByLabel('Seu nome', { exact: true })).toHaveCount(0)
-  await page.getByLabel('Informar meu nome').check()
-  await expect(page.getByLabel('Seu nome', { exact: true })).toBeVisible()
+  await openFixture(page)
+  await openGift()
+  await expect(page.getByLabel('Remetente do grupo')).toBeVisible()
 })

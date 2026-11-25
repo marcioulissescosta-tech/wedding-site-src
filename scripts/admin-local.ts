@@ -29,7 +29,7 @@ export function migrateLocal(state: string) {
   })
 }
 
-export async function localAdmin(state: string, port?: number, publicPort = 5173, demo?: { output: string; eventId: string; issuerPort?: number }) {
+export async function localAdmin(state: string, port?: number, publicPort = 5173, demo?: { output: string; eventId: string; issuerPort?: number; pepper: string }) {
   process.env.X_LOCAL_OBSERVABILITY = 'false'
   process.env.X_LOCAL_EXPLORER = 'false'
   if (!port) {
@@ -49,6 +49,7 @@ export async function localAdmin(state: string, port?: number, publicPort = 5173
   const bindings = {
     ADMIN_ORIGIN: origin, PUBLIC_ORIGIN: `http://${host}:${publicPort}`, ACCESS_ISSUER: issuer,
     ACCESS_JWKS_URL: issuer + certsPath, ACCESS_AUDIENCE: audience, ACCESS_ALLOWLIST: JSON.stringify(accounts),
+    INVITE_CODE_PEPPER: demo?.pepper ?? Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),
     ...(demo && { SITE_EVENT_DETAILS_APPROVED: demo.eventId, SITE_DEMO_MAP_ORIGIN: `http://${host}:${publicPort}` }),
   }
 

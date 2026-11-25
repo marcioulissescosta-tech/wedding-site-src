@@ -1,12 +1,15 @@
 import { authorizedSession } from '../public/rsvp/repository'
 import type { SubmissionIntent } from './message-input'
 import { publicGift, type GiftDatabase, type GiftStatement } from './storage'
+import type { Session } from '../public/rsvp/repository'
 
 export const switchedGift = publicGift.replaceAll('?1', '?3')
 export const validGuest = 'p.removed_at IS NULL AND p.admin_removed = 0 AND p.display_name IS NOT NULL'
 
-type Sender = { name: string } | { context: string; hash: string; guestId: string }
+type Sender = Session & ({ name: string } | { guestId: string })
 const linked = `WITH auth AS (${authorizedSession})`
+const namedFrom = `FROM auth a JOIN gifts g ON g.event_id = a.event_id
+  JOIN events e ON e.id = g.event_id WHERE g.id = ?4 AND ${switchedGift}`
 const linkedFrom = `FROM auth a JOIN gifts g ON g.event_id = a.event_id
   JOIN events e ON e.id = g.event_id JOIN guests p ON p.invitation_id = a.id
   WHERE g.id = ?4 AND p.id = ?6 AND ${validGuest} AND ${switchedGift}`
@@ -31,14 +34,14 @@ async function store(db: GiftDatabase, mutation: GiftStatement, operationId: str
 
 export function recordDeclaration(db: GiftDatabase, gift: string, operation: string, sender: Sender, now: number, intent?: SubmissionIntent) {
   const values = [intent?.receiptHash ?? null, intent?.hash ?? null] as const
-  const mutation = 'context' in sender
+  const mutation = 'guestId' in sender
     ? db.prepare(`${linked}
       INSERT INTO gift_contributions(id, gift_id, invitation_id, guest_id, sender_name, declared_at, receipt_hash, message_intent_hash)
       SELECT ?5, g.id, a.id, p.id, p.display_name, ?3, ?7, ?8 ${linkedFrom} ${match}`)
       .bind(sender.context, sender.hash, now, gift, operation, sender.guestId, ...values)
-    : db.prepare(`INSERT INTO gift_contributions(id, gift_id, sender_name, declared_at, receipt_hash, message_intent_hash)
-      SELECT ?3, g.id, ?4, ?1, ?5, ?6 FROM gifts g JOIN events e ON e.id = g.event_id
-      WHERE g.id = ?2 AND ${publicGift} ${match}`).bind(now, gift, operation, sender.name, ...values)
+    : db.prepare(`${linked} INSERT INTO gift_contributions(id, gift_id, sender_name, declared_at, receipt_hash, message_intent_hash)
+      SELECT ?5, g.id, ?6, ?3, ?7, ?8 ${namedFrom} ${match}`)
+      .bind(sender.context, sender.hash, now, gift, operation, sender.name, ...values)
   return store(db, mutation, operation, now, intent)
 }
 
@@ -47,18 +50,18 @@ const sameMessage = (body: string, mode: string, consent: string) => `NOT EXISTS
     OR (m.publication_consent_at IS NOT NULL) <> ${consent}))`
 
 export function attachDeclarationMessage(db: GiftDatabase, gift: string, operation: string, now: number, intent: SubmissionIntent,
-  session?: { context: string; hash: string; guestId: string }) {
+  session: Session & { guestId?: string }) {
   const { body, mode, consent } = intent.input!
   const values = [intent.receiptHash, body, mode, Number(consent)] as const
-  const mutation = session
+  const mutation = session.guestId
     ? db.prepare(`${linked} UPDATE gift_contributions SET receipt_hash = ?7 WHERE id = ?5
       AND (receipt_hash IS NULL OR receipt_hash = ?7) AND ${sameMessage('?8', '?9', '?10')}
       AND EXISTS (SELECT 1 ${linkedFrom} AND gift_contributions.gift_id = g.id
         AND gift_contributions.invitation_id = a.id AND gift_contributions.guest_id = p.id) RETURNING id`)
       .bind(session.context, session.hash, now, gift, operation, session.guestId, ...values)
-    : db.prepare(`UPDATE gift_contributions SET receipt_hash = ?4 WHERE id = ?3 AND gift_id = ?2
-      AND invitation_id IS NULL AND receipt_hash = ?4 AND ${sameMessage('?5', '?6', '?7')}
-      AND EXISTS (SELECT 1 FROM gifts g JOIN events e ON e.id = g.event_id WHERE g.id = ?2 AND ${publicGift}) RETURNING id`)
-      .bind(now, gift, operation, ...values)
+    : db.prepare(`${linked} UPDATE gift_contributions SET receipt_hash = ?6 WHERE id = ?5 AND gift_id = ?4
+      AND invitation_id IS NULL AND receipt_hash = ?6 AND ${sameMessage('?7', '?8', '?9')}
+      AND EXISTS (SELECT 1 ${namedFrom}) RETURNING id`)
+      .bind(session.context, session.hash, now, gift, operation, ...values)
   return store(db, mutation, operation, now, intent)
 }

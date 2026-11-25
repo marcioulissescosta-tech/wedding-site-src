@@ -79,10 +79,15 @@ const dbState = () => {
   return createFixtureRuntime(process.env.ADMIN_TEST_STATE)
 }
 
-async function publicSession(db: Parameters<typeof invitationApi>[2], token: string) {
+async function publicSession(db: Parameters<typeof invitationApi>[2], secret: string, short = false) {
   const origin = runtime().bindings.PUBLIC_ORIGIN!
-  const url = new URL(`${INVITATION_API}/session`, origin)
-  const response = await invitationApi(new Request(url, { method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}` } }), url, db)
+  const url = new URL(`${INVITATION_API}/${short ? 'code/' : ''}session`, origin)
+  const env = { INVITE_CODE_ORIGIN: origin, INVITE_CODE_DEMO: 'true', INVITE_CODE_PEPPER: runtime().bindings.INVITE_CODE_PEPPER }
+  const challengeUrl = new URL(`${INVITATION_API}/code/challenge`, origin)
+  const challenge = short ? (await (await invitationApi(new Request(challengeUrl), challengeUrl, db, env)).json() as { proof: string }).proof : undefined
+  const response = await invitationApi(new Request(url, { method: 'POST', headers: { Origin: origin,
+    ...(short ? { 'Content-Type': 'application/json' } : { Authorization: `Bearer ${secret}` }) },
+  body: short ? JSON.stringify({ code: secret, challenge }) : undefined }), url, db, env)
   const headers = new Headers({ Origin: origin })
   if (response.ok) {
     const { context } = await response.json() as { context: string }
@@ -99,7 +104,7 @@ async function publicSession(db: Parameters<typeof invitationApi>[2], token: str
   } }
 }
 
-test('issues a link once, stores only its hash and invalidates existing sessions on rotation, expiry and revocation', async () => {
+test('issues both credentials once and invalidates sessions on rotation, expiry and revocation', async () => {
   const runtimeDb = dbState()
   try {
     const db = await runtimeDb.getD1Database('DB')
@@ -112,22 +117,31 @@ test('issues a link once, stores only its hash and invalidates existing sessions
     expect(link.origin).toBe(runtime().bindings.PUBLIC_ORIGIN)
     const token = link.hash.slice(1)
     expect(isInvitationToken(token)).toBe(true)
-    const hash = await db.prepare('SELECT token_hash FROM invitations WHERE id = ?').bind(created.id).first() as { token_hash: string }
+    const hash = await db.prepare('SELECT token_hash, short_code_hash FROM invitations WHERE id = ?').bind(created.id)
+      .first<{ token_hash: string; short_code_hash: string }>()
+    if (!hash) throw new Error('Missing stored credentials.')
     expect(hash.token_hash === await tokenHash(token)).toBe(true)
+    expect(/^[a-f0-9]{64}$/.test(hash.short_code_hash) && !hash.short_code_hash.includes(created.code)).toBe(true)
     const base = `/invitations/${created.id}`
     const result = await call(base)
     const raw = await result.text()
-    expect([token, hash.token_hash].some(secret => raw.includes(secret))).toBe(false)
+    expect([token, created.code, hash.token_hash, hash.short_code_hash].some(secret => raw.includes(secret))).toBe(false)
     const guests = await (await call(`${base}/guests`)).json() as Page<AdminGuest>
     expect(guests.items).toMatchObject([{ type: 'REGISTERED', name: 'Nominal sintético', status: 'PENDING' }])
     const old = await publicSession(db, token)
+    const oldCode = await publicSession(db, created.code, true)
     expect(old.status).toBe(200)
+    expect(oldCode.status).toBe(200)
 
     const rotation = await call(`${base}/rotate`, { method: 'POST', body: { version: 1, expiresAt: null } })
     expect(rotation.status).toBe(200)
-    const rotated = new URL(((await rotation.json()) as IssuedInvitation).link).hash.slice(1)
+    const updated = await rotation.json() as IssuedInvitation
+    const rotated = new URL(updated.link).hash.slice(1)
     expect(rotated !== token && isInvitationToken(rotated)).toBe(true)
     expect((await old.current()).status).toBe(404)
+    expect((await oldCode.current()).status).toBe(404)
+    expect((await publicSession(db, created.code, true)).status).toBe(404)
+    expect((await publicSession(db, updated.code, true)).status).toBe(200)
     expect((await old.update(guests.items[0].id)).status).toBe(404)
     const live = await publicSession(db, rotated)
     expect(live.status).toBe(200)
@@ -137,14 +151,17 @@ test('issues a link once, stores only its hash and invalidates existing sessions
     expect((await call(base, { method: 'PATCH', body: { ...settings, version: 3 } })).status).toBe(409)
     const renewed = await call(`${base}/rotate`, { method: 'POST', body: { version: 3, expiresAt: settings.expiresAt } })
     expect(renewed.status).toBe(200)
-    const newToken = new URL(((await renewed.json()) as IssuedInvitation).link).hash.slice(1)
+    const replacement = await renewed.json() as IssuedInvitation
+    const newToken = new URL(replacement.link).hash.slice(1)
     const active = await publicSession(db, newToken)
     expect(active.status).toBe(200)
     expect((await call(`${base}/revoke`, { method: 'POST', body: { version: 4 } })).status).toBe(204)
     expect((await active.current()).status).toBe(404)
+    expect((await publicSession(db, replacement.code, true)).status).toBe(404)
     expect((await active.update(guests.items[0].id)).status).toBe(404)
     const audit = await (await call(`/audit?invitationId=${created.id}`)).text()
-    expect([newToken, token, rotated, hash.token_hash].some(secret => audit.includes(secret))).toBe(false)
+    expect([newToken, token, rotated, created.code, updated.code, replacement.code, hash.token_hash, hash.short_code_hash]
+      .some(secret => audit.includes(secret))).toBe(false)
     expect(audit.includes('INVITE_REVOKE')).toBe(true)
   } finally { await runtimeDb.dispose() }
 })

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { GIFTS_API, INVITED_GIFTS_API, type GiftDetail } from '../shared/gifts'
-import { INVITATION_API, RSVP_CONTEXT_HEADER } from '../shared/rsvp'
 import { checkGiftAbuse, localGiftLimit } from '../worker/gifts/abuse'
 import { pixChecksum } from '../worker/gifts/pix'
 import { giftFixture } from './gift-fixtures'
-import { databaseRuntime, fixture } from './rsvp-fixtures'
+import { databaseRuntime, fixture, sessionHeaders } from './rsvp-fixtures'
 
 const origin = 'http://127.0.0.1:4173'
 function post(path: string, data?: object, headers?: Record<string, string>) {
@@ -12,18 +11,14 @@ function post(path: string, data?: object, headers?: Record<string, string>) {
     body: data ? JSON.stringify(data) : undefined })
 }
 
-async function session(token: string) {
-  const response = await post(`${INVITATION_API}/session`, undefined, { Authorization: `Bearer ${token}` })
-  expect(response.status).toBe(200)
-  const { context } = await response.json() as { context: string }
-  return { Cookie: response.headers.get('set-cookie')!.split(';')[0], [RSVP_CONTEXT_HEADER]: context }
-}
-
 test('lists only published gifts and returns coherent approved synthetic Pix data', async () => {
-  const catalog = await (await fetch(`${origin}${GIFTS_API}/catalog`)).json() as { items: { id: string }[] }
-  expect(catalog.items.map(item => item.id)).toEqual(expect.arrayContaining([giftFixture('active').id, giftFixture('closed').id]))
+  const auth = await sessionHeaders(fixture('active').token)
+  const closed = await sessionHeaders(fixture('giftClosed').token)
+  const get = (suffix: string, headers = auth) => fetch(`${origin}${GIFTS_API}/${suffix}`, { headers })
+  const catalog = await (await get('catalog')).json() as { items: { id: string }[] }
+  expect(catalog.items.map(item => item.id)).toEqual([giftFixture('active').id])
   expect(catalog.items.map(item => item.id)).not.toContain(giftFixture('hidden').id)
-  const response = await fetch(`${origin}${GIFTS_API}/${giftFixture('active').id}`)
+  const response = await get(giftFixture('active').id)
   expect(response.headers.get('cache-control')).toBe('no-store')
   const detail = await response.json() as GiftDetail
   expect(detail.suggestedCents).toBe(12345)
@@ -33,25 +28,29 @@ test('lists only published gifts and returns coherent approved synthetic Pix dat
   expect(pixChecksum('123456789')).toBe('29B1')
   expect(code.slice(-4) === pixChecksum(code.slice(0, -4))).toBe(true)
   expect(code.includes(`0136${detail.pix!.key}`) && code.includes('5406123.45') && code.includes('62070503***')).toBe(true)
-  expect((await (await fetch(`${origin}${GIFTS_API}/${giftFixture('closed').id}`)).json() as GiftDetail).pix).toBeNull()
-  expect((await fetch(`${origin}${GIFTS_API}/${giftFixture('hidden').id}`)).status).toBe(404)
+  expect((await (await get(giftFixture('closed').id, closed)).json() as GiftDetail).pix).toBeNull()
+  expect((await get(giftFixture('closed').id)).status).toBe(404)
+  expect((await get(giftFixture('hidden').id)).status).toBe(404)
+  expect((await fetch(`${origin}${GIFTS_API}/catalog`)).status).toBe(404)
   expect((await post('/api/admin/gifts', {})).status).toBe(404)
 })
 
 test('registers independent contributions and deduplicates simultaneous retries while preserving identity and visibility', async () => {
+  const auth = await sessionHeaders(fixture('active').token)
   const path = `${GIFTS_API}/${giftFixture('active').id}/contributions`
   const first = { name: 'Declarante fictícia A', operationId: crypto.randomUUID(), challenge: null }
   const second = { name: 'Declarante fictícia B', operationId: crypto.randomUUID(), challenge: null }
-  const results = await Promise.all([post(path, first), post(path, first), post(path, second)])
+  expect((await post(path, first)).status).toBe(404)
+  const results = await Promise.all([post(path, first, auth), post(path, first, auth), post(path, second, auth)])
   for (const result of results) {
     expect(result.status).toBe(201)
     expect(await result.json()).toEqual({ status: 'DECLARED' })
   }
-  expect((await post(path, { ...first, name: 'Nome diferente' })).status).toBe(409)
-  expect((await post(path, { ...first, guestId: fixture('other').guests[0].id })).status).toBe(400)
-  expect((await post(path, { ...first, name: '  ' })).status).toBe(400)
-  expect((await post(path, { ...first, operationId: crypto.randomUUID() }, { Origin: 'https://outside.example.invalid' })).status).toBe(403)
-  expect((await post(`${GIFTS_API}/${giftFixture('hidden').id}/contributions`, first)).status).toBe(409)
+  expect((await post(path, { ...first, name: 'Nome diferente' }, auth)).status).toBe(409)
+  expect((await post(path, { ...first, guestId: fixture('other').guests[0].id }, auth)).status).toBe(400)
+  expect((await post(path, { ...first, name: '  ' }, auth)).status).toBe(400)
+  expect((await post(path, { ...first, operationId: crypto.randomUUID() }, { ...auth, Origin: 'https://outside.example.invalid' })).status).toBe(403)
+  expect((await post(`${GIFTS_API}/${giftFixture('hidden').id}/contributions`, first, auth)).status).toBe(409)
   const runtime = databaseRuntime()
   try {
     const db = await runtime.getD1Database('DB')
@@ -63,7 +62,7 @@ test('registers independent contributions and deduplicates simultaneous retries 
 
 test('uses only participants from a valid same-event invitation even after RSVP, and fails closed on revocation', async () => {
   const data = fixture('giftClosed')
-  const auth = await session(data.token)
+  const auth = await sessionHeaders(data.token)
   const base = `${INVITED_GIFTS_API}/${giftFixture('closed').id}`
   const read = await post(`${base}/senders`, { challenge: null }, auth)
   expect(read.status).toBe(200)

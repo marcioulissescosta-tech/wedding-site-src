@@ -21,7 +21,7 @@ export default defineConfig({
   },
   projects: [
     // API tests also open the local SQLite database through a separate emulator process.
-    { name: 'api', workers: 1, testMatch: ['health.spec.ts', 'rsvp.api.spec.ts', 'gifts.api.spec.ts', 'messages.api.spec.ts', 'gallery.api.spec.ts', 'content.api.spec.ts'] },
+    { name: 'api', workers: 1, testMatch: ['health.spec.ts', 'rsvp.api.spec.ts', 'gifts.api.spec.ts', 'messages.api.spec.ts', 'gallery.api.spec.ts', 'content.api.spec.ts', 'invite-code.api.spec.ts'] },
     {
       name: 'chromium',
       ...browserProject,

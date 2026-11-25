@@ -51,12 +51,12 @@ const assignments = {
 export class RsvpRepository {
   constructor(private readonly db: RsvpDatabase) {}
 
-  async openSession(invitationHash: string, session: Session, now: number, expiry: number): Promise<boolean> {
+  async openSession(invitationHash: string, session: Session, now: number, expiry: number, short = false): Promise<boolean> {
     const row = await this.db.prepare(`
       INSERT INTO invitation_sessions(context, session_hash, invitation_id, invitation_token_hash, expires_at)
       SELECT ?1, ?2, i.id, i.token_hash, min(?5, i.expires_at)
       FROM invitations i JOIN events e ON e.id = i.event_id
-      WHERE i.token_hash = ?4 AND ${availableInvitation}
+      WHERE i.${short ? 'short_code_hash' : 'token_hash'} = ?4 AND ${availableInvitation}
       RETURNING context
     `).bind(session.context, session.hash, now, invitationHash, expiry).first<{ context: string }>()
     return row !== null

@@ -21,7 +21,7 @@ const missing = () => problem(404, 'not_found')
 const invalid = () => problem(400, 'invalid_input')
 const unavailable = () => problem(404, 'invitation_unavailable')
 
-export async function publicGiftApi(request: Request, url: URL, env: GiftPublicEnv): Promise<Response> {
+export async function publicGiftApi(request: Request, url: URL, env: GiftPublicEnv, eventId: string): Promise<Response> {
   const invited = url.pathname.startsWith(`${INVITED_GIFTS_API}/`)
   const [name, subpath, ...rest] = url.pathname.slice((invited ? INVITED_GIFTS_API : GIFTS_API).length + 1).split('/')
   const db = env.DB
@@ -34,14 +34,14 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
       if (name === 'catalog' && subpath === undefined) {
         const skip = url.searchParams.get('offset') ?? '0'
         if (!/^\d{1,5}$/.test(skip) || Number(skip) > 10000 || url.searchParams.size !== Number(url.searchParams.has('offset'))) return invalid()
-        const { results } = await db.prepare(`SELECT ${giftFields} ${giftIdentity} WHERE ${publicGift}
-          ORDER BY g.sort_order, g.id LIMIT 25 OFFSET ?2`).bind(now, Number(skip)).all<Gift>()
+        const { results } = await db.prepare(`SELECT ${giftFields} ${giftIdentity} WHERE ${publicGift} AND g.event_id = ?3
+          ORDER BY g.sort_order, g.id LIMIT 25 OFFSET ?2`).bind(now, Number(skip), eventId).all<Gift>()
         return json({ items: results.slice(0, 24), hasMore: results.length > 24 })
       }
       if (url.search) return invalid()
       if (name === 'media' && subpath && isOpaqueId(subpath)) {
-        const image = await db.prepare(`SELECT m.object_key AS key ${giftIdentity} WHERE ${publicGift} AND m.id = ?2`)
-          .bind(now, subpath).first<{ key: string }>()
+        const image = await db.prepare(`SELECT m.object_key AS key ${giftIdentity} WHERE ${publicGift} AND m.id = ?2 AND g.event_id = ?3`)
+          .bind(now, subpath, eventId).first<{ key: string }>()
         if (!image) return missing()
         if (!env.GIFT_MEDIA) return problem(503, 'temporarily_unavailable')
         const object = await env.GIFT_MEDIA.get(image.key)
@@ -50,7 +50,7 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
       if (isOpaqueId(name) && subpath === undefined) {
         const row = await db.prepare(`SELECT ${giftFields}, x.key_uuid, x.receiver, x.city, x.test_only
           ${giftIdentity} LEFT JOIN gift_pix x ON x.event_id = e.id AND x.published = 1 AND x.test_only = ?3
-          WHERE ${publicGift} AND g.id = ?2`).bind(now, name, loopback(url) ? 1 : 0)
+          WHERE ${publicGift} AND g.id = ?2 AND g.event_id = ?4`).bind(now, name, loopback(url) ? 1 : 0, eventId)
           .first<Gift & { key_uuid: string | null; receiver: string | null; city: string | null; test_only: number }>()
         if (!row) return missing()
         const { key_uuid, receiver, city, test_only, ...gift } = row
@@ -79,9 +79,9 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
     if (enhanced && !intent) return invalid()
     const abuse = await checkGiftAbuse(request, url, db, env, senders ? 'gift_sender' : 'gift_submit', fields.challenge, now)
     if (abuse) return problem(abuse, abuse === 429 ? 'rate_limited' : abuse === 403 ? 'challenge_denied' : 'protection_unavailable')
+    const session = await readSession(request, url)
+    if (!session) return unavailable()
     if (invited) {
-      const session = await readSession(request, url)
-      if (!session) return unavailable()
       if (senders) {
         const { results } = await db.prepare(`WITH auth AS (${authorizedSession})
           SELECT p.id, p.display_name AS name FROM auth a JOIN gifts g ON g.event_id = a.event_id
@@ -99,11 +99,11 @@ export async function publicGiftApi(request: Request, url: URL, env: GiftPublicE
         : await recordDeclaration(db, name, operation as string, sender, now, intent)
       return registered ? declared(Boolean(intent?.input)) : unavailable()
     }
-    if (attach) return await attachDeclarationMessage(db, name, operation as string, now, intent!)
+    if (attach) return await attachDeclarationMessage(db, name, operation as string, now, intent!, session)
       ? declared(true) : problem(409, 'declaration_unavailable')
     const visitor = guestName(fields.name)
     if (!visitor) return invalid()
-    const inserted = await recordDeclaration(db, name, operation as string, { name: visitor }, now, intent)
+    const inserted = await recordDeclaration(db, name, operation as string, { ...session, name: visitor }, now, intent)
     return inserted ? declared(Boolean(intent?.input)) : problem(409, 'declaration_unavailable')
   } catch { return problem(503, 'temporarily_unavailable') }
 }

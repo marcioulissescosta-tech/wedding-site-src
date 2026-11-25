@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { MAX_GUEST_NAME, RSVP_STATUSES, type Guest, type GuestChange, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
-import { changeGuest, leaveInvitation, loadInvitation, RsvpError, saveGuest } from './client'
+import { changeGuest, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError, saveGuest } from './client'
 
 const labels: Record<RsvpStatus, string> = {
   PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado',
@@ -8,6 +8,7 @@ const labels: Record<RsvpStatus, string> = {
 
 const messages: Record<string, string> = {
   invitation_unavailable: 'Convite indisponível. Abra o link original enviado pelos noivos ou entre em contato com eles.',
+  code_unavailable: 'A entrada por código está indisponível. Você pode usar o link original do convite.',
   rsvp_closed: 'O prazo para confirmar presença terminou. Para alterar uma resposta, fale com os noivos.',
   attendee_limit: 'O limite de presenças confirmadas do grupo foi atingido.',
   additional_limit: 'Todas as vagas adicionais estão ocupadas.',
@@ -85,6 +86,9 @@ export function RsvpPanel() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [newName, setNewName] = useState('')
+  const [shortCode, setShortCode] = useState('')
+  const codeField = useRef<HTMLInputElement>(null)
+  const challenge = useRef<HTMLDivElement>(null)
   const privatePanel = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
 
@@ -105,13 +109,22 @@ export function RsvpPanel() {
     }
     const hide = () => privatePanel.current?.setAttribute('hidden', '')
     const restore = (event: PageTransitionEvent) => { if (event.persisted) reload() }
+    const switchLink = () => {
+      if (!window.location.hash || window.location.hash === '#conteudo') return
+      prepareInvitationEntry()
+      setNotice('')
+      setView(null)
+      reload()
+    }
     reload()
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', restore)
+    window.addEventListener('hashchange', switchLink)
     return () => {
       active = false
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', restore)
+      window.removeEventListener('hashchange', switchLink)
     }
   }, [])
 
@@ -146,6 +159,24 @@ export function RsvpPanel() {
     if (await mutate(() => saveGuest(newName), 'Acompanhante cadastrado. A resposta está pendente.')) setNewName('')
   }
 
+  async function enter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy.current || !challenge.current) return
+    busy.current = true
+    setPending(true)
+    setError('')
+    try {
+      setView(await enterShortCode(shortCode, challenge.current))
+      setShortCode('')
+    } catch (failure) {
+      setError(errorCode(failure))
+      codeField.current?.focus()
+    } finally {
+      setPending(false)
+      busy.current = false
+    }
+  }
+
   const guestList = (type: Guest['type']) => view?.guests.filter(guest => guest.type === type).map((guest, index) => (
     <GuestCard key={`${guest.id}-${guest.version}`} guest={guest} number={index + 1} readOnly={view.readOnly} pending={pending} mutate={mutate} />
   ))
@@ -155,7 +186,17 @@ export function RsvpPanel() {
       {loading && <p role="status">Carregando convite…</p>}
       {error && <p className="rsvp-message" role="alert">{messages[error] ?? messages.temporarily_unavailable}</p>}
       {notice && <p className="rsvp-message" role="status">{notice}</p>}
-      {!loading && !view && !error && <div className="content-panel"><p>Abra o link individual enviado pelos noivos para consultar seu grupo e responder por cada participante.</p></div>}
+      {!loading && !view && <div className="content-panel">
+        <p>Digite o código de oito caracteres ou abra o link individual enviado pelos noivos.</p>
+        <form className="rsvp-form" onSubmit={event => void enter(event)}>
+          <label htmlFor="invite-code">Código do convite</label>
+          <input ref={codeField} id="invite-code" value={shortCode} onChange={event => setShortCode(event.target.value)} required
+            autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" maxLength={32}
+            placeholder="XXXX-XXXX" readOnly={pending} />
+          <div ref={challenge} />
+          <button className="rsvp-button" disabled={pending}>{pending ? 'Acessando…' : 'Acessar convite'}</button>
+        </form>
+      </div>}
       {!loading && view && (
         <>
           <section className="content-panel" aria-labelledby="rsvp-grupo">

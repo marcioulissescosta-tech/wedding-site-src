@@ -10,7 +10,7 @@ import { GalleryAdmin } from './GalleryAdmin'
 import { SiteContentAdmin } from './SiteContentAdmin'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
-  | { type: 'link'; value: string }
+  | { type: 'link'; value: IssuedInvitation }
 
 interface OperationProps { revision: number; pending: boolean; run: Run; confirm: Confirm }
 
@@ -88,7 +88,7 @@ function Participants({ invite, revision, pending, run, confirm }: OperationProp
 }
 
 function InvitationDetails({ id, events, link, ...ops }: OperationProps & {
-  id: string; events: EventOption[]; link: (value: string) => void
+  id: string; events: EventOption[]; link: (value: IssuedInvitation) => void
 }) {
   const base = `/invitations/${id}`
   const { data, error } = useQuery<AdminInvitation>(base, ops.revision)
@@ -105,12 +105,12 @@ function InvitationDetails({ id, events, link, ...ops }: OperationProps & {
         {data.state === 'EXPIRED' && <div className="field"><label htmlFor="new-expiry">Nova expiração para rotacionar (ISO)</label>
           <input id="new-expiry" ref={rotationField} maxLength={30} /></div>}
         <div className="actions">
-          <button disabled={ops.pending} onClick={() => ops.confirm('Rotacionar link?', 'O link atual e as sessões dos convidados serão invalidados.', async () => {
+          <button disabled={ops.pending} onClick={() => ops.confirm('Rotacionar link?', 'O link, o código atual e as sessões dos convidados serão invalidados. Use esta opção também para reemitir um convite antigo.', async () => {
             await ops.run(async () => {
               const response = await request(`${base}/rotate`, 'POST', { version: data.version, expiresAt: rotationField.current?.value || null })
-              link(((await response.json()) as IssuedInvitation).link)
+              link(await response.json() as IssuedInvitation)
             }, 'Link rotacionado.')
-          })}>Rotacionar link</button>
+          })}>Rotacionar link e código</button>
           <button disabled={ops.pending} onClick={() => ops.confirm('Revogar convite?', 'O grupo perderá imediatamente o acesso por esse convite.', async () => {
             await ops.run(async () => { await request(`${base}/revoke`, 'POST', { version: data.version }) }, 'Convite revogado.')
           })}>Revogar convite</button>
@@ -159,7 +159,7 @@ export function AdminApp() {
 
   useEffect(() => {
     function clearOnLeave() {
-      for (const field of document.querySelectorAll<HTMLTextAreaElement>('#issued-link, #issued-invitation-text')) field.value = ''
+      for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('#issued-link, #issued-code, #issued-invitation-text')) field.value = ''
       document.getElementById('root')?.setAttribute('hidden', '')
       setModal(undefined)
     }
@@ -182,7 +182,7 @@ export function AdminApp() {
     finally { revise(value => value + 1); setPending(false); busy.current = false }
   }
   const confirm: Confirm = (title, description, action) => setModal({ type: 'confirm', title, description, action })
-  const showLink = (value: string) => setModal({ type: 'link', value })
+  const showLink = (value: IssuedInvitation) => setModal({ type: 'link', value })
   const exportResponses = () => confirm('Exportar respostas?', 'O CSV contém dados de convidados. Guarde-o em local autorizado.', async () => {
     await run(async () => {
       const response = await request('/export', 'POST', { q: filter, invitationId: exportGroup && selected ? selected : null, status: exportStatus || null })
@@ -225,7 +225,7 @@ export function AdminApp() {
         {events.data?.length === 0 && <p>Configuração de evento pendente.</p>}
         {!!events.data?.length && <InvitationForm events={events.data} pending={pending} submit={body => run(async () => {
           const response = await request('/invitations', 'POST', body)
-          showLink(((await response.json()) as IssuedInvitation).link)
+          showLink(await response.json() as IssuedInvitation)
         }, 'Convite criado.')} />}
       </section>
       <section className="panel" aria-labelledby="deadline-title"><h2 id="deadline-title">Prazo do RSVP</h2>
@@ -252,17 +252,22 @@ export function AdminApp() {
         <button className="primary" onClick={() => { setModal(undefined); void modal.action() }}>Confirmar</button></div>
     </Dialog>}
     {modal?.type === 'link' && <Dialog key="link" title="Link do convite" close={() => setModal(undefined)}>
-      <p>Copie o link para compartilhar com o grupo. Ele estará disponível apenas nesta janela.</p>
-      <div className="field"><label htmlFor="issued-link">Link de acesso</label><textarea id="issued-link" readOnly value={modal.value} rows={3} /></div>
+      <p>Compartilhe o link ou o código somente com o grupo. Ambos aparecem apenas nesta janela.</p>
+      <div className="field"><label htmlFor="issued-link">Link de acesso</label><textarea id="issued-link" readOnly value={modal.value.link} rows={3} /></div>
+      <div className="field"><label htmlFor="issued-code">Código do convite</label><input id="issued-code" readOnly value={modal.value.code} /></div>
       <div className="actions"><button onClick={() => {
         const field = document.getElementById('issued-link') as HTMLTextAreaElement
         field.focus(); field.select()
-        void navigator.clipboard?.writeText(modal.value).catch(() => undefined)
-      }}>Copiar ou selecionar link</button><button className="primary" onClick={() => setModal(undefined)}>Fechar link</button></div>
+        void navigator.clipboard?.writeText(modal.value.link).catch(() => undefined)
+      }}>Copiar ou selecionar link</button><button onClick={() => {
+        const field = document.getElementById('issued-code') as HTMLInputElement
+        field.focus(); field.select()
+        void navigator.clipboard?.writeText(modal.value.code).catch(() => undefined)
+      }}>Copiar ou selecionar código</button><button className="primary" onClick={() => setModal(undefined)}>Fechar link</button></div>
       <details>
         <summary>Texto para envio manual</summary>
         <div className="field"><label htmlFor="issued-invitation-text">Mensagem de convite</label>
-          <textarea id="issued-invitation-text" readOnly rows={4} value={['Olá! Você recebeu um convite para o casamento de Luzia e Marcio. Abra o link para consultar seu convite e responder.', modal.value].join('\n\n')} />
+          <textarea id="issued-invitation-text" readOnly rows={5} value={['Olá! Você recebeu um convite para o casamento de Luzia e Marcio. Abra o link ou digite o código na página Meu convite.', modal.value.link, `Código ${modal.value.code}`].join('\n\n')} />
         </div>
         <button onClick={() => {
           const field = document.getElementById('issued-invitation-text') as HTMLTextAreaElement

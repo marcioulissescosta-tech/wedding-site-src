@@ -1,5 +1,39 @@
 import { useEffect, useState } from 'react'
 import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryContent } from '../shared/siteContent'
+import { invitationFetch } from './rsvp/client'
+
+export function useInvitationData<T>(path: string) {
+  const [state, setState] = useState<{ status: 'loading' | 'denied' | 'error' } | { status: 'allowed'; data: T }>({ status: 'loading' })
+  useEffect(() => {
+    let pending: AbortController | undefined
+    function refresh() {
+      pending?.abort()
+      const request = new AbortController()
+      pending = request
+      void invitationFetch(path, { signal: request.signal }).then(async response => {
+        if (!response.ok) {
+          if (!request.signal.aborted) setState({ status: response.status === 404 ? 'denied' : 'error' })
+          return
+        }
+        const data = await response.json() as T
+        if (!request.signal.aborted) setState({ status: 'allowed', data })
+      }).catch(() => { if (!request.signal.aborted) setState({ status: 'error' }) })
+    }
+    function hide() { pending?.abort(); setState({ status: 'loading' }) }
+    function visible() { if (!document.hidden) refresh() }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', visible)
+    refresh()
+    return () => {
+      pending?.abort()
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [path])
+  return state
+}
 
 export function useSiteContent() {
   const [site, setSite] = useState<SiteContent>({})

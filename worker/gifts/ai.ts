@@ -88,7 +88,7 @@ async function generate(provider: MessageGenerationService, tone: MessageTone) {
   finally { cancel() }
 }
 
-export async function suggestGiftMessage(request: Request, url: URL, env: Env, fake?: MessageGenerationService, verify?: typeof fetch) {
+export async function suggestGiftMessage(request: Request, url: URL, env: Env, eventId: string, fake?: MessageGenerationService, verify?: typeof fetch) {
   if (request.method !== 'POST') return problem(405, 'method_not_allowed', { Allow: 'POST' })
   if (url.search || request.headers.get('origin') !== url.origin) return problem(403, 'request_denied')
   try {
@@ -103,8 +103,8 @@ export async function suggestGiftMessage(request: Request, url: URL, env: Env, f
     const now = Date.now()
     const blocked = await checkGiftAbuse(request, url, env.DB, env, 'gift_ai', input.challenge, now, verify)
     if (blocked) return problem(blocked, blocked === 429 ? 'suggestion_limit' : 'suggestion_unavailable')
-    if (!await env.DB.prepare(`SELECT g.id FROM gifts g JOIN events e ON e.id = g.event_id WHERE g.id = ?2 AND ${publicGift}`)
-      .bind(now, input.giftId).first()) return problem(404, 'not_found')
+    if (!await env.DB.prepare(`SELECT g.id FROM gifts g JOIN events e ON e.id = g.event_id WHERE g.id = ?2 AND g.event_id = ?3 AND ${publicGift}`)
+      .bind(now, input.giftId, eventId).first()) return problem(404, 'not_found')
     const day = Math.floor(now / dayMs)
     const source = loopback(url) ? 'loopback' : request.headers.get('CF-Connecting-IP')
     if (!source) return problem(403, 'request_denied')

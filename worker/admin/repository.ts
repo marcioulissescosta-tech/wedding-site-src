@@ -66,6 +66,7 @@ export class AdminRepository {
       return results.at(-1)?.results[0]?.result === 'SUCCESS'
     } catch (error) {
       const knownConstraint = error instanceof Error && error.message.includes('rsvp_')
+      if (isShortCodeCollision(error)) throw error
       // An aborted transaction leaves no success entry. Record only a minimized outcome.
       await this.audit(action, target, knownConstraint ? 'REJECTED' : 'FAILED').first().catch(() => undefined)
       throw error
@@ -110,12 +111,12 @@ export class AdminRepository {
     return page(results, limit)
   }
 
-  async create(id: string, eventId: string, fields: InviteFields, names: string[], hash: string) {
+  async create(id: string, eventId: string, fields: InviteFields, names: string[], hash: string, codeHash: string) {
     // The audit INSERT is unconditional only after the invitation and all nominal rows succeed.
     const statements = [this.bind(`INSERT INTO invitations(id, event_id, group_name, token_hash, state, expires_at,
-      max_attendees, max_additional_guests) VALUES (?2, (SELECT e.id FROM events e WHERE e.id = ?3 AND ${writableEvent}),
-        ?4, ?5, 'ACTIVE', ?6, ?7, ?8)`, this.now, id, eventId, fields.groupName, hash, fields.expiresAt,
-    fields.maxAttendees, fields.maxAdditionalGuests), ...names.map(name => this.bind(`INSERT INTO guests(id, invitation_id,
+      max_attendees, max_additional_guests, short_code_hash) VALUES (?2, (SELECT e.id FROM events e WHERE e.id = ?3 AND ${writableEvent}),
+        ?4, ?5, 'ACTIVE', ?6, ?7, ?8, ?9)`, this.now, id, eventId, fields.groupName, hash, fields.expiresAt,
+    fields.maxAttendees, fields.maxAdditionalGuests, codeHash), ...names.map(name => this.bind(`INSERT INTO guests(id, invitation_id,
       display_name, guest_type, rsvp_status, created_at, updated_at) VALUES (?, ?, ?, 'REGISTERED', 'PENDING', ?, ?)`,
     crypto.randomUUID(), id, name, this.now, this.now))]
     return this.write('INVITE_CREATE', { id, invitationId: id, eventId }, statements, 'SUCCESS')
@@ -129,11 +130,11 @@ export class AdminRepository {
     fields.expiresAt, fields.maxAttendees, fields.maxAdditionalGuests)])
   }
 
-  rotate(id: string, version: number, hash: string, expiry: number | null) {
+  rotate(id: string, version: number, hash: string, expiry: number | null, codeHash: string) {
     return this.write('INVITE_ROTATE', { id, invitationId: id }, [this.bind(`UPDATE invitations SET token_hash = ?4,
-      expires_at = coalesce(?5, expires_at), admin_version = admin_version + 1
-      WHERE id = ?2 AND admin_version = ?3 AND state = 'ACTIVE' AND coalesce(?5, expires_at) > ?1
-        AND id IN (${writableInvite})`, this.now, id, version, hash, expiry)])
+      expires_at = coalesce(?5, expires_at), short_code_hash = ?6, admin_version = admin_version + 1
+      WHERE id = ?2 AND admin_version = ?3 AND state = 'ACTIVE' AND coalesce(?5, expires_at) > ?1 AND short_code_hash IS NOT ?6
+        AND id IN (${writableInvite})`, this.now, id, version, hash, expiry, codeHash)])
   }
 
   revoke(id: string, version: number) {
@@ -212,3 +213,6 @@ export class AdminRepository {
     }
   }
 }
+
+export const isShortCodeCollision = (error: unknown) => error instanceof Error
+  && error.message.includes('UNIQUE constraint failed: invitations.short_code_hash')

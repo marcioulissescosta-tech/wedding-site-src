@@ -21,7 +21,8 @@ O diálogo que exibe um link recém-emitido ou rotacionado oferece um texto pron
 
 | Rota | Uso |
 |---|---|
-| `GET /api/content/site` | Snapshot das seções aprovadas no evento selecionado e ativo. Seção ausente usa os placeholders públicos. Resposta `no-store`. |
+| `GET /api/content/site` | Projeção pública de início e história aprovados para o evento selecionado e ativo. Resposta `no-store`. |
+| `GET /api/content/invited` | Projeção de evento, hospedagem e FAQ aprovados. Exige sessão válida do evento selecionado. A interface usa placeholders após autorizar o acesso. [Regras de acesso](acesso-convites.md). |
 | `GET/POST /api/admin/content/selection` | Consultar e selecionar o evento público. O POST exige `eventId`, `revision` e `approve: true`. |
 | `GET/PATCH/DELETE /api/admin/content/:eventId/:section` | Ler estado, salvar `{ revision, draft }` e retirar com `{ revision }`. Uma seção inédita tem revisão zero. |
 | `GET /api/admin/content/:eventId/:section/preview?revision=N` | Prévia autenticada da revisão salva. |

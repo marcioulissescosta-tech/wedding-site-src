@@ -1,12 +1,15 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { GIFT_AI_API } from '../shared/messages'
 import { giftFixture } from './gift-fixtures'
+import { openFixture } from './rsvp-fixtures'
 
 test('reviews or discards suggestions, falls back to writing, and explicitly submits the edited text', async ({ page, hasTouch }) => {
   const activate = (target: Locator) => hasTouch ? target.tap() : target.click()
   await page.setViewportSize({ width: 320, height: 760 })
+  await openFixture(page)
   await page.goto('/presentes')
   await activate(page.getByRole('button', { name: `Ver presente ${giftFixture('active').title}` }))
+  await page.getByLabel('Informar meu nome').check()
   const message = page.getByLabel('Mensagem de votos (opcional)', { exact: true })
   const consent = page.getByRole('checkbox', { name: /Autorizo a publicação/ })
   await expect(message).toBeVisible()

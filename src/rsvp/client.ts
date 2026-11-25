@@ -2,9 +2,11 @@ import {
   INVITATION_API, INVITATION_PAGE, RSVP_CONTEXT_HEADER, invitationEntryToken, isInvitationToken, isOpaqueId,
   type GuestChange, type InvitationView,
 } from '../../shared/rsvp'
+import { giftChallenge } from '../gifts/challenge'
 
 const contextKey = 'rsvp-session-context'
 export function invitationContext(): string | undefined {
+  if (context) return context
   try {
     const saved = sessionStorage.getItem(contextKey)
     return saved && isOpaqueId(saved) ? saved : undefined
@@ -38,7 +40,7 @@ export function prepareInvitationEntry() {
   if (pathToken || hasInvitationFragment) {
     entryToken = pathToken ?? hash.slice(1)
     history.replaceState(null, '', INVITATION_PAGE)
-    rememberContext()
+    if (window.opener) rememberContext()
   } else if (pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
     if (search) history.replaceState(null, '', INVITATION_PAGE + hash)
     try {
@@ -50,21 +52,38 @@ export function prepareInvitationEntry() {
   }
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<Response> {
+export function invitationFetch(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers)
-  if (context) headers.set(RSVP_CONTEXT_HEADER, context)
-  const response = await fetch(`${INVITATION_API}${path}`, {
+  const current = invitationContext()
+  if (current) headers.set(RSVP_CONTEXT_HEADER, current)
+  return fetch(path, {
     ...options, headers, mode: 'same-origin', credentials: 'same-origin',
     // Only the origin is sent to our API. Firefox/WebKit null the Origin header
     // on same-origin writes when the request policy is no-referrer.
     cache: 'no-store', redirect: 'error', referrerPolicy: 'origin',
   })
+}
+
+async function request(path: string, options: RequestInit = {}): Promise<Response> {
+  const response = await invitationFetch(`${INVITATION_API}${path}`, options)
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as { error?: string }
-    if (problem.error === 'invitation_unavailable') rememberContext()
+    if (path === '/current' && problem.error === 'invitation_unavailable') rememberContext()
     throw new RsvpError(problem.error ?? 'temporarily_unavailable')
   }
   return response
+}
+
+export async function enterShortCode(code: string, widget: HTMLElement): Promise<InvitationView | null> {
+  const config = await (await request('/code/challenge')).json() as
+    { mode: 'demo'; proof: string } | { mode: 'turnstile'; siteKey: string }
+  const challenge = config.mode === 'demo' ? config.proof : await giftChallenge(config, widget, 'invite_code')
+  const response = await request('/code/session', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, challenge }),
+  })
+  rememberContext(((await response.json()) as { context: string }).context)
+  exchange = undefined
+  return loadInvitation()
 }
 
 async function exchangeToken(token: string): Promise<void> {
@@ -78,7 +97,10 @@ async function exchangeToken(token: string): Promise<void> {
 
 export async function loadInvitation(): Promise<InvitationView | null> {
   if (entryToken !== undefined) {
-    exchange = exchangeToken(entryToken)
+    exchange = exchangeToken(entryToken).catch(error => {
+      rememberContext()
+      throw error
+    }).finally(() => { exchange = undefined })
     entryToken = undefined
   }
   await exchange

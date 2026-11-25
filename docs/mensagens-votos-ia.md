@@ -1,5 +1,7 @@
 # Mensagens de votos, consentimento e IA
 
+O mural e as sugestões de IA exigem sessão válida do evento. A página pública **Privacidade** permite retirar consentimento mediante comprovante e desafio. [Regras de acesso](acesso-convites.md).
+
 O HANDOFF-006 implementa RF-018 e RF-019, alinhados às DEC-014 a DEC-017 do SDD `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. A opção de consentimento inicia desmarcada. Uma contribuição pode ter uma mensagem de até 500 caracteres. A confirmação humana envia o texto final e a opção de consentimento ao D1. A sugestão permanece no navegador até essa confirmação.
 
 ## Desenvolvimento local
