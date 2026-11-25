@@ -1,11 +1,18 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
+import { ACCESS_ASSERTION_HEADER, type AdminInvitation, type Page } from '../../shared/admin'
 import { isInvitationToken } from '../../shared/rsvp'
-import { fixture, runtime } from './helpers'
+import { call, fixture, runtime } from './helpers'
+
+test.use({ timezoneId: 'Asia/Tokyo' })
 
 test('manages a group and RSVP with keyboard or touch and responsive forms', async ({ page, hasTouch }, info) => {
   const { origin, credentials } = runtime()
   const synthetic = fixture(info.project.name)
+  const reads: string[] = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (request.method() === 'GET' && (/^\/api\/admin\/invitations\/[^/]+\/guests$/.test(url.pathname) || url.pathname === '/api/admin/audit')) reads.push(url.pathname + url.search)
+  })
   await page.route(url => url.origin === origin, route => route.continue({
     headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
   }))
@@ -14,6 +21,8 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await page.goto(origin)
   await expect(page.getByRole('heading', { name: 'Administração do casamento' })).toBeVisible()
   await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Abrir grupo/ }).first()).toBeVisible()
+  expect(reads).toEqual([])
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Pular para o painel' })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -24,13 +33,18 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   const create = page.getByRole('region', { name: 'Novo convite' })
   await create.getByLabel('Evento', { exact: true }).selectOption(synthetic.eventId)
   await create.getByLabel('Nome do grupo').fill(groupName)
-  await create.getByLabel('Expiração do convite (ISO)').fill('data inválida')
+  await expect(create.getByLabel('Fuso da expiração')).toHaveValue('America/Sao_Paulo')
+  await create.getByLabel('Data de expiração').fill('2030-03-10')
+  await create.getByLabel('Horário de expiração').fill('02:30')
+  await create.getByLabel('Fuso da expiração').selectOption('America/New_York')
   await create.getByLabel('Limite de presenças').fill('1')
   await create.getByLabel('Vagas adicionais').fill('1')
   await create.getByLabel('Participantes nominais (um nome por linha)').fill('Nominal síntese A\nNominal síntese B')
   await activate(create.getByRole('button', { name: 'Criar convite' }))
-  await expect(page.getByRole('alert')).toContainText('Confira os valores')
-  await create.getByLabel('Expiração do convite (ISO)').fill(new Date(Date.now() + 3_600_000).toISOString())
+  await expect(create.getByRole('alert')).toContainText('Esse horário não existe')
+  await create.getByLabel('Data de expiração').fill('2032-02-29')
+  await create.getByLabel('Horário de expiração').fill('23:59')
+  await create.getByLabel('Fuso da expiração').selectOption('America/Sao_Paulo')
   await activate(create.getByRole('button', { name: 'Criar convite' }))
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -46,13 +60,48 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await activate(dialog.getByRole('button', { name: 'Fechar link' }))
   await expect(page.getByLabel('Link de acesso')).toHaveCount(0)
   await expect(page.getByLabel('Código do convite')).toHaveCount(0)
+  const { items } = await (await call(`/invitations?q=${encodeURIComponent(groupName)}`)).json() as Page<AdminInvitation>
+  const invitation = items[0]
+  expect(new Date(invitation.expiresAt).toISOString()).toBe('2032-03-01T02:59:00.000Z')
 
   await page.getByLabel('Buscar grupo').fill(groupName)
   await activate(page.getByRole('button', { name: 'Buscar', exact: true }))
-  await activate(page.getByRole('button', { name: `Abrir grupo ${groupName}` }))
-  const detail = page.getByRole('region', { name: 'Editar grupo' })
+  const toggle = page.getByRole('button', { name: new RegExp(`grupo ${groupName}`) })
+  const detail = page.locator(`#group-${invitation.id}`)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(detail.getByRole('button', { name: 'Editar grupo' })).toHaveCount(0)
+  await activate(toggle)
   await expect(detail.getByRole('heading', { name: 'Participantes e RSVP' })).toBeVisible()
-  await expect(detail.getByRole('heading', { name: 'Editar grupo' })).toBeFocused()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(detail.getByText(/Nominal síntese A/)).toBeVisible()
+  expect(reads.every(path => path.startsWith(`/api/admin/invitations/${invitation.id}/guests`))).toBe(true)
+  await activate(toggle)
+  await expect(detail.getByRole('button', { name: 'Editar grupo' })).toHaveCount(0)
+  await expect(toggle).toBeFocused()
+  await activate(toggle)
+  const edit = detail.getByRole('button', { name: 'Editar grupo' })
+  await activate(edit)
+  await expect(dialog.getByRole('heading')).toHaveText('Editar grupo')
+  await expect(dialog.getByLabel('Nome do grupo')).toBeFocused()
+  await expect(dialog.getByLabel('Data de expiração')).toHaveValue('2032-02-29')
+  await expect(dialog.getByLabel('Horário de expiração')).toHaveValue('23:59')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await activate(edit)
+  await dialog.getByLabel('Nome do grupo').fill(`${groupName} revisado`)
+  expect((await call(`/invitations/${invitation.id}`, { method: 'PATCH', body: { groupName, version: invitation.version,
+    expiresAt: new Date(invitation.expiresAt).toISOString(), maxAttendees: 1, maxAdditionalGuests: 1 } })).status).toBe(204)
+  await activate(dialog.getByRole('button', { name: 'Salvar convite' }))
+  await expect(dialog.getByRole('alert')).toContainText('A alteração foi recusada')
+  await expect(dialog.getByLabel('Nome do grupo')).toHaveValue(`${groupName} revisado`)
+  await activate(dialog.getByRole('button', { name: 'Carregar versão atual' }))
+  await expect(dialog.getByRole('status')).toContainText('Versão atual carregada')
+  await expect(dialog.getByLabel('Nome do grupo')).toHaveValue(`${groupName} revisado`)
+  await activate(dialog.getByRole('button', { name: 'Salvar convite' }))
+  await expect(dialog).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await expect(page.getByRole('button', { name: `Recolher grupo ${groupName} revisado` })).toBeVisible()
   for (const width of [320, 375, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -88,5 +137,35 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   const download = page.waitForEvent('download')
   await activate(dialog.getByRole('button', { name: 'Confirmar' }))
   expect((await download).suggestedFilename()).toBe('rsvp.csv')
-  await expect(page.getByRole('region', { name: 'Auditoria' }).getByRole('heading', { name: 'INVITE_ROTATE' }).first()).toBeVisible()
+  const audit = page.getByRole('region', { name: 'Auditoria' })
+  expect(reads.some(path => path.startsWith('/api/admin/audit'))).toBe(false)
+  await activate(audit.getByRole('button', { name: 'Abrir auditoria' }))
+  await audit.getByLabel('Apenas o grupo aberto').check()
+  await audit.getByLabel('Origem do registro').selectOption('ADMIN')
+  await expect(audit.getByRole('heading', { name: 'INVITE_ROTATE' }).first()).toBeVisible()
+  expect(reads.some(path => path.startsWith('/api/admin/audit') && path.includes('source=ADMIN') && path.includes(`invitationId=${invitation.id}`))).toBe(true)
+  await activate(audit.getByRole('button', { name: 'Fechar auditoria' }))
+  await expect(audit.getByLabel('Origem do registro')).toHaveCount(0)
+
+  const current = await (await call(`/invitations/${invitation.id}`)).json() as AdminInvitation
+  expect((await call(`/invitations/${invitation.id}`, { method: 'PATCH', body: { groupName: current.groupName, version: current.version,
+    expiresAt: new Date(Date.now() - 60_000).toISOString(), maxAttendees: 1, maxAdditionalGuests: 1 } })).status).toBe(204)
+  // Collapse and open after refreshing the list, just as another administrator would.
+  await activate(page.getByRole('button', { name: `Recolher grupo ${groupName} revisado` }))
+  await page.getByLabel('Estado do convite').selectOption('EXPIRED')
+  const expired = page.getByRole('button', { name: `Abrir grupo ${groupName} revisado` })
+  await expect(expired).toContainText('Expirado')
+  await activate(expired)
+  await activate(detail.getByRole('button', { name: 'Rotacionar link' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Rotacionar convite expirado')
+  await expect(dialog.getByLabel('Fuso da expiração')).toHaveValue('America/Sao_Paulo')
+  await dialog.getByLabel('Fuso da expiração').selectOption('UTC')
+  await dialog.getByLabel('Data de expiração').fill('2033-01-01')
+  await dialog.getByLabel('Horário de expiração').fill('01:40')
+  await activate(dialog.getByRole('button', { name: 'Confirmar rotação' }))
+  await expect(dialog.getByRole('heading')).toHaveText('Link do convite')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(/grupo aberto saiu desta página/)).toBeVisible()
+  const renewed = await (await call(`/invitations/${invitation.id}`)).json() as AdminInvitation
+  expect(new Date(renewed.expiresAt).toISOString()).toBe('2033-01-01T01:40:00.000Z')
 })

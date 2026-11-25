@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket } from '../rsvp-fixtures.ts'
-import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, demoGroups, rsvpDemoGroups } from './constants.ts'
+import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, adminDemoEvents, adminDemoGroups, demoGroups, rsvpDemoGroups } from './constants.ts'
 import { abstractImage, imageHeight, imageWidth } from './image.ts'
 import { createShortCode, inviteHmac, normalizeShortCode } from '../../worker/public/rsvp/security.ts'
 import type { RsvpStatus } from '../../shared/rsvp.ts'
@@ -112,7 +112,7 @@ async function invitationFixtures(db: Database, state: string, now: number, exis
   const pepper = demoPepper(state)
   const entries = shortcuts(state, '')
   const codes = demoCodes(state)
-  const additions = new Set<string>(rsvpDemoGroups.map(group => group.code))
+  const additions = new Set<string>([...rsvpDemoGroups, ...adminDemoGroups].map(group => group.code))
   const statements: ReturnType<Database['prepare']>[] = []
   for (const entry of entries) {
     const id = uuid(entry.code)
@@ -140,13 +140,30 @@ async function invitationFixtures(db: Database, state: string, now: number, exis
   return statements
 }
 
+function adminEventFixtures(db: Database, now: number) {
+  return adminDemoEvents.map(event => db.prepare(`INSERT INTO events(id,time_zone,rsvp_deadline_at,event_at)
+    VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind(event.id, event.timeZone, now + 7 * day, now + 14 * day))
+}
+
+function auditFixture(db: Database, now: number) {
+  const group = adminDemoGroups[1]
+  const actor = hash('fixture-demo-audit')
+  const invitation = uuid(group.code)
+  return db.prepare(`WITH RECURSIVE rows(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM rows WHERE n < 32),
+    missing AS MATERIALIZED (SELECT NOT EXISTS (SELECT 1 FROM admin_audit WHERE invitation_id = ?1 AND actor_ref = ?2) AS value)
+    INSERT INTO admin_audit(actor_ref,action,target_id,invitation_id,event_id,occurred_at,result)
+    SELECT ?2,'INVITE_UPDATE',?1,?1,?3,?4 - n,'SUCCESS' FROM rows WHERE (SELECT value FROM missing)
+    AND EXISTS (SELECT 1 FROM invitations WHERE id = ?1)`).bind(invitation, actor, group.event, now)
+}
+
 export async function seedDemo(state: string) {
   const runtime = createFixtureRuntime(state)
   try {
     const db = await runtime.getD1Database('DB')
     if (await db.prepare('SELECT id FROM events WHERE id = ?').bind(MAIN_EVENT).first()) {
       try { readFileSync(join(state, 'demo.key')) } catch { throw new Error('A chave dos atalhos está ausente. Consulte a recuperação no guia.') }
-      await db.batch(await invitationFixtures(db, state, Date.now(), true))
+      const now = Date.now()
+      await db.batch([...adminEventFixtures(db, now), ...await invitationFixtures(db, state, now, true), auditFixture(db, now)])
       return false
     }
     const now = Date.now()
@@ -155,7 +172,7 @@ export async function seedDemo(state: string) {
       [OTHER_EVENT, now + 7 * day, at, null], [CLOSED_EVENT, now - 3 * day, now - 2 * day, now - day]] as const
     const statements = eventRows.map(([id, deadline, date, shutdown]) => db.prepare(
       'INSERT INTO events(id,time_zone,rsvp_deadline_at,event_at,shutdown_at) VALUES (?,?,?,?,?)').bind(id, zone, deadline, date, shutdown))
-    statements.push(...await invitationFixtures(db, state, now))
+    statements.push(...adminEventFixtures(db, now), ...await invitationFixtures(db, state, now), auditFixture(db, now))
 
     const fingerprint = hash(JSON.stringify([at, zone]))
     const contents = {

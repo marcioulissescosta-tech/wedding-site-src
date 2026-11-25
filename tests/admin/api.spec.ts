@@ -6,6 +6,8 @@ import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
 import { createFixtureRuntime, HOUR } from '../../scripts/rsvp-fixtures'
+import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
+import type { AdminAuditPage } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
 
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
@@ -78,6 +80,60 @@ const dbState = () => {
   if (!process.env.ADMIN_TEST_STATE) throw new Error('Missing isolated D1 state.')
   return createFixtureRuntime(process.env.ADMIN_TEST_STATE)
 }
+
+test('converts explicit civil date and time and rejects invalid or ambiguous values', async () => {
+  for (const [zone, expected] of [['UTC', '2032-02-29T23:59:00.000Z'], ['America/Sao_Paulo', '2032-03-01T02:59:00.000Z'],
+    ['America/New_York', '2032-03-01T04:59:00.000Z'], ['Europe/Lisbon', '2032-02-29T23:59:00.000Z']]) {
+    expect(expirationInstant('2032-02-29', '23:59', zone)).toBe(expected)
+    expect(expirationFields(Date.parse(expected), zone)).toMatchObject({ date: '2032-02-29', time: '23:59' })
+  }
+  expect(expirationInstant('2030-07-04', '11:59', 'Europe/Lisbon')).toBe('2030-07-04T10:59:00.000Z')
+  expect(() => expirationInstant('2030-03-10', '02:30', 'America/New_York')).toThrow(/não existe/)
+  expect(() => expirationInstant('2030-11-03', '01:30', 'America/New_York')).toThrow(/ocorre duas vezes/)
+  expect(() => expirationInstant('2030-02-29', '23:59', 'UTC')).toThrow(/data válida/)
+  expect(() => expirationInstant('2032-02-29', '24:11', 'UTC')).toThrow(/data válida/)
+  expect(() => expirationInstant('2030-02-28', '10:00', 'Fuso/inexistente')).toThrow(/fuso IANA/)
+  const data = new FormData()
+  data.set('expiryDate', '2030-11-03')
+  data.set('expiryTime', '01:30')
+  data.set('expiryZone', 'America/New_York')
+  expect(readExpiration(data, { instant: Date.parse('2030-11-03T06:30:05.123Z'), timeZone: 'America/New_York' })).toBe('2030-11-03T06:30:05.123Z')
+})
+
+test('paginates hundreds of group summaries and continues a filtered audit beyond the legacy offset cap', async () => {
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const group = fixture('read')
+    const now = Date.now()
+    const rows = await Promise.all(Array.from({ length: 205 }, async (_, index) => {
+      const id = crypto.randomUUID()
+      return db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests)
+        VALUES (?,?,?,?,?,?,2,0)`).bind(id, group.eventId, `Escala sintética ${String(index).padStart(3, '0')}`, await tokenHash(id),
+        index % 2 ? 'REVOKED' : 'ACTIVE', now + HOUR)
+    }))
+    for (let start = 0; start < rows.length; start += 50) await db.batch(rows.slice(start, start + 50))
+    const a = await (await call('/invitations?q=Escala&limit=50&offset=0')).json() as { items: { id: string; timeZone: string }[]; hasMore: boolean }
+    const b = await (await call('/invitations?q=Escala&limit=50&offset=200')).json() as typeof a
+    expect([a.items.length, a.hasMore, b.items.length, b.hasMore]).toEqual([50, true, 5, false])
+    expect(a.items.every(item => item.timeZone === 'America/Sao_Paulo' && !Object.hasOwn(item, 'token_hash') && !Object.hasOwn(item, 'code'))).toBe(true)
+    const active = await (await call('/invitations?q=Escala&state=ACTIVE&limit=50&offset=100')).json() as typeof a
+    expect(active.items).toHaveLength(3)
+    await db.prepare(`WITH RECURSIVE fixture(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM fixture WHERE n < 10029)
+      INSERT INTO admin_audit(actor_ref,action,invitation_id,event_id,occurred_at,result)
+      SELECT ?,'INVITE_UPDATE',?,?,?,'SUCCESS' FROM fixture`).bind('a'.repeat(64), group.invitationId, group.eventId, now).run()
+    const filter = `/audit?invitationId=${group.invitationId}&source=ADMIN&limit=25`
+    expect((await call(filter, { jwt: null })).status).toBe(403)
+    const edge = await (await call(filter + '&offset=10000')).json() as AdminAuditPage
+    expect(edge.items).toHaveLength(25)
+    expect(edge.nextCursor).toBeTruthy()
+    const tail = await (await call(filter + '&before=' + edge.nextCursor)).json() as AdminAuditPage
+    expect(tail.items.length).toBeGreaterThanOrEqual(4)
+    expect(tail.items.every(item => item.invitationId === group.invitationId && item.source === 'ADMIN'
+      && !edge.items.some(previous => previous.id === item.id))).toBe(true)
+    expect((await call(filter + '&before=invalid')).status).toBe(400)
+  } finally { await local.dispose() }
+})
 
 async function publicSession(db: Parameters<typeof invitationApi>[2], secret: string, short = false) {
   const origin = runtime().bindings.PUBLIC_ORIGIN!

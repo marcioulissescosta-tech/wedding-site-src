@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import type { AdminAuditEntry, AdminGuest, AdminInvitation, AdminSummary, EventOption, IssuedInvitation, Page } from '../../shared/admin'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import type { AdminAuditPage, AdminGuest, AdminInvitation, AdminSummary, EventOption, IssuedInvitation, Page } from '../../shared/admin'
 import type { RsvpStatus } from '../../shared/rsvp'
-import { messageFor, request } from './api'
+import { get, messageFor, request } from './api'
 import { dateLabel, Dialog, inviteNames, Pagination, pageSize, QueryFeedback, StatusOptions, useQuery } from './components'
-import { DeadlineForm, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
+import { DeadlineForm, ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
+import { readExpiration } from './expiration'
 import { GiftsAdmin } from './GiftsAdmin'
 import { MessagesAdmin } from './MessagesAdmin'
 import { GalleryAdmin } from './GalleryAdmin'
@@ -14,17 +15,26 @@ type Modal = { type: 'confirm'; title: string; description: string; action: () =
 
 interface OperationProps { revision: number; pending: boolean; run: Run; confirm: Confirm }
 
-function Invitations({ revision, selected, select, filter, setFilter }: {
-  revision: number; selected: string; select: (id: string) => void; filter: string; setFilter: (filter: string) => void
+function Invitations({ selected, select, filter, setFilter, link, ...ops }: OperationProps & {
+  selected: string; select: (id: string) => void; filter: string; setFilter: (filter: string) => void; link: (value: IssuedInvitation) => void
 }) {
   const [query, setQuery] = useState(filter)
   const [state, setState] = useState('')
   const [offset, setOffset] = useState(0)
   const search = new URLSearchParams({ q: filter, limit: String(pageSize), offset: String(offset) })
   if (state) search.set('state', state)
-  const result = useQuery<Page<AdminInvitation>>(`/invitations?${search}`, revision)
+  const result = useQuery<Page<AdminInvitation>>(`/invitations?${search}`, ops.revision)
+  const [notice, setNotice] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (result.data && selected && !result.data.items.some(item => item.id === selected)) {
+      select('')
+      setNotice('O grupo aberto saiu desta página ou deixou de corresponder aos filtros.')
+      if (document.activeElement === document.body) heading.current?.focus()
+    }
+  }, [result.data, selected, select])
   return <section className="panel" id="convites" aria-labelledby="convites-heading">
-    <h2 id="convites-heading">Convites e grupos</h2>
+    <h2 id="convites-heading" tabIndex={-1} ref={heading}>Convites e grupos</h2>
     <form onSubmit={event => { event.preventDefault(); setOffset(0); setFilter(query.trim()) }}>
       <div className="field-grid">
         <div className="field"><label htmlFor="group-filter">Buscar grupo</label><input id="group-filter" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} /></div>
@@ -35,15 +45,26 @@ function Invitations({ revision, selected, select, filter, setFilter }: {
       <button>Buscar</button>
     </form>
     <QueryFeedback {...result} />
+    {notice && <p role="status">{notice}</p>}
     {result.data && <>
       {result.data.items.length === 0 && <p>Nenhum convite encontrado.</p>}
-      <ul className="cards">{result.data.items.map(item => <li key={item.id}>
-        <h3>{item.groupName}</h3>
-        <p>{inviteNames[item.state]} · Expiração {dateLabel(item.expiresAt)}</p>
-        <p>Confirmados {item.confirmed}/{item.maxAttendees} · Pendentes {item.pending} · Recusados {item.declined}</p>
-        <p>Acompanhantes {item.additional}/{item.maxAdditionalGuests}</p>
-        <button aria-pressed={selected === item.id} onClick={() => select(item.id)}>Abrir grupo {item.groupName}</button>
-      </li>)}</ul>
+      <ul className="admin-rows">{result.data.items.map(item => {
+        const expanded = selected === item.id
+        const panelId = `group-${item.id}`
+        return <li key={item.id}>
+          <button type="button" className="group-toggle" aria-expanded={expanded} aria-controls={panelId}
+            aria-label={`${expanded ? 'Recolher' : 'Abrir'} grupo ${item.groupName}`} aria-describedby={`${panelId}-summary`}
+            onClick={event => { event.currentTarget.focus(); setNotice(''); select(expanded ? '' : item.id) }}>
+            <strong>{item.groupName}</strong>
+            <span id={`${panelId}-summary`}>
+              <span>{inviteNames[item.state]} · Expiração {dateLabel(item.expiresAt, item.timeZone)}</span>
+              <span>Confirmados {item.confirmed}/{item.maxAttendees} · Pendentes {item.pending} · Recusados {item.declined}</span>
+              <span>Acompanhantes {item.additional}/{item.maxAdditionalGuests}</span>
+            </span>
+          </button>
+          <div id={panelId} hidden={!expanded}>{expanded && <InvitationDetails invite={item} link={link} {...ops} />}</div>
+        </li>
+      })}</ul>
       <Pagination offset={offset} hasMore={result.data.hasMore} move={setOffset} />
     </>}
   </section>
@@ -77,61 +98,144 @@ function Participants({ invite, revision, pending, run, confirm }: OperationProp
     <QueryFeedback {...result} />
     {result.data && <>
       {result.data.items.length === 0 && <p>Nenhum participante nesse filtro.</p>}
-      {result.data.items.map(guest => <GuestEditor key={`${guest.id}-${guest.version}`} guest={guest} pending={pending}
+      <ul className="admin-rows">{result.data.items.map(guest => <li key={guest.id}><GuestEditor key={guest.version} guest={guest} pending={pending}
         submit={change => void run(async () => { await request(`${base}/${guest.id}`, 'PATCH', change) }, 'Participante atualizado.')}
         remove={() => confirm('Remover participante?', 'O participante sairá da lista ativa do grupo.', async () => {
           await run(async () => { await request(`${base}/${guest.id}`, 'PATCH', { action: 'remove', version: guest.version }) }, 'Participante removido.')
-        })} />)}
+        })} /></li>)}</ul>
       <Pagination offset={offset} hasMore={result.data.hasMore} move={setOffset} />
     </>}
   </section>
 }
 
-function InvitationDetails({ id, events, link, ...ops }: OperationProps & {
-  id: string; events: EventOption[]; link: (value: IssuedInvitation) => void
+function InvitationDetails({ invite, link, ...ops }: OperationProps & {
+  invite: AdminInvitation; link: (value: IssuedInvitation) => void
 }) {
-  const base = `/invitations/${id}`
-  const { data, error } = useQuery<AdminInvitation>(base, ops.revision)
-  const rotationField = useRef<HTMLInputElement>(null)
-  useEffect(() => { document.getElementById('grupo-heading')?.focus() }, [])
-  return <section className="panel" id="grupo" aria-labelledby="grupo-heading">
-    <h2 id="grupo-heading" tabIndex={-1}>Editar grupo</h2>
-    <QueryFeedback data={data} error={error} />
-    {data && <>
-      <h3>{data.groupName}</h3>
-      <InvitationForm key={data.version} invitation={data} events={events} pending={ops.pending} submit={body =>
-        ops.run(async () => { await request(base, 'PATCH', body) }, 'Convite atualizado.')} />
-      {data.state !== 'REVOKED' && <>
-        {data.state === 'EXPIRED' && <div className="field"><label htmlFor="new-expiry">Nova expiração para rotacionar (ISO)</label>
-          <input id="new-expiry" ref={rotationField} maxLength={30} /></div>}
-        <div className="actions">
-          <button disabled={ops.pending} onClick={() => ops.confirm('Rotacionar link?', 'O link, o código atual e as sessões dos convidados serão invalidados. Use esta opção também para reemitir um convite antigo.', async () => {
-            await ops.run(async () => {
-              const response = await request(`${base}/rotate`, 'POST', { version: data.version, expiresAt: rotationField.current?.value || null })
-              link(await response.json() as IssuedInvitation)
-            }, 'Link rotacionado.')
-          })}>Rotacionar link e código</button>
-          <button disabled={ops.pending} onClick={() => ops.confirm('Revogar convite?', 'O grupo perderá imediatamente o acesso por esse convite.', async () => {
-            await ops.run(async () => { await request(`${base}/revoke`, 'POST', { version: data.version }) }, 'Convite revogado.')
-          })}>Revogar convite</button>
-        </div>
+  const base = `/invitations/${invite.id}`
+  const [editor, setEditor] = useState<AdminInvitation>()
+  const [latest, setLatest] = useState(false)
+  const [rotation, setRotation] = useState(false)
+  const [error, setError] = useState('')
+  const [needsReview, setNeedsReview] = useState(false)
+  const [reading, setReading] = useState(false)
+  const edit = useRef<HTMLButtonElement>(null)
+  const rotate = useRef<HTMLButtonElement>(null)
+  const loading = useRef<AbortController | null>(null)
+  useEffect(() => () => loading.current?.abort(), [])
+
+  async function readEditor() {
+    if (loading.current) return
+    const controller = new AbortController()
+    loading.current = controller
+    setReading(true)
+    setError('')
+    try {
+      const current = await get<AdminInvitation>(base, controller.signal)
+      if (controller.signal.aborted) return
+      setLatest(Boolean(editor))
+      setNeedsReview(false)
+      setEditor(current)
+    } catch (failure) { if (!controller.signal.aborted) setError(messageFor(failure)) }
+    finally { loading.current = null; if (!controller.signal.aborted) setReading(false) }
+  }
+
+  function closeEditor() {
+    loading.current?.abort()
+    setReading(false)
+    setEditor(undefined)
+    setError('')
+  }
+
+  async function rotateCredentials(expiresAt: string | null) {
+    return ops.run(async () => {
+      try {
+        const response = await request(`${base}/rotate`, 'POST', { version: invite.version, expiresAt })
+        link(await response.json() as IssuedInvitation)
+      } catch (failure) { if (rotation) setError(messageFor(failure)); throw failure }
+    }, 'Link rotacionado.')
+  }
+
+  async function rotateExpired(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    let expiresAt: string
+    try { expiresAt = readExpiration(new FormData(event.currentTarget)) }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Confira a expiração.'); return }
+    if (await rotateCredentials(expiresAt)) setRotation(false)
+  }
+
+  return <div className="group-expanded">
+    <Participants invite={invite} {...ops} />
+    <div className="actions">
+      {invite.state !== 'REVOKED' && <>
+        <button ref={rotate} disabled={ops.pending} onClick={() => {
+          if (invite.state === 'EXPIRED') { setError(''); setRotation(true); return }
+          ops.confirm('Rotacionar link?', 'O link, o código atual e as sessões dos convidados serão invalidados.', async () => { await rotateCredentials(null) })
+        }}>Rotacionar link e código</button>
+        <button disabled={ops.pending} onClick={() => ops.confirm('Revogar convite?', 'O grupo perderá imediatamente o acesso por esse convite.', async () => {
+          await ops.run(async () => { await request(`${base}/revoke`, 'POST', { version: invite.version }) }, 'Convite revogado.')
+        })}>Revogar convite</button>
       </>}
-      <Participants key={id} invite={data} {...ops} />
-    </>}
-  </section>
+      <button ref={edit} type="button" aria-disabled={ops.pending || reading} onClick={() => { if (!ops.pending) void readEditor() }}>Editar grupo</button>
+    </div>
+    {!editor && !rotation && reading && <p role="status">Consultando o grupo…</p>}
+    {!editor && !rotation && error && <p role="alert">{error}</p>}
+    {editor && <Dialog title="Editar grupo" close={closeEditor} busy={ops.pending} returnFocus={edit.current}>
+      {latest && <p role="status">Versão atual carregada. Confira o rascunho antes de salvar. Nome atual {editor.groupName}, {editor.maxAttendees} presenças, {editor.maxAdditionalGuests} vagas e expiração em {dateLabel(editor.expiresAt, editor.timeZone)}.</p>}
+      {error && <p role="alert">{error}</p>}
+      {needsReview && <button type="button" disabled={reading || ops.pending} onClick={() => void readEditor()}>Carregar versão atual</button>}
+      <InvitationForm invitation={editor} events={[]} pending={ops.pending || reading} submitBlocked={needsReview} cancel={closeEditor} submit={async body => {
+        setError('')
+        const saved = await ops.run(async () => {
+          try { await request(base, 'PATCH', body) }
+          catch (failure) {
+            setError(messageFor(failure))
+            setNeedsReview(failure instanceof Error && failure.message === 'mutation_conflict')
+            throw failure
+          }
+        }, 'Convite atualizado.')
+        if (saved) closeEditor()
+        return saved
+      }} />
+    </Dialog>}
+    {rotation && <Dialog title="Rotacionar convite expirado" close={() => setRotation(false)} busy={ops.pending} returnFocus={rotate.current}>
+      <p>Informe uma nova expiração. A rotação gera outro link e código e invalida as credenciais anteriores.</p>
+      <form onSubmit={event => void rotateExpired(event)}>
+        <fieldset disabled={ops.pending}>
+          <ExpirationFields timeZone={invite.timeZone} />
+          {error && <p role="alert">{error}</p>}
+          <div className="actions"><button type="button" onClick={() => setRotation(false)}>Cancelar</button>
+            <button className="primary">Confirmar rotação</button></div>
+        </fieldset>
+      </form>
+    </Dialog>}
+  </div>
 }
 
 function Audit({ selected, revision }: { selected: string; revision: number }) {
-  const [groupOnly, setGroupOnly] = useState(false)
-  const [offset, setOffset] = useState(0)
-  const result = useQuery<Page<AdminAuditEntry>>(`/audit?limit=${pageSize}&offset=${offset}${groupOnly && selected ? `&invitationId=${selected}` : ''}`, revision)
-  return <section className="panel" id="auditoria" aria-labelledby="audit-title">
-    <h2 id="audit-title">Auditoria</h2>
-    {selected && <label className="check"><input type="checkbox" checked={groupOnly} onChange={event => { setGroupOnly(event.target.checked); setOffset(0) }} /> Apenas o grupo aberto</label>}
+  const [group, setGroup] = useState('')
+  const [source, setSource] = useState('')
+  const scope = `${group && selected}:${source}`
+  const [navigation, setNavigation] = useState<{ scope: string; cursors: string[] }>({ scope, cursors: [''] })
+  const cursors = navigation.scope === scope ? navigation.cursors : ['']
+  const params = new URLSearchParams({ limit: String(pageSize) })
+  if (group && selected) params.set('invitationId', selected)
+  if (source) params.set('source', source)
+  if (cursors.at(-1)) params.set('before', cursors.at(-1)!)
+  else params.set('offset', '0')
+  const result = useQuery<AdminAuditPage>(`/audit?${params}`, revision)
+  return <>
+    {selected && <label className="check"><input type="checkbox" checked={Boolean(group)} onChange={event => {
+      setGroup(event.target.checked ? selected : ''); setNavigation({ scope: '', cursors: [''] })
+    }} /> Apenas o grupo aberto</label>}
+    <div className="field"><label htmlFor="audit-source">Origem do registro</label>
+      <select id="audit-source" value={source} onChange={event => { setSource(event.target.value); setNavigation({ scope: '', cursors: [''] }) }}>
+        <option value="">Todas as origens</option><option value="ADMIN">Administração</option><option value="RSVP">RSVP</option>
+      </select></div>
     <QueryFeedback {...result} />
     {result.data && <>
       {result.data.items.length === 0 && <p>Sem eventos de auditoria nesse filtro.</p>}
-      <ul className="cards">{result.data.items.map(entry => <li key={`${entry.source}-${entry.id}`}>
+      <ul className="admin-rows audit-rows">{result.data.items.map(entry => <li key={`${entry.source}-${entry.id}`}>
         <h3>{entry.action}</h3>
         <p>{dateLabel(entry.occurredAt)} · {entry.result}</p>
         <p>{entry.actor ? `Ator ${entry.actor.slice(0, 16)}` : 'Histórico RSVP'}</p>
@@ -139,13 +243,19 @@ function Audit({ selected, revision }: { selected: string; revision: number }) {
         {entry.targetId && entry.targetId !== entry.invitationId && <p>Alvo {entry.targetId}</p>}
         {entry.newStatus && <p>Resposta {entry.previousStatus ?? 'Inicial'} → {entry.newStatus}</p>}
       </li>)}</ul>
-      <Pagination offset={offset} hasMore={result.data.hasMore} move={setOffset} />
+      {(cursors.length > 1 || result.data.nextCursor) && <div className="pagination">
+        <button disabled={cursors.length === 1} onClick={() => setNavigation({ scope, cursors: cursors.slice(0, -1) })}>Anterior</button>
+        <span>Página {cursors.length}</span>
+        <button disabled={!result.data.nextCursor} onClick={() => setNavigation({ scope, cursors: [...cursors, result.data!.nextCursor!] })}>Próxima</button>
+      </div>}
     </>}
-  </section>
+  </>
 }
 
 export function AdminApp() {
   const [revision, revise] = useState(0)
+  const [inviteRevision, reviseInvites] = useState(0)
+  const [auditOpen, setAuditOpen] = useState(false)
   const [selected, setSelected] = useState('')
   const [filter, setFilter] = useState('')
   const [exportStatus, setExportStatus] = useState<RsvpStatus | ''>('')
@@ -154,7 +264,7 @@ export function AdminApp() {
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>()
   const [modal, setModal] = useState<Modal>()
   const busy = useRef(false)
-  const summary = useQuery<AdminSummary>('/summary', revision)
+  const summary = useQuery<AdminSummary>('/summary', inviteRevision)
   const events = useQuery<EventOption[]>('/events', revision)
 
   useEffect(() => {
@@ -172,19 +282,21 @@ export function AdminApp() {
     }
   }, [])
 
-  const run: Run = async (task, success) => {
+  function runScoped(reviseScope: typeof revise): Run { return async (task, success) => {
     if (busy.current) return false
     busy.current = true
     setPending(true)
     setFeedback(undefined)
     try { await task(); setFeedback({ text: success, error: false }); return true }
     catch (error) { setFeedback({ text: messageFor(error), error: true }); return false }
-    finally { revise(value => value + 1); setPending(false); busy.current = false }
-  }
+    finally { reviseScope(value => value + 1); setPending(false); busy.current = false }
+  } }
+  const run = runScoped(revise)
+  const runInvitation = runScoped(reviseInvites)
   const confirm: Confirm = (title, description, action) => setModal({ type: 'confirm', title, description, action })
   const showLink = (value: IssuedInvitation) => setModal({ type: 'link', value })
   const exportResponses = () => confirm('Exportar respostas?', 'O CSV contém dados de convidados. Guarde-o em local autorizado.', async () => {
-    await run(async () => {
+    await runInvitation(async () => {
       const response = await request('/export', 'POST', { q: filter, invitationId: exportGroup && selected ? selected : null, status: exportStatus || null })
       const url = URL.createObjectURL(await response.blob())
       const anchor = document.createElement('a')
@@ -201,7 +313,7 @@ export function AdminApp() {
     <a href="#painel" className="skip" tabIndex={0}>Pular para o painel</a>
     <header className="header"><div className="frame"><p className="brand">Luzia &amp; Marcio</p>
       <nav aria-label="Administração"><a href="#resumo" tabIndex={0}>Resumo</a><a href="#convites" tabIndex={0}>Convites</a>
-        <a href="#auditoria" tabIndex={0}>Auditoria</a><a href="#presentes-admin" tabIndex={0}>Presentes e Pix</a>
+        <a href="#auditoria" tabIndex={0} onClick={() => setAuditOpen(true)}>Auditoria</a><a href="#presentes-admin" tabIndex={0}>Presentes e Pix</a>
         <a href="#mensagens-admin" tabIndex={0}>Mensagens</a><a href="#galeria-admin" tabIndex={0}>Galeria</a>
         <a href="#conteudo-admin" tabIndex={0}>Conteúdo do site</a><a href="/cdn-cgi/access/logout" tabIndex={0}>Sair pelo Access</a></nav>
     </div></header>
@@ -217,13 +329,12 @@ export function AdminApp() {
           <div><dt>Pendentes</dt><dd>{summary.data.pending}</dd></div>
           <div><dt>Recusados</dt><dd>{summary.data.declined}</dd></div></dl>}
       </section>
-      <Invitations revision={revision} selected={selected} select={setSelected} filter={filter} setFilter={setFilter} />
-      {selected && <InvitationDetails key={selected} id={selected} events={events.data ?? []} link={showLink}
-        revision={revision} pending={pending} run={run} confirm={confirm} />}
+      <Invitations revision={inviteRevision} selected={selected} select={setSelected} filter={filter} setFilter={setFilter}
+        link={showLink} pending={pending} run={runInvitation} confirm={confirm} />
       <section className="panel" aria-labelledby="create-title"><h2 id="create-title">Novo convite</h2>
         <QueryFeedback {...events} />
         {events.data?.length === 0 && <p>Configuração de evento pendente.</p>}
-        {!!events.data?.length && <InvitationForm events={events.data} pending={pending} submit={body => run(async () => {
+        {!!events.data?.length && <InvitationForm events={events.data} pending={pending} submit={body => runInvitation(async () => {
           const response = await request('/invitations', 'POST', body)
           showLink(await response.json() as IssuedInvitation)
         }, 'Convite criado.')} />}
@@ -241,7 +352,13 @@ export function AdminApp() {
         {selected && <label className="check"><input type="checkbox" checked={exportGroup} onChange={event => setExportGroup(event.target.checked)} /> Exportar somente o grupo aberto</label>}
         <button disabled={pending} onClick={exportResponses}>Exportar CSV</button>
       </section>
-      <Audit selected={selected} revision={revision} />
+      <section className="panel" id="auditoria" aria-labelledby="audit-title">
+        <h2 id="audit-title">Auditoria</h2>
+        <button type="button" aria-expanded={auditOpen} aria-controls="audit-records" onClick={() => setAuditOpen(open => !open)}>
+          {auditOpen ? 'Fechar auditoria' : 'Abrir auditoria'}
+        </button>
+        <div id="audit-records" hidden={!auditOpen}>{auditOpen && <Audit selected={selected} revision={revision + inviteRevision} />}</div>
+      </section>
       <GiftsAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />
       <MessagesAdmin revision={revision} pending={pending} run={run} confirm={confirm} />
       <GalleryAdmin events={events.data ?? []} revision={revision} pending={pending} run={run} confirm={confirm} />

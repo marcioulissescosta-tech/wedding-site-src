@@ -2,51 +2,79 @@ import { useId, useState, type FormEvent } from 'react'
 import type { AdminGuest, AdminInvitation, EventOption } from '../../shared/admin'
 import { MAX_GUEST_NAME, type RsvpStatus } from '../../shared/rsvp'
 import { dateLabel, StatusOptions, statusNames } from './components'
+import { expirationFields, readExpiration } from './expiration'
 
 export type Run = (task: () => Promise<void>, success: string) => Promise<boolean>
 export type Confirm = (title: string, description: string, action: () => Promise<void>) => void
 
 const isoHint = 'AAAA-MM-DDTHH:mm:ss-03:00'
+const zones = Intl.supportedValuesOf?.('timeZone') ?? []
 
-export function InvitationForm({ invitation, events, pending, submit }: {
-  invitation?: AdminInvitation; events: EventOption[]; pending: boolean; submit: (value: object) => Promise<boolean>
+export function ExpirationFields({ timeZone, instant }: { timeZone: string; instant?: number }) {
+  const id = useId()
+  const initial = instant === undefined ? undefined : expirationFields(instant, timeZone)
+  return <div className="field-grid expire-fields">
+    <div className="field"><label htmlFor={`${id}-date`}>Data de expiração</label>
+      <input id={`${id}-date`} name="expiryDate" type="date" defaultValue={initial?.date} required /></div>
+    <div className="field"><label htmlFor={`${id}-time`}>Horário de expiração</label>
+      <input id={`${id}-time`} name="expiryTime" type="time" step={60} defaultValue={initial?.time} required /></div>
+    <div className="field"><label htmlFor={`${id}-zone`}>Fuso da expiração</label>
+      <select id={`${id}-zone`} name="expiryZone" defaultValue={timeZone} required>
+        {[...new Set([timeZone, 'UTC', 'America/Sao_Paulo', 'America/New_York', 'Europe/Lisbon', ...zones])].map(zone => <option key={zone}>{zone}</option>)}
+      </select></div>
+  </div>
+}
+
+export function InvitationForm({ invitation, events, pending, submit, cancel, submitBlocked = false }: {
+  invitation?: AdminInvitation; events: EventOption[]; pending: boolean; submit: (value: object) => Promise<boolean>; cancel?: () => void; submitBlocked?: boolean
 }) {
   const group = useId()
   const event = useId()
-  const expiry = useId()
   const attendees = useId()
   const companions = useId()
   const names = useId()
+  const [selected, select] = useState('')
+  const [error, setError] = useState('')
+  const timeZone = invitation?.timeZone ?? events.find(option => option.id === selected)?.timeZone ?? 'UTC'
+  const initial = useState(() => invitation && { instant: invitation.expiresAt, timeZone: invitation.timeZone })[0]
   async function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitBlocked) return
     const form = event.currentTarget
     const fields = new FormData(form)
+    setError('')
+    let expiresAt: string
+    try { expiresAt = readExpiration(fields, initial) }
+    catch (error) { setError(error instanceof Error ? error.message : 'Confira a expiração.'); return }
     const data = {
-      groupName: fields.get('groupName'), expiresAt: fields.get('expiresAt'),
+      groupName: fields.get('groupName'), expiresAt,
       maxAttendees: Number(fields.get('maxAttendees')), maxAdditionalGuests: Number(fields.get('maxAdditionalGuests')),
     }
     const saved = await submit(invitation ? { ...data, version: invitation.version } : {
       ...data, eventId: fields.get('eventId'), registered: String(fields.get('registered')).split(/\r?\n/).map(name => name.trim()).filter(Boolean),
     })
-    if (saved && !invitation) form.reset()
+    if (saved && !invitation) { form.reset(); select('') }
   }
   return <form onSubmit={event => void handle(event)}>
     <fieldset disabled={pending}>
       {!invitation && <div className="field"><label htmlFor={event}>Evento</label>
-        <select id={event} name="eventId" required>
+        <select id={event} name="eventId" required value={selected} onChange={event => select(event.target.value)}>
           <option value="">Selecione um evento</option>
           {events.map(option => <option key={option.id} value={option.id}>{dateLabel(option.deadline)} · {option.id}</option>)}
         </select></div>}
       <div className="field"><label htmlFor={group}>Nome do grupo</label><input id={group} name="groupName" defaultValue={invitation?.groupName} required maxLength={MAX_GUEST_NAME} /></div>
-      <div className="field"><label htmlFor={expiry}>Expiração do convite (ISO)</label><input id={expiry} name="expiresAt" placeholder={isoHint}
-        defaultValue={invitation ? new Date(invitation.expiresAt).toISOString() : ''} maxLength={30} required /></div>
+      <ExpirationFields key={invitation?.id ?? selected} timeZone={timeZone} instant={initial?.instant} />
+      {error && <p role="alert">{error}</p>}
       <div className="field-grid">
         <div className="field"><label htmlFor={attendees}>Limite de presenças</label><input id={attendees} name="maxAttendees" type="number" step={1} min={0} defaultValue={invitation?.maxAttendees} required /></div>
         <div className="field"><label htmlFor={companions}>Vagas adicionais</label><input id={companions} name="maxAdditionalGuests" type="number" step={1} min={0} defaultValue={invitation?.maxAdditionalGuests ?? 0} required /></div>
       </div>
       {!invitation && <div className="field"><label htmlFor={names}>Participantes nominais (um nome por linha)</label>
         <textarea id={names} name="registered" rows={3} maxLength={6100} /></div>}
-      <button className="primary">{invitation ? 'Salvar convite' : 'Criar convite'}</button>
+      <div className="actions">
+        {cancel && <button type="button" onClick={cancel}>Cancelar</button>}
+        <button className="primary" disabled={submitBlocked}>{invitation ? 'Salvar convite' : 'Criar convite'}</button>
+      </div>
     </fieldset>
   </form>
 }
