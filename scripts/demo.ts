@@ -167,8 +167,8 @@ async function main() {
     case 'status': {
       const { local, response } = await requestControl('/status', 'GET')
       const values = await response.json() as Record<string, boolean>
-      const checks = { public: 'Worker público', admin: 'Worker administrativo e Access sintético', d1: 'D1 e migrations 0001–0006',
-        giftsR2: 'R2 de presentes', galleryR2: 'R2 de galeria', fakeAI: 'Adapter de IA fake disponível' }
+      const checks = { public: 'Worker público', admin: 'Worker administrativo e Access sintético', d1: 'D1 e migrations 0001–0007',
+        giftsR2: 'R2 de presentes', galleryR2: 'R2 de galeria', fakeAI: 'Adapter de IA fake disponível', shortCodes: 'Desafio local de código de convite' }
       for (const [name, label] of Object.entries(checks)) console.log(`${label} · ${values[name] ? 'OK' : 'Falhou'}`)
       if (!Object.keys(checks).every(name => values[name])) throw new Error('A demonstração precisa de atenção.')
       console.log(`Pronto para homologação local\nRoteiro ${local.portal}\nSite ${local.site}\nPainel ${local.admin}`)

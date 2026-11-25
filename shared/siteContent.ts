@@ -1,4 +1,5 @@
 export const CONTENT_API = '/api/content/site'
+export const INVITED_CONTENT_API = '/api/content/invited'
 export const ADMIN_CONTENT_API = '/api/admin/content'
 export const contentSections = ['home', 'story', 'event', 'lodging', 'faq'] as const
 export type ContentSection = typeof contentSections[number]

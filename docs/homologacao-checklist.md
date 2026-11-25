@@ -12,6 +12,8 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 |---|---|---|---|
 | Iniciar e abrir o roteiro, o site e as duas janelas administrativas | NÃO TESTADO | | |
 | Navegar pelo início, história, evento, mapa simulado, hospedagem e FAQ | NÃO TESTADO | | |
+| Abrir Evento, Hospedagem e Presentes sem sessão e confirmar bloqueio | NÃO TESTADO | | |
+| Digitar código com e sem hífen, abrir link em outra aba e testar logout isolado | NÃO TESTADO | | |
 | Usar menu, FAQ e ampliação de foto por toque e teclado | NÃO TESTADO | | |
 | Ver galeria pública e testar acesso de dois grupos ao mesmo álbum restrito | NÃO TESTADO | | |
 | Confirmar ou recusar RSVP, cadastrar acompanhante e observar a cota | NÃO TESTADO | | |
@@ -21,7 +23,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Testar cópia e QR com aviso de Pix não pagável | NÃO TESTADO | | |
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
 | Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
-| Emitir, copiar, rotacionar e revogar convite pelo painel | NÃO TESTADO | | |
+| Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
 | Ajustar RSVP e conferir CSV sintético | NÃO TESTADO | | |
 | Pré-visualizar rascunho, publicar, despublicar e verificar no site | NÃO TESTADO | | |
 | Carregar foto, mudar legenda, ordem, layout e visibilidade | NÃO TESTADO | | |

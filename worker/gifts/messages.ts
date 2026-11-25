@@ -9,7 +9,7 @@ import { loopback, publicGift, retainedEvent } from './storage'
 export const messageRelations = `FROM gift_messages m JOIN gift_contributions c ON c.id = m.gift_contribution_id
   JOIN gifts g ON g.id = c.gift_id JOIN events e ON e.id = g.event_id`
 
-export async function mural(request: Request, url: URL, env: GiftPublicEnv) {
+export async function mural(request: Request, url: URL, env: GiftPublicEnv, eventId: string) {
   if (request.method !== 'GET') return problem(405, 'method_not_allowed', { Allow: 'GET' })
   const skip = url.searchParams.get('offset') ?? '0'
   if (!/^\d{1,5}$/.test(skip) || Number(skip) > 10000 || url.searchParams.size !== Number(url.searchParams.has('offset')))
@@ -18,11 +18,11 @@ export async function mural(request: Request, url: URL, env: GiftPublicEnv) {
     return json({ items: [], hasMore: false })
   try {
     const { results } = await env.DB.prepare(`SELECT m.body, upper(substr(c.sender_name, 1, 1)) || '.' AS author
-      ${messageRelations} WHERE ${publicGift} AND m.moderation_status = 'APPROVED'
+      ${messageRelations} WHERE ${publicGift} AND g.event_id = ?3 AND m.moderation_status = 'APPROVED'
       AND m.publication_consent_at IS NOT NULL AND m.consent_revoked_at IS NULL
       AND m.published_at >= m.publication_consent_at AND m.published_at <= ?1
       ORDER BY m.published_at DESC, m.id LIMIT 25 OFFSET ?2`)
-      .bind(Date.now(), Number(skip)).all<MuralEntry>()
+      .bind(Date.now(), Number(skip), eventId).all<MuralEntry>()
     return json({ items: results.slice(0, 24), hasMore: results.length > 24 }, 200, { 'X-Robots-Tag': 'noindex, nofollow, noarchive' })
   } catch { return problem(503, 'temporarily_unavailable') }
 }

@@ -27,7 +27,7 @@ li+li{margin-top:.45rem}code{overflow-wrap:anywhere}a{color:#334e38}</style>
 <main><h1>Demonstração local do casamento</h1><p><strong>DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong></p>
 <p><a href="${workers.site}">Abrir o site público</a></p>
 <p>O painel abre em duas janelas administradoras separadas, identificadas como Operador A e Operador B. Se fechar as janelas, use <code>npm.cmd run demo:open</code>.</p>
-<h2>Convites fictícios</h2><ul>${shortcuts(state, workers.site).map(entry => `<li><a href="${escapeHtml(entry.url)}">${escapeHtml(entry.name)}</a></li>`).join('')}</ul>
+<h2>Convites fictícios</h2><p><a href="${workers.site}/convite">Abrir o formulário de código</a></p><ul>${shortcuts(state, workers.site).map(entry => `<li><a href="${escapeHtml(entry.url)}">${escapeHtml(entry.name)}</a> · <code>${escapeHtml(entry.shortCode)}</code></li>`).join('')}</ul>
 <p>Os atalhos mostram os convites iniciais. Se rotacionar um link, guarde a nova versão que o painel exibir. Se revogar um link, o atalho inicial passará a indicar indisponibilidade.</p>
 <h2>Pix de teste para a aprovação em dupla</h2><p><strong>${DEMO_WARNING}</strong></p><p>Valor fictício para colar no campo de chave dos dois operadores</p><p><code>${samplePix}</code></p><p>O QR da demonstração contém apenas texto.</p></main></html>`
 

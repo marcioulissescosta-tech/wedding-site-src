@@ -1,5 +1,7 @@
 # Presentes simbólicos e Pix
 
+O catálogo, as imagens, o Pix e as declarações passaram a exigir uma sessão válida do evento do presente. O remetente pode digitar o próprio nome dentro dessa sessão. [Regras de acesso](acesso-convites.md).
+
 O HANDOFF-005 implementa RF-011, RF-016 e RF-017 usando o SDD em `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. O catálogo oferece o mesmo presente a vários remetentes. Cada declaração tem status `DECLARED` e vincula um participante elegível ou guarda um nome informado. Um UUID por operação permite repetir uma requisição sem criar outra linha. Uma nova operação pode declarar o mesmo presente novamente.
 
 ## Desenvolvimento local

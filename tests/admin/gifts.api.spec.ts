@@ -2,11 +2,12 @@ import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { ADMIN_GIFTS_API, GIFTS_API, PIX_CONFIRMATION, type AdminGift, type GiftDetail, type GiftContributionRow, type PixAdmin, type GiftAuditRow } from '../../shared/gifts'
 import { adminGiftApi } from '../../worker/gifts/admin'
-import { publicGiftApi } from '../../worker/gifts/public'
+import { createPublicWorker } from '../../worker/public/index'
 import type { GiftBucket, GiftDatabase } from '../../worker/gifts/storage'
 import { createFixtureRuntime, fixtureGiftBucket } from '../../scripts/rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
 import { testPng } from '../../scripts/png-fixture'
+import { sessionHeaders } from '../rsvp-fixtures'
 
 const fields = { title: 'Presente para integração', description: 'Descrição fictícia', suggestedCents: 18001, sortOrder: 1 }
 const local = () => createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
@@ -24,11 +25,14 @@ async function listing(id: string) {
   return result!
 }
 
-function publicRequest(db: GiftDatabase, bucket: GiftBucket, suffix: string, body?: object) {
+async function publicRequest(db: GiftDatabase, bucket: GiftBucket, group: string, suffix: string, body?: object, invited = true) {
   const origin = runtime().bindings.PUBLIC_ORIGIN!
   const url = new URL(`${GIFTS_API}${suffix}`, origin)
-  return publicGiftApi(new Request(url, body ? { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-    url, { DB: db, GIFT_MEDIA: bucket })
+  const worker = createPublicWorker()
+  const dispatch = (request: Request) => worker.fetch(request, { DB: db, GIFT_MEDIA: bucket, ASSETS: { fetch } })
+  const auth = invited ? await sessionHeaders(fixture(group).token, origin, dispatch) : undefined
+  return dispatch(new Request(url, { method: body ? 'POST' : 'GET', headers: { ...auth, ...body && { Origin: origin, 'Content-Type': 'application/json' } },
+    body: body ? JSON.stringify(body) : undefined }))
 }
 
 function upload(id: string, version: number, image: Uint8Array, headers?: Record<string, string>) {
@@ -54,34 +58,36 @@ test('isolates writes, creates and edits gifts, protects R2 images and archives 
   try {
     const db = await env.getD1Database('DB')
     const bucket = await fixtureGiftBucket(env)
-    expect((await publicRequest(db, bucket, `/${id}`)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/${id}`)).status).toBe(404)
     expect((await upload(id, 2, testPng())).status).toBe(204)
     const firstImage = (await listing(id)).mediaId!
     const preview = await call(`/gifts/${id}/image`)
     expect(preview.status).toBe(200)
     expect(preview.headers.get('cache-control')).toBe('private, no-store')
     expect(Buffer.from(await preview.arrayBuffer()).includes('Synthetic metadata')).toBe(false)
-    expect((await publicRequest(db, bucket, `/media/${firstImage}`)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/media/${firstImage}`)).status).toBe(404)
     expect((await call(`/gifts/${id}/publication`, { method: 'POST', body: { version: 3, published: true } })).status).toBe(204)
-    const publishedImage = await publicRequest(db, bucket, `/media/${firstImage}`)
+    const publishedImage = await publicRequest(db, bucket, 'giftCatalogue', `/media/${firstImage}`)
     expect(publishedImage.status).toBe(200)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/media/${firstImage}`, undefined, false)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftPix', `/media/${firstImage}`)).status).toBe(404)
     expect(publishedImage.headers.get('cache-control')).toBe('no-store')
     await publishedImage.arrayBuffer()
-    const declaration = await publicRequest(db, bucket, `/${id}/contributions`, { name: 'Remetente sintético da integração', challenge: null, operationId: crypto.randomUUID() })
+    const declaration = await publicRequest(db, bucket, 'giftCatalogue', `/${id}/contributions`, { name: 'Remetente sintético da integração', challenge: null, operationId: crypto.randomUUID() })
     expect(declaration.status).toBe(201)
     expect((await upload(id, 4, testPng())).status).toBe(204)
     const replaced = await listing(id)
     expect(replaced.published).toBe(0)
     expect(replaced.mediaId !== firstImage).toBe(true)
-    expect((await publicRequest(db, bucket, `/media/${firstImage}`)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/media/${firstImage}`)).status).toBe(404)
     expect(await bucket.head(`gifts/${firstImage}.png`)).toBeNull()
     expect((await call(`/gifts/${id}/publication`, { method: 'POST', body: { version: 5, published: true } })).status).toBe(204)
     expect((await call(`/gifts/${id}/publication`, { method: 'POST', body: { version: 6, published: false } })).status).toBe(204)
-    expect((await publicRequest(db, bucket, `/media/${replaced.mediaId}`)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/media/${replaced.mediaId}`)).status).toBe(404)
     expect((await call(`/gifts/${id}/image`, { method: 'DELETE', body: { version: 7 } })).status).toBe(204)
     expect(await bucket.head(`gifts/${replaced.mediaId}.png`)).toBeNull()
     expect((await call(`/gifts/${id}/archive`, { method: 'POST', body: { version: 8 } })).status).toBe(204)
-    expect((await publicRequest(db, bucket, `/${id}`)).status).toBe(404)
+    expect((await publicRequest(db, bucket, 'giftCatalogue', `/${id}`)).status).toBe(404)
     const rows = await (await call(`/gifts/contributions?giftId=${id}&mode=FREE`)).json() as { items: GiftContributionRow[] }
     expect(rows.items).toMatchObject([{ senderName: 'Remetente sintético da integração', status: 'DECLARED' }])
     expect((await call(`/gifts/contributions?giftId=${id}`, { jwt: null })).status).toBe(403)
@@ -116,7 +122,7 @@ test('only publishes approved Pix after a different recent identity re-enters th
   try {
     const db = await env.getD1Database('DB')
     const bucket = await fixtureGiftBucket(env)
-    const result = await (await publicRequest(db, bucket, `/${id}`)).json() as GiftDetail
+    const result = await (await publicRequest(db, bucket, 'giftPix', `/${id}`)).json() as GiftDetail
     expect(result.pix?.key === key && result.pix.copyCode.includes(key)).toBe(true)
     expect(result.pix?.testOnly).toBe(true)
     expect(result.pix?.receiver).toBe('RECEBEDOR SINTESE')

@@ -6,7 +6,7 @@ import { INVITATION_API, RSVP_CONTEXT_HEADER } from '../shared/rsvp'
 import { protectionResponse, suggestGiftMessage } from '../worker/gifts/ai'
 import { candidateModel } from '../worker/gifts/message-generation'
 import { giftFixture } from './gift-fixtures'
-import { databaseRuntime, fixture } from './rsvp-fixtures'
+import { databaseRuntime, fixture, sessionHeaders } from './rsvp-fixtures'
 
 const origin = 'http://127.0.0.1:4173'
 const receipt = () => randomBytes(32).toString('hex')
@@ -15,23 +15,26 @@ const post = (path: string, body: object, headers?: Record<string, string>) => f
 })
 const draft = { body: 'Votos sintéticos de uma contribuição.', consent: false, mode: 'MANUAL' }
 
-test('stores one private message atomically, rejects changed replays, and keeps public reads anonymous', async () => {
+test('stores one private message atomically, rejects changed replays, and denies anonymous mural reads', async () => {
+  const auth = await sessionHeaders(fixture('active').token)
   const id = giftFixture('active').id
   const operationId = crypto.randomUUID()
   const code = receipt()
   const payload = { name: 'Remetente sintético', receipt: code, operationId, message: draft, challenge: null }
   const path = `${GIFTS_API}/${id}/contributions`
-  const same = await Promise.all([post(path, payload), post(path, payload)])
+  const send = (data: object) => post(path, data, auth)
+  const same = await Promise.all([send(payload), send(payload)])
   for (const response of same) {
     expect(response.status).toBe(201)
     expect(await response.json()).toEqual({ status: 'DECLARED', messageSaved: true })
   }
-  expect((await post(path, { ...payload, message: { ...draft, consent: true } })).status).toBe(409)
-  expect((await post(path, { ...payload, message: { ...draft, body: 'Conteúdo alterado' } })).status).toBe(409)
-  expect((await post(path, { ...payload, receipt: receipt() })).status).toBe(409)
-  expect((await post(path, { ...payload, message: { ...draft, moderation_status: 'APPROVED' } })).status).toBe(400)
-  expect((await post(path, { ...payload, message: { ...draft, body: 'á'.repeat(501) } })).status).toBe(400)
-  const mural = await fetch(origin + MURAL_API)
+  expect((await send({ ...payload, message: { ...draft, consent: true } })).status).toBe(409)
+  expect((await send({ ...payload, message: { ...draft, body: 'Conteúdo alterado' } })).status).toBe(409)
+  expect((await send({ ...payload, receipt: receipt() })).status).toBe(409)
+  expect((await send({ ...payload, message: { ...draft, moderation_status: 'APPROVED' } })).status).toBe(400)
+  expect((await send({ ...payload, message: { ...draft, body: 'á'.repeat(501) } })).status).toBe(400)
+  expect((await fetch(origin + MURAL_API)).status).toBe(404)
+  const mural = await fetch(origin + MURAL_API, { headers: auth })
   expect(mural.headers.get('cache-control')).toBe('no-store')
   expect(await mural.json()).toEqual({ items: [], hasMore: false })
   expect((await fetch(origin + '/api/admin/gifts/messages')).status).toBe(404)
@@ -48,7 +51,7 @@ test('stores one private message atomically, rejects changed replays, and keeps 
     await db.prepare(`CREATE TRIGGER test_message_rollback BEFORE INSERT ON gift_messages
       WHEN NEW.body = 'FALHA SINTÉTICA' BEGIN SELECT RAISE(ABORT, 'test'); END`).run()
     try {
-      expect((await post(path, { ...payload, receipt: receipt(), operationId: failureId, message: { ...draft, body: 'FALHA SINTÉTICA' } })).status).toBe(503)
+      expect((await send({ ...payload, receipt: receipt(), operationId: failureId, message: { ...draft, body: 'FALHA SINTÉTICA' } })).status).toBe(503)
       expect(await db.prepare('SELECT id FROM gift_contributions WHERE id = ?').bind(failureId).first()).toBeNull()
     } finally { await db.prepare('DROP TRIGGER test_message_rollback').run() }
   } finally { await runtime.dispose() }
@@ -76,9 +79,9 @@ test('authenticates attachments after the declaration and never trusts names or 
   expect((await post(base + '/message', { ...attach, message: draft }, auth)).status).toBe(404)
   const free = { operationId: crypto.randomUUID(), receipt: receipt(), challenge: null }
   const freeBase = `${GIFTS_API}/${picked}`
-  expect((await post(freeBase + '/contributions', { ...free, name: 'Pessoa fictícia livre', message: null })).status).toBe(201)
-  expect((await post(freeBase + '/message', { ...free, receipt: receipt(), message: draft })).status).toBe(409)
-  expect((await post(freeBase + '/message', { ...free, message: draft })).status).toBe(201)
+  expect((await post(freeBase + '/contributions', { ...free, name: 'Pessoa fictícia livre', message: null }, auth)).status).toBe(201)
+  expect((await post(freeBase + '/message', { ...free, receipt: receipt(), message: draft }, auth)).status).toBe(409)
+  expect((await post(freeBase + '/message', { ...free, message: draft }, auth)).status).toBe(201)
   expect((await post(REVOKE_API, { receipt: free.operationId, challenge: null })).status).toBe(400)
   expect((await post(REVOKE_API, { receipt: attach.receipt, challenge: null }, { Origin: 'https://other.example.invalid' })).status).toBe(403)
 })
@@ -88,15 +91,18 @@ test('runs suggestions with the isolated browser cookie and limits, without pers
   try {
     const db = await fixtureRuntime.getD1Database('DB')
     const before = await db.prepare('SELECT count(*) AS total FROM gift_messages').first()
-    const info = await fetch(origin + GIFTS_API + '/protection')
+    const auth = await sessionHeaders(fixture('active').token)
+    const info = await fetch(origin + GIFTS_API + '/protection', { headers: auth })
     expect(await info.json()).toMatchObject({ suggestion: true })
     const cookie = info.headers.get('set-cookie')!
     expect(cookie).toMatch(/HttpOnly; SameSite=Strict/)
     const payload = { giftId: giftFixture('active').id, tone: 'divertido', challenge: null }
-    expect((await post(GIFT_AI_API, payload)).status).toBe(403)
-    expect((await post(GIFT_AI_API, { ...payload, prompt: 'Texto arbitrário' }, { Cookie: cookie.split(';')[0] })).status).toBe(400)
-    expect((await post(GIFT_AI_API, { ...payload, giftId: giftFixture('hidden').id }, { Cookie: cookie.split(';')[0] })).status).toBe(404)
-    const requests = await Promise.all(Array.from({ length: 5 }, () => post(GIFT_AI_API, payload, { Cookie: cookie.split(';')[0] })))
+    expect((await post(GIFT_AI_API, payload)).status).toBe(404)
+    expect((await post(GIFT_AI_API, payload, auth)).status).toBe(403)
+    const cookies = { ...auth, Cookie: `${auth.Cookie}; ${cookie.split(';')[0]}` }
+    expect((await post(GIFT_AI_API, { ...payload, prompt: 'Texto arbitrário' }, cookies)).status).toBe(400)
+    expect((await post(GIFT_AI_API, { ...payload, giftId: giftFixture('hidden').id }, cookies)).status).toBe(404)
+    const requests = await Promise.all(Array.from({ length: 5 }, () => post(GIFT_AI_API, payload, cookies)))
     expect(requests.map(response => response.status).sort()).toEqual([200, 200, 200, 429, 429])
     for (const response of requests.filter(response => response.ok)) expect(await response.json()).toEqual({ suggestion: expect.stringMatching(/risadas/) })
     expect(await db.prepare('SELECT count(*) AS total FROM gift_messages').first()).toEqual(before)
@@ -124,11 +130,12 @@ test('requires production validation and budgets before calling the adapter and 
       'Content-Type': 'application/json', Authorization: privateValue, [RSVP_CONTEXT_HEADER]: privateValue },
     body: JSON.stringify({ giftId: giftFixture('active').id, tone: 'elegante', challenge: privateValue }) })
     const valid = async () => Response.json({ success: true, hostname: url.hostname, action: 'gift_ai' })
-    expect((await suggestGiftMessage(req(), url, { ...env, GIFT_AI_GLOBAL_DAILY: undefined }, undefined, valid)).status).toBe(503)
-    expect((await suggestGiftMessage(req(), url, env, undefined, async () => Response.json({ success: true, hostname: 'wrong.invalid', action: 'gift_ai' }))).status).toBe(403)
+    const event = fixture('active').eventId
+    expect((await suggestGiftMessage(req(), url, { ...env, GIFT_AI_GLOBAL_DAILY: undefined }, event, undefined, valid)).status).toBe(503)
+    expect((await suggestGiftMessage(req(), url, env, event, undefined, async () => Response.json({ success: true, hostname: 'wrong.invalid', action: 'gift_ai' }))).status).toBe(403)
     expect(calls).toHaveLength(0)
-    expect((await suggestGiftMessage(req(), url, env, undefined, valid)).status).toBe(503)
-    expect((await suggestGiftMessage(req(), url, env, undefined, valid)).status).toBe(429)
+    expect((await suggestGiftMessage(req(), url, env, event, undefined, valid)).status).toBe(503)
+    expect((await suggestGiftMessage(req(), url, env, event, undefined, valid)).status).toBe(429)
     expect(calls).toHaveLength(1)
     const sent = JSON.stringify(calls[0])
     expect(sent).toContain('Elegante')

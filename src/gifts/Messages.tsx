@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { GiftProtection } from '../../shared/gifts'
-import { GIFTS_API } from '../../shared/gifts'
-import { GIFT_AI_API, MESSAGE_LIMIT, MURAL_API, REVOKE_API, isMessageReceipt, messageTones, type MessageInput, type MessageTone, type MuralEntry } from '../../shared/messages'
+import { GIFT_AI_API, MESSAGE_LIMIT, MURAL_API, REVOKE_API, REVOKE_PROTECTION_API, isMessageReceipt, messageTones, type MessageInput, type MessageTone, type MuralEntry } from '../../shared/messages'
 import { giftChallenge } from './challenge'
 import { fetchGift } from './client'
 
@@ -120,7 +119,7 @@ export function GiftMural() {
   </section>
 }
 
-function Revocation({ changed }: { changed: () => void }) {
+export function Revocation({ changed }: { changed?: () => void }) {
   const [receipt, setReceipt] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -133,12 +132,12 @@ function Revocation({ changed }: { changed: () => void }) {
     setBusy(true)
     setFeedback('')
     try {
-      const protection = await fetchGift<GiftProtection>(`${GIFTS_API}/protection`)
+      const protection = await fetchGift<GiftProtection>(REVOKE_PROTECTION_API)
       const challenge = await giftChallenge(protection, widget.current, 'gift_revoke')
       await fetchGift(REVOKE_API, { receipt: value, challenge })
       setReceipt('')
       setFeedback('Pedido processado. Se o comprovante correspondia a uma autorização, ela foi retirada.')
-      changed()
+      changed?.()
     } catch { setFeedback('A retirada está indisponível no momento. Guarde o comprovante para tentar novamente.') }
     finally { setBusy(false) }
   }

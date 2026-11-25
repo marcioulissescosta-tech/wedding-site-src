@@ -1,6 +1,6 @@
 # Homologação local integrada
 
-Este roteiro permite a Luzia e Marcio experimentar o MVP com dados fictícios. A referência é o SDD `main` em `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. A aprovação dos textos, da identidade visual e da DEC-010 continua com os noivos.
+Este roteiro permite a Luzia e Marcio experimentar o MVP com dados fictícios. A referência é o SDD `main` em `7477e9664e8341da4d144f8cb25110122cc9a55b`. A aprovação dos textos, da identidade visual e da DEC-010 continua com os noivos.
 
 ## Abrir a demonstração no Windows
 
@@ -19,7 +19,7 @@ Se o Chromium estiver ausente, instale-o uma vez com `npx.cmd playwright install
 
 ## Navegar como visitante e convidado
 
-1. No site público, visite Início, Nossa história, O evento, Hospedagem e FAQ. Data, horário e local no cenário são fictícios e estão identificados. O mapa abre uma página local de simulação, sem serviço de mapas. Em uma janela estreita, confira o menu e abra o FAQ por toque ou teclado.
+1. Visite Início e Nossa história. Abra Evento, Hospedagem e Presentes e confira a indicação **Acesso restrito**. No roteiro, copie o código do grupo Aurora e digite-o em **Meu convite**, com ou sem hífen. Volte a Evento, Hospedagem e FAQ. Data, horário e local são fictícios. O mapa abre uma página local de simulação. Em uma janela estreita, confira o menu e abra o FAQ por toque ou teclado.
 2. Em Galeria, abra o álbum público e amplie uma imagem. As ilustrações são formas geométricas geradas localmente. Depois abra **Grupo fictício Aurora** no roteiro e confirme que o álbum de convidados passou a aparecer. Abra **Grupo fictício Ipê** e repita. O álbum privado e o despublicado ficam disponíveis no painel.
 3. No convite Aurora, confirme ou recuse um participante, adicione um acompanhante e tente cadastrar um segundo. Recarregue e confira o que foi salvo. O grupo **após o prazo** pertence a outro evento fictício com RSVP encerrado. Nele, o RSVP fica somente para leitura e o álbum convidado daquele evento continua acessível.
 4. Abra os atalhos **revogado**, **expirado** e **evento encerrado**. O convite deve informar indisponibilidade. O atalho de **outro evento** tem convite válido e só permite conteúdo restrito daquele evento. Fechar ou trocar um atalho afeta a sessão da aba. O link emitido pelo painel vale só na máquina que hospeda a demo.
@@ -27,13 +27,13 @@ Se o Chromium estiver ausente, instale-o uma vez com `npx.cmd playwright install
 ## Presentes, Pix e mensagens
 
 1. Escolha **Café da manhã fictício**. Observe **SIMULAÇÃO — NÃO REALIZAR PAGAMENTO** e experimente copiar os valores. O QR contém texto de demonstração e o código de cópia fica fora do formato Pix. Para ver o estado de preparo, abra **Livro fictício sem Pix configurado**.
-2. Declare um presente com participante do grupo. Em outra aba sem convite, repita informando nome livre. O mesmo presente continua disponível e a declaração fica separada do fluxo bancário.
+2. Declare um presente com participante do grupo. Depois selecione **Informar meu nome** dentro da mesma sessão, ou abra outro convite do mesmo evento em outra aba. O mesmo presente continua disponível, e a declaração fica separada do fluxo bancário.
 3. Escreva votos com o consentimento desmarcado. Em outra declaração, peça uma sugestão de IA, edite ou descarte o texto, marque consentimento e envie. A sugestão é determinística. Para ver o fallback, solicite quatro sugestões no mesmo contexto de navegador no mesmo dia UTC. A quarta excede a cota local e a escrita manual continua disponível.
-4. Guarde o comprovante de uma mensagem autorizada fora do repositório e passe para o painel. Em **Mensagens**, compare os filtros de privadas e de revisão. Aprove o texto enviado e confira o mural. Volte ao site, abra **Retirar autorização de publicação**, informe o comprovante e confira que o texto saiu do mural.
+4. Guarde o comprovante de uma mensagem autorizada fora do repositório e passe para o painel. Em **Mensagens**, compare os filtros de privadas e de revisão. Aprove o texto enviado e confira o mural com o convite. Saia pelo botão em **Meu convite**, vá a **Privacidade** e abra **Retirar autorização de publicação**. Informe o comprovante e, após entrar novamente, confira que o texto saiu do mural.
 
 ## Administrar e revisar
 
-1. No **Operador A**, emita um convite fictício, copie a mensagem para envio manual e abra o link no site. Rotacione ou revogue o convite e teste o link anterior. Ajuste um RSVP no painel e exporte um CSV para conferir as colunas e os acentos. Use só nomes fictícios e mantenha os arquivos no computador.
+1. No **Operador A**, emita um convite fictício e copie o link e o código. Use cada um em uma aba. Rotacione ou revogue o convite e confira a rejeição das duas credenciais anteriores e das sessões que já existiam. Ajuste um RSVP no painel e exporte um CSV para conferir as colunas e os acentos. Use só nomes fictícios e mantenha os arquivos no computador.
 2. Em **Conteúdo do site**, escolha `fixture-demo-main`. O início já tem uma versão pública e um rascunho diferente. Abra a prévia, confirme a publicação, recarregue o início e confira o texto. Despublique e confira o retorno ao placeholder. Experimente reordenar perguntas do FAQ. A data operacional do evento é somente leitura.
 3. Em **Galeria**, escolha o mesmo evento. Veja o álbum privado, envie um arquivo sintético, ajuste legenda e texto alternativo, reordene e troque o layout. Compare no site após recarregar. Reduza uma foto para Privado e confirme a retirada do acesso público.
 4. Em **Presentes e Pix**, teste um rascunho, publique-o, recarregue o catálogo e oculte-o novamente. Na configuração Pix, o Operador A propõe uma mudança para `fixture-demo-main`. Use o valor fictício mostrado no roteiro, recebedor e cidade de teste e a confirmação literal que o painel pede. Confira a proposta na janela **Operador B** e repita a chave para aprovar. O Operador A recebe a indicação de que precisa da segunda identidade. O QR público continua em modo de demonstração. A proposta vence em 15 minutos.

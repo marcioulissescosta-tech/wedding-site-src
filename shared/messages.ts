@@ -1,6 +1,7 @@
 export const GIFT_AI_API = '/api/ai/gift-message'
 export const MURAL_API = '/api/gifts/mural'
 export const REVOKE_API = '/api/gifts/messages/revoke'
+export const REVOKE_PROTECTION_API = '/api/gifts/messages/revoke-protection'
 export const ADMIN_MESSAGES_API = '/api/admin/gifts/messages'
 export const MESSAGE_LIMIT = 500
 export const messageTones = {

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'qrcode'
 import { GIFTS_API, INVITED_GIFTS_API, type Gift, type GiftDetail, type GiftProtection, type PixPublic, type Sender } from '../../shared/gifts'
 import type { MessageInput } from '../../shared/messages'
-import { invitationContext } from '../rsvp/client'
+import { invitationContext, invitationFetch } from '../rsvp/client'
 import { giftChallenge } from './challenge'
 import { fetchGift } from './client'
 import { GiftMural, MessageComposer } from './Messages'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messages: Record<string, string> = {
-  invitation_unavailable: 'Seu convite está indisponível para este presente. Reabra o link do convite ou escolha informar seu nome.',
+  invitation_unavailable: 'Seu convite está indisponível para este presente. Acesse novamente com o link ou o código do convite.',
   invalid_input: 'Confira o nome ou a pessoa selecionada e tente novamente.',
   challenge_denied: 'Não foi possível validar a proteção contra abuso. Tente novamente.',
   protection_unavailable: 'O registro de contribuições está temporariamente indisponível.',
@@ -94,7 +94,7 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
   async function loadPeople() {
     await run(async () => {
       const challenge = await giftChallenge(protection, captcha.current!, 'gift_sender')
-      const result = await fetchGift<{ senders: Sender[] }>(`${INVITED_GIFTS_API}/${giftId}/senders`, { challenge }, true)
+      const result = await fetchGift<{ senders: Sender[] }>(`${INVITED_GIFTS_API}/${giftId}/senders`, { challenge })
       setPeople(result.senders)
     })
   }
@@ -118,7 +118,7 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
         operationId: id, receipt, message: finalMessage, challenge }
       const prefix = mode === 'invited' ? INVITED_GIFTS_API : GIFTS_API
       const result = await fetchGift<{ messageSaved?: boolean }>(
-        `${prefix}/${giftId}/${attachment ? 'message' : 'contributions'}`, body, mode === 'invited')
+        `${prefix}/${giftId}/${attachment ? 'message' : 'contributions'}`, body)
       setSaved({ message: Boolean(result.messageSaved), receipt: finalMessage?.consent ? receipt : '' })
       setAdding(false)
     })
@@ -173,6 +173,23 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
   </section>
 }
 
+function GiftPhoto({ id, alt }: { id: string; alt: string }) {
+  const [source, setSource] = useState('')
+  useEffect(() => {
+    const request = new AbortController()
+    let objectUrl = ''
+    void invitationFetch(`${GIFTS_API}/media/${id}`, { signal: request.signal }).then(async response => {
+      if (!response.ok) return
+      const image = await response.blob()
+      if (request.signal.aborted) return
+      objectUrl = URL.createObjectURL(image)
+      setSource(objectUrl)
+    }).catch(() => undefined)
+    return () => { request.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [id])
+  return source && <img className="gift-photo" src={source} alt={alt} />
+}
+
 function GiftCatalog() {
   const [items, setItems] = useState<Gift[]>()
   const [more, setMore] = useState(false)
@@ -216,7 +233,7 @@ function GiftCatalog() {
     {!items && !error && <p role="status">Carregando catálogo…</p>}
     {items?.length === 0 && <section className="content-panel"><h2>Em preparação</h2><p>Ainda não há presentes publicados.</p></section>}
     {items && items.length > 0 && <ul className="gift-grid">{items.map(gift => <li className="content-panel" key={gift.id}>
-      {gift.mediaId && <img className="gift-photo" src={`${GIFTS_API}/media/${gift.mediaId}`} alt={gift.alt ?? ''} loading="lazy" />}
+      {gift.mediaId && <GiftPhoto key={gift.mediaId} id={gift.mediaId} alt={gift.alt ?? ''} />}
       <h2>{gift.title}</h2><p>{gift.description}</p><p>Valor sugerido {currency.format(gift.suggestedCents / 100)}</p>
       <button className="rsvp-button" onClick={() => { setError(''); setDetail(undefined); select(gift.id) }} aria-label={`Ver presente ${gift.title}`}>Ver presente</button>
     </li>)}</ul>}

@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { ADMIN_CONTENT_API, CONTENT_API, eventDate, type SiteContent } from '../../shared/siteContent'
+import { ADMIN_CONTENT_API, CONTENT_API, INVITED_CONTENT_API, eventDate, type SiteContent } from '../../shared/siteContent'
 import { createFixtureRuntime } from '../../scripts/rsvp-fixtures'
 import { adminContent } from '../../worker/content/admin'
 import { publicContent } from '../../worker/content/public'
 import { externalOrigin, eventDetails } from '../../worker/content/validation'
 import adminWorker from '../../worker/admin/index'
+import { invitationApi } from '../../worker/public/rsvp/api'
+import { sessionHeaders } from '../rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
 
 const path = (id: string, section: string) => `/content/${id}/${section}`
@@ -133,8 +135,9 @@ test('gates event facts and map on DEC-010, valid operational data and review of
     await db.prepare('UPDATE events SET event_at = ? WHERE id = ?').bind(instant, event).run()
     try {
       expect((await enabledPublish()).status).toBe(204)
-      const url = new URL(CONTENT_API, 'https://public.example.invalid')
-      const current = async (env = {}) => (await (await publicContent(new Request(url), url, db, env)).json() as SiteContent).event
+      const url = new URL(INVITED_CONTENT_API, 'https://public.example.invalid')
+      const headers = await sessionHeaders(fixture('content').token, url.origin, request => invitationApi(request, new URL(request.url), db))
+      const current = async (env = {}) => (await (await publicContent(new Request(url, { headers }), url, db, env, true)).json() as SiteContent).event
       expect((await current())?.details).toBeNull()
       const facts = (await current(localEnv))?.details
       expect(facts).toMatchObject({ eventAt: instant, timeZone: before.timeZone })

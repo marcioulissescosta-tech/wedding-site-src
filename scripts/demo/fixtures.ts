@@ -1,9 +1,10 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket } from '../rsvp-fixtures.ts'
 import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, demoGroups } from './constants.ts'
 import { abstractImage, imageHeight, imageWidth } from './image.ts'
+import { createShortCode, inviteHmac, normalizeShortCode } from '../../worker/public/rsvp/security.ts'
 
 const day = 86_400_000
 const zone = 'America/Sao_Paulo'
@@ -43,11 +44,45 @@ function seedKey(state: string) {
   }
 }
 
+export function demoPepper(state: string) {
+  const path = join(state, 'demo-code-pepper.key')
+  try {
+    const pepper = readFileSync(path, 'utf8').trim()
+    if (!/^[a-f0-9]{64}$/.test(pepper)) throw new Error('O segredo local dos códigos está inválido.')
+    return pepper
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+  if (existsSync(join(state, 'demo-codes.enc'))) throw new Error('O segredo dos códigos da demonstração está ausente. Restaure a cópia local do estado.')
+  const pepper = randomBytes(32).toString('hex')
+  writeFileSync(path, pepper, { flag: 'wx', mode: 0o600 })
+  return pepper
+}
+
+function demoCodes(state: string): Record<string, string> {
+  const path = join(state, 'demo-codes.enc')
+  const key = createHmac('sha256', seedKey(state)).update('invite-code-fixtures').digest()
+  try {
+    const data = readFileSync(path)
+    const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12))
+    cipher.setAuthTag(data.subarray(12, 28))
+    return JSON.parse(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'))
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+  const generated = new Set<string>()
+  while (generated.size < demoGroups.length) generated.add(createShortCode())
+  const distinct = [...generated]
+  const codes = Object.fromEntries(demoGroups.map((group, index) => [group.code, distinct[index]]))
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const data = Buffer.concat([cipher.update(JSON.stringify(codes)), cipher.final()])
+  writeFileSync(path, Buffer.concat([iv, cipher.getAuthTag(), data]), { flag: 'wx', mode: 0o600 })
+  return codes
+}
+
 export function shortcuts(state: string, origin: string) {
   const key = seedKey(state)
+  const codes = demoCodes(state)
   return demoGroups.map(group => {
     const token = createHmac('sha256', key).update(group.code).digest('base64url')
-    return { ...group, digest: hash(token), url: `${origin}/convite#${token}` }
+    return { ...group, shortCode: codes[group.code], digest: hash(token), url: `${origin}/convite#${token}` }
   })
 }
 
@@ -59,6 +94,11 @@ export async function seedDemo(state: string) {
     const db = await runtime.getD1Database('DB')
     if (await db.prepare('SELECT id FROM events WHERE id = ?').bind(MAIN_EVENT).first()) {
       try { readFileSync(join(state, 'demo.key')) } catch { throw new Error('A chave dos atalhos está ausente. Consulte a recuperação no guia.') }
+      const pepper = demoPepper(state)
+      const entries = shortcuts(state, '')
+      await db.batch(await Promise.all(entries.map(async entry => db.prepare(`UPDATE invitations SET short_code_hash = ?
+        WHERE id = ? AND event_id = ? AND token_hash = ? AND short_code_hash IS NULL`)
+        .bind(await inviteHmac(pepper, 'invite-code', normalizeShortCode(entry.shortCode)!), uuid(entry.code), entry.event, entry.digest))))
       return false
     }
     const now = Date.now()
@@ -67,11 +107,12 @@ export async function seedDemo(state: string) {
       [OTHER_EVENT, now + 7 * day, at, null], [CLOSED_EVENT, now - 3 * day, now - 2 * day, now - day]] as const
     const statements = eventRows.map(([id, deadline, date, shutdown]) => db.prepare(
       'INSERT INTO events(id,time_zone,rsvp_deadline_at,event_at,shutdown_at) VALUES (?,?,?,?,?)').bind(id, zone, deadline, date, shutdown))
+    const pepper = demoPepper(state)
     for (const entry of shortcuts(state, '')) {
       const invitation = uuid(entry.code)
-      statements.push(db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests)
-        VALUES (?,?,?,?,?,?,3,1)`).bind(invitation, entry.event, entry.name, entry.digest, entry.state,
-        entry.code === 'expirado' ? now - 1000 : now + 30 * day))
+      statements.push(db.prepare(`INSERT INTO invitations(id,event_id,group_name,token_hash,state,expires_at,max_attendees,max_additional_guests,short_code_hash)
+        VALUES (?,?,?,?,?,?,3,1,?)`).bind(invitation, entry.event, entry.name, entry.digest, entry.state,
+        entry.code === 'expirado' ? now - 1000 : now + 30 * day, await inviteHmac(pepper, 'invite-code', normalizeShortCode(entry.shortCode)!)))
       for (const [index, label] of ['Pessoa fictícia 1', 'Pessoa fictícia 2'].entries()) {
         statements.push(db.prepare(`INSERT INTO guests(id,invitation_id,display_name,guest_type,rsvp_status,created_at,updated_at)
           VALUES (?,?,?,'REGISTERED',?,?,?)`).bind(uuid(entry.code + label), invitation, label, index ? 'PENDING' : 'CONFIRMED', now, now))
@@ -183,8 +224,10 @@ export async function resetDemo(state: string) {
       await bucket.delete(PROBE_KEY)
     }
     await db.prepare("DELETE FROM events WHERE id GLOB 'fixture-demo-*'").run()
-    try { unlinkSync(join(state, 'demo.key')) } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    for (const file of ['demo-codes.enc', 'demo.key']) {
+      try { unlinkSync(join(state, file)) } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
     }
   } finally { await runtime.dispose() }
   await seedDemo(state)

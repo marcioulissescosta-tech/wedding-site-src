@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { CONTENT_API } from '../shared/siteContent'
+import { INVITED_CONTENT_API } from '../shared/siteContent'
 import { syntheticStory } from '../scripts/site-content-fixtures'
+import { openFixture } from './rsvp-fixtures'
 
 test('renders the published story and pending facts, then presents ordered FAQ and safe links on small screens', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
@@ -8,10 +9,11 @@ test('renders the published story and pending facts, then presents ordered FAQ a
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
+  await openFixture(page)
   await page.goto('/evento')
   await expect(page.getByText('A definir', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('link', { name: /Abrir endereço no mapa/ })).toHaveCount(0)
-  await page.route(`**${CONTENT_API}`, route => route.fulfill({ json: {
+  await page.route(`**${INVITED_CONTENT_API}`, route => route.fulfill({ json: {
     lodging: { items: [{ kind: 'TRANSPORT', title: 'Operador fictício', body: 'Orientação de demonstração para transporte.', url: 'https://example.com/' }] },
     faq: { items: [{ question: 'Primeira pergunta de teste?', answer: 'Resposta com acentuação.' }, { question: 'Segunda pergunta?', answer: 'Resposta sintética.' }] },
   } }))

@@ -7,7 +7,7 @@ import { unstable_dev } from 'wrangler'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin.ts'
 import { localAdmin, migrateLocal, signedBrowser } from '../admin-local.ts'
 import { MAIN_EVENT } from './constants.ts'
-import { seedDemo } from './fixtures.ts'
+import { demoPepper, seedDemo } from './fixtures.ts'
 
 export const host = '127.0.0.1'
 const expectedR2 = new Map([['GIFT_MEDIA', 'wedding-gifts-local-only'], ['GALLERY_MEDIA', 'wedding-gallery-local-only']])
@@ -79,8 +79,11 @@ export async function runDemoWorkers(state: string, buildDir: string) {
   checkSourceConfigs()
   const publicBuild = build(join(buildDir, 'public'))
   const adminBuild = build(join(buildDir, 'admin'), true)
+  const sitePort = await freePort()
+  const pepper = demoPepper(state)
   const site = await unstable_dev(join(publicBuild, 'index.js'), {
-    config: join(publicBuild, 'wrangler.json'), ip: host, port: await freePort(), persistTo: state,
+    config: join(publicBuild, 'wrangler.json'), ip: host, port: sitePort, persistTo: state,
+    vars: { INVITE_CODE_PEPPER: pepper, INVITE_CODE_DEMO: 'true', INVITE_CODE_ORIGIN: `http://${host}:${sitePort}` },
     local: true, envFiles: [], bundle: false, inspect: false, logLevel: 'none',
     experimental: { forceLocal: true, disableDevRegistry: true, disableExperimentalWarning: true, watch: false },
   })
@@ -90,7 +93,7 @@ export async function runDemoWorkers(state: string, buildDir: string) {
     const issuerPort = existsSync(issuerFile) ? Number(readFileSync(issuerFile, 'utf8')) : undefined
     if (issuerPort !== undefined && (!Number.isInteger(issuerPort) || issuerPort < 1024 || issuerPort > 65535))
       throw new Error('A porta reservada para a identidade local está inválida.')
-    const admin = await localAdmin(state, undefined, site.port, { output: adminBuild, eventId: MAIN_EVENT, issuerPort })
+    const admin = await localAdmin(state, undefined, site.port, { output: adminBuild, eventId: MAIN_EVENT, issuerPort, pepper })
     try {
       if (issuerPort === undefined) writeFileSync(issuerFile, new URL(admin.bindings.ACCESS_ISSUER).port, { flag: 'wx' })
       return { site: `http://${host}:${site.port}`, admin, async stop() { await Promise.allSettled([site.stop(), admin.stop()]) } }
@@ -104,14 +107,14 @@ export async function diagnostics(workers: DemoWorkers) {
   const fetchLocal = (url: string, headers?: HeadersInit) => fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(5000) })
   const [publicHealth, localStorage, protection, anonymous, adminHealth] = await Promise.all([
     fetchLocal(workers.site + '/api/health'), fetchLocal(workers.site + '/api/demo/status'),
-    fetchLocal(workers.site + '/api/gifts/protection'), fetchLocal(workers.admin.origin + '/api/admin/summary'),
+    fetchLocal(workers.site + '/api/invitations/code/challenge'), fetchLocal(workers.admin.origin + '/api/admin/summary'),
     fetchLocal(workers.admin.origin + '/api/admin/summary', { [ACCESS_ASSERTION_HEADER]: await workers.admin.issue() }),
   ])
-  const values = await localStorage.json() as { migrations?: number; giftsR2?: boolean; galleryR2?: boolean }
-  const ai = await protection.json() as { mode?: string; suggestion?: boolean }
+  const values = await localStorage.json() as { migrations?: number; giftsR2?: boolean; galleryR2?: boolean; fakeAI?: boolean }
+  const code = await protection.json() as { mode?: string; proof?: string }
   return { public: publicHealth.ok, admin: adminHealth.ok && anonymous.status === 403,
-    d1: localStorage.ok && values.migrations === 6, giftsR2: values.giftsR2 === true,
-    galleryR2: values.galleryR2 === true, fakeAI: ai.mode === 'local' && ai.suggestion === true }
+    d1: localStorage.ok && values.migrations === 7, giftsR2: values.giftsR2 === true,
+    galleryR2: values.galleryR2 === true, fakeAI: values.fakeAI === true, shortCodes: code.mode === 'demo' && Boolean(code.proof) }
 }
 
 export function launchDemoBrowser(headless = false) {

@@ -5,6 +5,8 @@ import { MURAL_API, REVOKE_API, type AdminMessage } from '../../shared/messages'
 import { createFixtureRuntime } from '../../scripts/rsvp-fixtures'
 import { publicGiftApi } from '../../worker/gifts/public'
 import { mural, revokeMessage } from '../../worker/gifts/messages'
+import { invitationApi } from '../../worker/public/rsvp/api'
+import { sessionHeaders } from '../rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
 import { messageFixtures } from './messages-fixtures'
 
@@ -24,13 +26,15 @@ test('gates moderation on Access and valid consent and immediately enforces the 
   try {
     const db = await local.getD1Database('DB')
     const origin = 'http://127.0.0.1:4321'
-    const post = (path: string, body: object) => {
+    const group = fixture('messages')
+    const auth = await sessionHeaders(group.token, origin, request => invitationApi(request, new URL(request.url), db))
+    const post = (path: string, body: object, headers?: Record<string, string>) => {
       const url = new URL(path, origin)
-      return { url, request: new Request(url, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }
+      return { url, request: new Request(url, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }) }
     }
     const readWall = async () => {
       const url = new URL(MURAL_API, origin)
-      const response = await mural(new Request(url), url, { DB: db })
+      const response = await mural(new Request(url), url, { DB: db }, group.eventId)
       expect(response.headers.get('cache-control')).toBe('no-store')
       return ((await response.json()) as { items: { body: string; author: string }[] }).items
     }
@@ -39,8 +43,8 @@ test('gates moderation on Access and valid consent and immediately enforces the 
       const { request, url } = post(`${GIFTS_API}/${examples.gift.id}/contributions`, {
         challenge: null, operationId: crypto.randomUUID(), name: 'Pessoa sintética identificável', receipt,
         message: { body, consent: true, mode: 'MANUAL' },
-      })
-      expect((await publicGiftApi(request, url, { DB: db })).status).toBe(201)
+      }, auth)
+      expect((await publicGiftApi(request, url, { DB: db }, group.eventId)).status).toBe(201)
       const queue = await (await call(base + '?queue=1')).json() as { items: AdminMessage[] }
       expect(queue.items.every(row => row.consent && row.status === 'PENDING_REVIEW' && row.body !== examples.privateBody)).toBe(true)
       const target = queue.items.find(row => row.body === body)!
@@ -53,7 +57,7 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     expect(race.map(response => response.status).sort()).toEqual([204, 409])
     expect(await readWall()).toEqual([{ body: message.body, author: 'P.' }])
     const deniedLive = new URL(MURAL_API, 'https://test.example.invalid')
-    expect(await (await mural(new Request(deniedLive), deniedLive, { DB: db })).json()).toEqual({ items: [], hasMore: false })
+    expect(await (await mural(new Request(deniedLive), deniedLive, { DB: db }, group.eventId)).json()).toEqual({ items: [], hasMore: false })
     const revoke = async (receipt: string) => {
       const { request, url } = post(REVOKE_API, { receipt, challenge: null })
       return revokeMessage(request, url, { DB: db })

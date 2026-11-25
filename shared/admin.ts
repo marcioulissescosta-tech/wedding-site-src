@@ -50,4 +50,4 @@ export interface AdminAuditEntry {
 }
 
 export interface Page<T> { items: T[]; hasMore: boolean }
-export interface IssuedInvitation { id: string; link: string }
+export interface IssuedInvitation { id: string; link: string; code: string }

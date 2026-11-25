@@ -2,7 +2,7 @@
 
 O site usa React, TypeScript, Vite, Tailwind CSS e Cloudflare Workers com Static Assets. O painel administrativo roda em um Worker separado. Os dois Workers usam D1 local para convites, RSVP e presentes e R2 local privado para imagens do catálogo.
 
-Baseline consultada em `wedding-site-sdd/main`: [`82525faa53451912e3e64caeb6dbb3a21e9e9f3d`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/82525faa53451912e3e64caeb6dbb3a21e9e9f3d).
+Referência do HANDOFF-010 no SDD `main` em [`7477e9664e8341da4d144f8cb25110122cc9a55b`](https://github.com/marcioulissescosta-tech/wedding-site-sdd/commit/7477e9664e8341da4d144f8cb25110122cc9a55b).
 
 ## Experimentar o site completo localmente
 
@@ -11,9 +11,9 @@ npm.cmd run demo:setup
 npm.cmd run demo:start
 ```
 
-O terminal informa as URLs em `127.0.0.1`. O Chromium abre o roteiro com convites fictícios, o site e duas janelas administrativas com identidades de teste. O mapa, o Pix e a IA são simulações. Em outro terminal, use `npm.cmd run demo:status` para verificar e `npm.cmd run demo:stop` para encerrar preservando as alterações.
+O terminal informa as URLs em `127.0.0.1`. O Chromium abre o roteiro com links e códigos fictícios, o site e duas janelas administrativas. Use um link ou digite o código na página **Meu convite** para acessar evento, hospedagem e presentes. O mapa, o Pix, a IA e o desafio de código são simulações. Em outro terminal, use `npm.cmd run demo:status` para verificar e `npm.cmd run demo:stop` para encerrar preservando as alterações.
 
-[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md)
+[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md) · [Acesso por convite](docs/acesso-convites.md)
 
 ## Executar no Windows
 

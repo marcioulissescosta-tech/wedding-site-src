@@ -4,7 +4,10 @@ import { SiteLink } from './SiteLayout'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
-import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useSiteContent } from './SiteContentViews'
+import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
+import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
+import { GIFTS_API, type GiftProtection } from '../shared/gifts'
+import { Revocation } from './gifts/Messages'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -12,7 +15,7 @@ const highlights = [
   { href: '/hospedagem', description: 'Orientações para planejar a viagem e a estadia.' },
   { href: '/galeria', description: 'O espaço reservado às fotografias que forem aprovadas.' },
   { href: '/presentes', description: 'Informações sobre a lista simbólica.' },
-  { href: '/convite', description: 'Consulte seu grupo e responda pelo link do convite.' },
+  { href: '/convite', description: 'Use o código ou o link para consultar seu grupo e responder.' },
 ] as const
 
 export function HomePage() {
@@ -94,7 +97,9 @@ function StoryPage() {
 }
 
 function EventPage() {
-  const { event } = useSiteContent()
+  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  if (access.status !== 'allowed') return <InvitationGate title="O evento" status={access.status} />
+  const { event } = access.data
   return (
     <Page title="O evento" intro={event?.notice || 'Consulte aqui os detalhes da celebração quando forem confirmados.'}>
       <EventInformation content={event} />
@@ -104,7 +109,9 @@ function EventPage() {
 }
 
 function LodgingPage() {
-  const { lodging, faq } = useSiteContent()
+  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  if (access.status !== 'allowed') return <InvitationGate title="Hospedagem" status={access.status} />
+  const { lodging, faq } = access.data
   return (
     <Page title="Hospedagem" intro="Orientações para quem vai planejar a viagem e a estadia.">
       {lodging?.items.length ? <LodgingItems content={lodging} /> : <Placeholder title="Informações provisórias">
@@ -135,11 +142,23 @@ function GalleryPage() {
 }
 
 function GiftsPage() {
+  const access = useInvitationData<GiftProtection>(`${GIFTS_API}/protection`)
+  if (access.status !== 'allowed') return <InvitationGate title="Presentes" status={access.status} />
   return (
     <Page title="Presentes" intro="Escolha um presente simbólico. O mesmo item pode ser escolhido por mais de uma pessoa.">
       <GiftsPanel />
     </Page>
   )
+}
+
+function InvitationGate({ title, status }: { title: string; status: 'loading' | 'denied' | 'error' }) {
+  return <Page title={title}>
+    {status === 'loading' ? <p role="status">Verificando convite…</p> : <section className="content-panel">
+      <h2>{status === 'denied' ? 'Acesso restrito' : 'Acesso indisponível'}</h2>
+      <p>Abra o link enviado pelos noivos ou informe o código do convite para acessar esta página.</p>
+      <SiteLink href="/convite" className="text-link">Ir para meu convite</SiteLink>
+    </section>}
+  </Page>
 }
 
 function PrivacyPage() {
@@ -148,6 +167,7 @@ function PrivacyPage() {
       <section className="content-panel" aria-labelledby="encerramento">
         <h2 id="encerramento">Encerramento e retenção</h2>
         <p>O site será desativado logo após o casamento. Os dados pessoais sob controle do projeto serão excluídos em até três meses de calendário após a data efetiva do evento, observadas as obrigações legais aplicáveis.</p>
+        <Revocation />
       </section>
     </Page>
   )
