@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const browserTests = ['browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts']
+const browserTests = ['browser.spec.ts', 'navigation.browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts']
 const browserProject = { testMatch: browserTests, dependencies: ['admin-api'] }
 
 export default defineConfig({

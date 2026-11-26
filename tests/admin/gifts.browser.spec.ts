@@ -11,7 +11,7 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   const title = `Presente sintético ${info.project.name}`
   await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(`${origin}/#presentes-admin`)
+  await page.goto(`${origin}/presentes`)
   const catalog = page.getByRole('region', { name: 'Catálogo de presentes' })
   await catalog.getByLabel('Evento do presente').selectOption(fixture(info.project.name).eventId)
   await catalog.getByRole('textbox', { name: 'Título do presente' }).fill(title)

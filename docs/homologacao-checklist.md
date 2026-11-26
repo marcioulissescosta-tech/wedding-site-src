@@ -10,6 +10,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 
 | Cenário | Resultado | Responsável | Evidência e comentário |
 |---|---|---|---|
+| CA-084 · Conferir ordem do menu, links diretos, recarregamento, foco, Voltar/Avançar e auditoria em Convidados | NÃO TESTADO | | |
 | Iniciar e abrir o roteiro, o site e as duas janelas administrativas | NÃO TESTADO | | |
 | Navegar pelo início, história, evento, mapa simulado, hospedagem e FAQ | NÃO TESTADO | | |
 | Abrir Evento, Hospedagem e Presentes sem sessão e confirmar bloqueio | NÃO TESTADO | | |

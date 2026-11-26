@@ -18,8 +18,8 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   }))
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(origin)
-  await expect(page.getByRole('heading', { name: 'Administração do casamento' })).toBeVisible()
+  await page.goto(origin + '/convidados')
+  await expect(page.getByRole('heading', { name: 'Convidados', level: 1 })).toBeVisible()
   await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
   await expect(page.getByRole('button', { name: /Abrir grupo/ }).first()).toBeVisible()
   expect(reads).toEqual([])
@@ -27,7 +27,7 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await expect(page.getByRole('link', { name: 'Pular para o painel' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main')).toBeFocused()
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Sair pelo Access' })).toHaveAttribute('href', '/cdn-cgi/access/logout')
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Sair' })).toHaveAttribute('href', '/cdn-cgi/access/logout')
 
   const groupName = `Grupo de teste ${info.project.name}`
   const create = page.getByRole('region', { name: 'Novo convite' })

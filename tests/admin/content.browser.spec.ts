@@ -9,7 +9,7 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   }))
   const activate = (control: Locator) => hasTouch ? control.tap() : control.click()
   await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(origin + '/#conteudo-admin')
+  await page.goto(origin + '/conteudo')
   const panel = page.getByRole('region', { name: 'Conteúdo do site' })
   await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
   await panel.getByLabel('Seção do site').selectOption('faq')

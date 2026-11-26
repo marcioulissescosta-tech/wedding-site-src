@@ -26,7 +26,7 @@ export async function serveDemo(state: string, builds: string, controlPath: stri
 li+li{margin-top:.45rem}code{overflow-wrap:anywhere}a{color:#334e38}</style>
 <main><h1>Demonstração local do casamento</h1><p><strong>DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong></p>
 <p><a href="${workers.site}">Abrir o site público</a></p>
-<p>O painel abre em duas janelas administradoras separadas, identificadas como Operador A e Operador B. Se fechar as janelas, use <code>npm.cmd run demo:open</code>.</p>
+<p>O painel abre na página Resumo em duas janelas administradoras separadas, identificadas como Operador A e Operador B. Use o menu para abrir as demais páginas. Se fechar as janelas, use <code>npm.cmd run demo:open</code>.</p>
 <h2>Convites fictícios</h2><p><a href="${workers.site}/convite">Abrir o formulário de código</a></p><ul>${shortcuts(state, workers.site).map(entry => `<li><a href="${escapeHtml(entry.url)}">${escapeHtml(entry.name)}</a> · <code>${escapeHtml(entry.shortCode)}</code></li>`).join('')}</ul>
 <p>Os atalhos mostram os convites iniciais. Se rotacionar um link, guarde a nova versão que o painel exibir. Se revogar um link, o atalho inicial passará a indicar indisponibilidade.</p>
 <h2>Pix de teste para a aprovação em dupla</h2><p><strong>${DEMO_WARNING}</strong></p><p>Abra a configuração Pix de um presente publicado. Use o código de simulação nos dois operadores.</p><p><code>${samplePix}</code></p><p>O QR da demonstração contém apenas texto.</p></main></html>`
@@ -66,7 +66,7 @@ li+li{margin-top:.45rem}code{overflow-wrap:anywhere}a{color:#334e38}</style>
       for (const identity of [0, 1] as const) {
         const context = await demoContext(browser, workers, portal, identity)
         const page = await context.newPage()
-        await page.goto(workers.admin.origin)
+        await page.goto(workers.admin.origin + '/resumo')
         await page.getByText('Sessão administrativa autenticada').waitFor({ timeout: 15_000 })
       }
     })().finally(() => { opening = undefined })
@@ -83,7 +83,7 @@ li+li{margin-top:.45rem}code{overflow-wrap:anywhere}a{color:#334e38}</style>
     const control: DemoControl = { portal, site: workers.site, admin: workers.admin.origin, key }
     writeFileSync(controlPath, JSON.stringify(control), { mode: 0o600, flag: 'wx' })
     console.log('Pronto para homologação local')
-    console.log(`Roteiro ${portal}\nSite ${workers.site}\nPainel ${workers.admin.origin}`)
+    console.log(`Roteiro ${portal}\nSite ${workers.site}\nPainel ${workers.admin.origin}/resumo`)
     console.log('Use as janelas abertas. Para encerrar, pressione Ctrl+C ou use npm.cmd run demo:stop em outro terminal.')
     await stopped
   } finally {
