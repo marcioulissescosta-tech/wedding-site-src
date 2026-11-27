@@ -22,7 +22,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Conferir capacidade total distinta da cota, disputa entre abas e estado real dos legados | NÃO TESTADO | | |
 | Ver convite após prazo apenas para leitura e ler a galeria daquele evento | NÃO TESTADO | | |
 | Testar revogação, expiração, outro evento e evento encerrado | NÃO TESTADO | | |
-| Declarar presente com participante e nome livre, sem confirmação de pagamento | NÃO TESTADO | | |
+| CA-087 · Ver **Recado para os Noivos** no site e no painel. Declarar presente com participante e nome livre e conferir o registro e o contador **Comprados** | NÃO TESTADO | | |
 | CA-080 · Comparar valor e QR/ texto de simulação em dois presentes e confirmar ausência de fallback global | NÃO TESTADO | | |
 | CA-080 · Alterar valor de um presente e conferir suspensão isolada. Editar a descrição e conferir que a aprovação permanece | NÃO TESTADO | | |
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |

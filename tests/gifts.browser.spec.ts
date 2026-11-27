@@ -13,6 +13,7 @@ test('opens, decodes and copies synthetic Pix with fallback and registers an ind
   await expect(page.getByRole('heading', { name: gift.title })).toBeVisible()
   await activate(page.getByRole('button', { name: `Ver presente ${gift.title}` }))
   await expect(page.getByText(/SIMULAÇÃO — NÃO REALIZAR PAGAMENTO/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Recado para os Noivos', exact: true })).toBeVisible()
   for (const width of [320, 375, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 760 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)

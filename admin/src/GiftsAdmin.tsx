@@ -269,7 +269,7 @@ function GiftReports({ revision }: { revision: number }) {
   const rows = useQuery<Page<GiftContributionRow>>(`/gifts/contributions?limit=${pageSize}&offset=${offset}${mode ? `&mode=${mode}` : ''}${giftFilter ? `&giftId=${encodeURIComponent(giftFilter)}` : ''}`, revision)
   const audit = useQuery<Page<GiftAuditRow>>(`/gifts/audit?limit=${pageSize}&offset=${auditOffset}`, revision)
   return <>
-    <section className="panel" aria-labelledby="gift-report-title"><h2 id="gift-report-title">Declarações de contribuição</h2>
+    <section className="panel" aria-labelledby="gift-report-title"><h2 id="gift-report-title">Recado para os Noivos</h2>
       <p>Estes registros são declarações identificadas. O recebimento do Pix não foi confirmado pelo sistema.</p>
       <form onSubmit={event => { event.preventDefault(); setOffset(0); setGiftFilter(gift.trim()) }}>
         <div className="field-grid">
@@ -277,11 +277,11 @@ function GiftReports({ revision }: { revision: number }) {
           <div className="field"><label htmlFor="gift-report-mode">Tipo de identificação</label><select id="gift-report-mode" value={mode} onChange={event => { setOffset(0); setMode(event.target.value) }}>
             <option value="">Todos</option><option value="FREE">Nome informado</option><option value="INVITED">Grupo com convite</option>
           </select></div>
-        </div><button>Filtrar declarações</button>
+        </div><button>Aplicar filtros</button>
       </form>
       <QueryFeedback {...rows} />
       {rows.data && <>
-        {rows.data.items.length === 0 && <p>Nenhuma declaração nesse filtro.</p>}
+        {rows.data.items.length === 0 && <p>Nenhum registro para este filtro.</p>}
         <ul className="cards">{rows.data.items.map(row => <li key={row.id}><h3>{row.title}</h3><p>{row.senderName}</p>
           <p>{row.mode === 'FREE' ? 'Nome informado' : 'Grupo com convite'} · Declarado · {dateLabel(row.declaredAt)}</p></li>)}</ul>
         <Pagination offset={offset} hasMore={rows.data.hasMore} move={setOffset} />
