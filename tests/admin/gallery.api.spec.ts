@@ -4,6 +4,8 @@ import { ADMIN_GALLERY_API, GALLERY_API, type AlbumAdmin, type GalleryView, type
 import { createFixtureRuntime, fixtureGiftBucket } from '../../scripts/rsvp-fixtures'
 import { testPng } from '../../scripts/png-fixture'
 import { adminGallery } from '../../worker/gallery/admin'
+import { invitationApi } from '../../worker/public/rsvp/api'
+import { sessionHeaders } from '../rsvp-fixtures'
 import { publicGallery } from '../../worker/gallery/public'
 import adminWorker from '../../worker/admin/index'
 import type { GiftBucket, GiftDatabase } from '../../worker/gifts/storage'
@@ -47,9 +49,11 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
   try {
     const db = await local.getD1Database('DB')
     const bucket = await fixtureGiftBucket(local, 'GALLERY_MEDIA')
-    const publicRequest = (path: string) => {
-      const url = new URL(GALLERY_API + path, 'http://127.0.0.1')
-      return publicGallery(new Request(url), url, { DB: db, GALLERY_MEDIA: bucket })
+    const guestOrigin = 'http://127.0.0.1'
+    const headers = await sessionHeaders(fixture('gallery').token, guestOrigin, req => invitationApi(req, new URL(req.url), db))
+    const publicRequest = (path: string, authorized = true) => {
+      const url = new URL(GALLERY_API + path, guestOrigin)
+      return publicGallery(new Request(url, { headers: authorized ? headers : undefined }), url, { DB: db, GALLERY_MEDIA: bucket })
     }
     const makeItem = async (title: string) => {
       const created = await post(albumPath + '/items', { ...photoInfo, title })
@@ -74,6 +78,7 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
       expect((await post(path + '/visibility', { version: 2, visibility: 'PUBLIC' })).status).toBe(204)
       expect((await post(path + '/publication', { version: 3, published: true })).status).toBe(204)
       expect((await publicRequest(`/media/${mediaId}`)).status).toBe(200)
+      expect((await publicRequest(`/media/${mediaId}`, false)).status).toBe(404)
       return { id, mediaId, path }
     }
     const first = await makeItem(photoInfo.title)

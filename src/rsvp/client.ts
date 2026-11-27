@@ -1,3 +1,4 @@
+import { invitationDestination, invitationEntry, type RestrictedPath } from '../../shared/publicRoutes'
 import {
   INVITATION_API, INVITATION_PAGE, RSVP_CONTEXT_HEADER, invitationEntryToken, isInvitationToken, isOpaqueId,
   type GuestChange, type InvitationView,
@@ -5,6 +6,7 @@ import {
 import { giftChallenge } from '../gifts/challenge'
 
 const contextKey = 'rsvp-session-context'
+const destinationKey = 'rsvp-entry-destination'
 export function invitationContext(): string | undefined {
   if (context) return context
   try {
@@ -14,6 +16,7 @@ export function invitationContext(): string | undefined {
 }
 let context: string | undefined
 let entryToken: string | undefined
+let destination: RestrictedPath | undefined
 let exchange: Promise<void> | undefined
 
 export class RsvpError extends Error {
@@ -37,12 +40,20 @@ export function prepareInvitationEntry() {
   const pathToken = invitationEntryToken(pathname)
   const hasInvitationFragment = [INVITATION_PAGE, `${INVITATION_PAGE}/`].includes(pathname)
     && Boolean(hash) && hash !== '#conteudo'
+  if (pathToken || pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
+    destination = invitationDestination(new URLSearchParams(search).get('destino'))
+    try {
+      if (!destination && (pathToken || hasInvitationFragment)) destination = invitationDestination(sessionStorage.getItem(destinationKey))
+      if (destination) sessionStorage.setItem(destinationKey, destination)
+      else sessionStorage.removeItem(destinationKey)
+    } catch { /* The URL remains sufficient when storage is blocked. */ }
+  }
   if (pathToken || hasInvitationFragment) {
     entryToken = pathToken ?? hash.slice(1)
-    history.replaceState(null, '', INVITATION_PAGE)
+    history.replaceState(null, '', destination ? invitationEntry(destination) : INVITATION_PAGE)
     if (window.opener) rememberContext()
   } else if (pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
-    if (search) history.replaceState(null, '', INVITATION_PAGE + hash)
+    if (search) history.replaceState(null, '', (destination ? invitationEntry(destination) : INVITATION_PAGE) + hash)
     try {
       const saved = sessionStorage.getItem(contextKey)
       if (saved && isOpaqueId(saved)) context = saved
@@ -50,6 +61,21 @@ export function prepareInvitationEntry() {
       // The application remains usable from the original invitation link.
     }
   }
+}
+
+export function pendingInvitationDestination() { return destination }
+
+export function continueInvitation() {
+  if (!destination) return false
+  try {
+    // Keep the invitation usable in this document when the browser blocks tab storage.
+    if (!context || sessionStorage.getItem(contextKey) !== context) return false
+    sessionStorage.removeItem(destinationKey)
+  } catch { return false }
+  const next = destination
+  destination = undefined
+  window.location.replace(next)
+  return true
 }
 
 export function invitationFetch(path: string, options: RequestInit = {}) {

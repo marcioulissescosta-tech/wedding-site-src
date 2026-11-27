@@ -21,34 +21,39 @@ test('enforces every album and photo visibility combination without disclosing p
   const group = await signIn('gallery')
   const differentGroup = await signIn('gallerySecond')
   const differentEvent = await signIn('other')
-  for (const audience of [
-    { api: GALLERY_API, auth: undefined, eligible: 2 },
-    { api: INVITED_GALLERY_API, auth: group, eligible: 1 },
-    { api: INVITED_GALLERY_API, auth: differentGroup, eligible: 1 },
-    { api: INVITED_GALLERY_API, auth: differentEvent, eligible: 2 },
-  ]) {
-    const response = await get(audience.api + '/albums', audience.auth)
-    expect(response.status).toBe(200)
-    expect(response.headers.get('cache-control')).toBe('no-store')
-    const { items } = await response.json() as { items: GalleryAlbum[] }
-    expect(items.map(item => item.id)).toEqual(audience.eligible === 1 ? [albums.public.id, albums.invited.id] : [albums.public.id])
-    for (const [key, album] of Object.entries(albums)) {
-      const rank = key === 'private' ? 0 : key === 'invited' ? 1 : 2
-      const albumVisible = key !== 'draft' && rank >= audience.eligible
-      const albumResult = await get(`${audience.api}/albums/${album.id}`, audience.auth)
-      expect(albumResult.status).toBe(albumVisible ? 200 : 404)
-      if (albumVisible) {
-        const gallery = await albumResult.json() as GalleryView
-        expect(gallery.items.map(item => item.id)).toEqual(album.items.slice(audience.eligible, 3).map(item => item.id))
-        expect(Object.keys(gallery.items[0]).sort()).toEqual(['alt','caption','height','id','label','mediaId','title','width'])
-      }
-      for (const [level, photo] of album.items.entries()) {
-        const image = await get(`${audience.api}/media/${photo.mediaId}`, audience.auth)
-        const available = albumVisible && level >= audience.eligible && level < 3
-        expect(image.status).toBe(available ? 200 : 404)
-        expect(image.headers.get('cache-control')).toBe('no-store')
-        expect(image.headers.get('etag')).toBeNull()
-        if (available) expect(new Uint8Array(await image.arrayBuffer())[0]).toBe(137)
+  for (const api of [GALLERY_API, INVITED_GALLERY_API]) {
+    const anonymous = await get(api + '/albums')
+    expect(anonymous.status).toBe(404)
+    expect((await get(api + '/albums/' + albums.public.id)).status).toBe(404)
+    expect((await get(api + '/albums', differentEvent)).status).toBe(200)
+    expect(await (await get(api + '/albums', differentEvent)).json()).toEqual({ items: [], hasMore: false })
+    for (const auth of [group, differentGroup]) {
+      const response = await get(api + '/albums', auth)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      const { items } = await response.json() as { items: GalleryAlbum[] }
+      expect(items.map(item => item.id)).toEqual([albums.public.id, albums.invited.id])
+      for (const [key, album] of Object.entries(albums)) {
+        const albumVisible = key === 'public' || key === 'invited'
+        const albumResult = await get(`${api}/albums/${album.id}`, auth)
+        expect(albumResult.status).toBe(albumVisible ? 200 : 404)
+        if (albumVisible) {
+          const gallery = await albumResult.json() as GalleryView
+          expect(gallery.items.map(item => item.id)).toEqual(album.items.slice(1, 3).map(item => item.id))
+          expect(Object.keys(gallery.items[0]).sort()).toEqual(['alt','caption','height','id','label','mediaId','title','width'])
+        }
+        for (const [level, photo] of album.items.entries()) {
+          const photoPath = `${api}/media/${photo.mediaId}`
+          const image = await get(photoPath, auth)
+          const available = albumVisible && level >= 1 && level < 3
+          expect(image.status).toBe(available ? 200 : 404)
+          expect(image.headers.get('cache-control')).toBe('private, no-store')
+          expect(image.headers.get('vary')).toContain(RSVP_CONTEXT_HEADER)
+          expect(image.headers.get('etag')).toBeNull()
+          if (available) expect(new Uint8Array(await image.arrayBuffer())[0]).toBe(137)
+          expect((await get(photoPath)).status).toBe(404)
+          expect((await get(photoPath, differentEvent)).status).toBe(404)
+        }
       }
     }
   }
@@ -73,6 +78,10 @@ test('keeps RSVP closed while allowing gallery reads, and rechecks invitation an
   await signIn('galleryRevoked', false)
   const path = `${INVITED_GALLERY_API}/media/${invited.items[2].mediaId}`
   expect((await get(path, group)).status).toBe(200)
+  const document = (headers: Record<string, string>) => fetch(origin + '/galeria', {
+    headers: { Cookie: headers.Cookie }, redirect: 'manual',
+  })
+  expect((await document(group)).status).toBe(200)
   const runtime = databaseRuntime()
   try {
     const db = await runtime.getD1Database('DB')
@@ -87,6 +96,7 @@ test('keeps RSVP closed while allowing gallery reads, and rechecks invitation an
       await statement.run()
       try {
         expect((await get(path, group)).status).toBe(404)
+        expect((await document(group)).status).toBe(302)
         expect((await get(path, other)).status).toBe(200)
       } finally {
         await db.prepare("UPDATE invitations SET state = 'ACTIVE', token_hash = ?, expires_at = ? WHERE id = ?")
@@ -97,6 +107,7 @@ test('keeps RSVP closed while allowing gallery reads, and rechecks invitation an
     await db.prepare('UPDATE events SET event_at = ?, shutdown_at = ? WHERE id = ?').bind(now - 500, now - 100, eventId).run()
     try {
       expect((await get(path, group)).status).toBe(404)
+      expect((await document(group)).status).toBe(302)
       expect((await get(`${GALLERY_API}/media/${publicAlbum.items[2].mediaId}`)).status).toBe(404)
     } finally { await db.prepare('UPDATE events SET event_at = NULL, shutdown_at = NULL WHERE id = ?').bind(eventId).run() }
   } finally { await runtime.dispose() }

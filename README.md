@@ -32,7 +32,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 
 `GET /api/health` retorna HTTP 200 com `{"status":"ok","service":"wedding-site"}`. Caminhos de API desconhecidos retornam HTTP 404 em JSON. Métodos diferentes de `GET` na rota de health retornam HTTP 405.
 
-## Páginas públicas
+## Páginas do site para convidados
 
 | URL | Conteúdo desta entrega |
 | --- | --- |
@@ -46,7 +46,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 | `/convite` | Orientação de acesso ou RSVP para a sessão ativa daquela aba |
 | `/convite/:token` | Entrada por link direto válido no formato da rota. O navegador limpa o caminho assim que o app inicia |
 
-As páginas têm URLs próprias e navegáveis por links nativos. O Worker serve o HTML de entrada nos caminhos públicos declarados e na rota dinâmica com um único token bem formado. Caminhos desconhecidos inclusive sob `/api` retornam `404` em JSON.
+As páginas têm URLs próprias e navegáveis por links nativos. A home é pública. Meu convite e Privacidade são exceções funcionais. O Worker valida a sessão no D1 para servir as demais páginas e as APIs exigem o contexto da aba. Álbum ou foto PUBLIC legado requer convite válido do mesmo evento. Caminhos desconhecidos inclusive sob `/api` retornam `404` em JSON.
 
 ## Convites e D1 local
 

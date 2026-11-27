@@ -20,8 +20,8 @@ export async function publicContent(request: Request, url: URL, db: GiftDatabase
       e.id AS eventId, e.event_at AS eventAt, e.time_zone AS timeZone
       FROM site_content_selection s JOIN events e ON e.id = s.event_id
       JOIN site_content c ON c.event_id = e.id WHERE s.id = 1 AND ${activeEvent}
-      AND (CASE WHEN ?2 IS NULL THEN c.section IN ('home', 'story')
-        ELSE s.event_id = ?2 AND c.section IN ('event', 'lodging', 'faq') END)
+      AND (CASE WHEN ?2 IS NULL THEN c.section = 'home'
+        ELSE s.event_id = ?2 AND c.section IN ('story', 'event', 'lodging', 'faq') END)
       AND c.removed_at IS NULL AND c.public_json IS NOT NULL AND c.approved_at IS NOT NULL`).bind(now, eventId ?? null)
       .all<{ section: string; content: string; fingerprint: string | null; eventId: string; eventAt: number | null; timeZone: string }>()
     const output: SiteContent = {}

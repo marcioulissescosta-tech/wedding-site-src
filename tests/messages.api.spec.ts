@@ -35,7 +35,7 @@ test('stores one private message atomically, rejects changed replays, and denies
   expect((await send({ ...payload, message: { ...draft, body: 'á'.repeat(501) } })).status).toBe(400)
   expect((await fetch(origin + MURAL_API)).status).toBe(404)
   const mural = await fetch(origin + MURAL_API, { headers: auth })
-  expect(mural.headers.get('cache-control')).toBe('no-store')
+  expect(mural.headers.get('cache-control')).toBe('private, no-store')
   expect(await mural.json()).toEqual({ items: [], hasMore: false })
   expect((await fetch(origin + '/api/admin/gifts/messages')).status).toBe(404)
   const runtime = databaseRuntime()

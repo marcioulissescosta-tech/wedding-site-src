@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openFixture } from './rsvp-fixtures'
+import { fixture, openFixture } from './rsvp-fixtures'
 
 const pages = [
   ['/', 'Luzia e Marcio'],
@@ -16,6 +16,7 @@ for (const [width, height] of [[320, 640], [375, 667], [390, 844], [844, 390], [
   test(`keeps public pages usable at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
 
+    await openFixture(page)
     for (const [path, heading] of pages) {
       const response = await page.goto(path)
       expect(response?.status()).toBe(200)
@@ -36,12 +37,12 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Luzia e Marcio | Nosso casamento')
   await expect(page.getByText('Mensagem de boas-vindas provisória')).toBeVisible()
   await page.getByRole('link', { name: 'Informações do evento', exact: true }).click()
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fevento$/)
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await page.goto(`/convite#${fixture('active').token}`)
   await expect(page).toHaveURL(/\/evento$/)
   await expect(page).toHaveTitle('O evento | Luzia e Marcio')
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'O evento' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
-  await openFixture(page)
-  await page.goto('/evento')
 
   const event = page.getByRole('region', { name: 'Informações do evento' })
   await expect(event.getByText('A definir', { exact: true })).toHaveCount(2)
@@ -96,15 +97,15 @@ test('offers a visible skip link and a keyboard-operated mobile menu', async ({ 
 
   await menu.click()
   await navigation.getByRole('link', { name: 'Nossa história' }).click()
-  await expect(page.getByRole('heading', { name: 'Nossa história', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Meu convite', level: 1 })).toBeVisible()
   await expect(navigation).toBeHidden()
 })
 
 test('keeps the empty gallery usable without showing photos', async ({ page }) => {
-  await page.route('**/api/gallery/albums?*', route => route.fulfill({ json: { items: [], hasMore: false } }))
+  await openFixture(page)
+  await page.route('**/api/invitations/gallery/albums?*', route => route.fulfill({ json: { items: [], hasMore: false } }))
   await page.goto('/galeria')
   const main = page.getByRole('main')
   await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Acesse pelo seu convite' })).toBeVisible()
   await expect(main.locator('img, form, input, button, iframe')).toHaveCount(0)
 })

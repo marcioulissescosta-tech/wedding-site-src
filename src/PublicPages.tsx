@@ -86,7 +86,9 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
 }
 
 function StoryPage() {
-  const { story } = useSiteContent()
+  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  if (access.status !== 'allowed') return <InvitationGate title="Nossa história" status={access.status} />
+  const { story } = access.data
   return (
     <Page title="Nossa história">
       {story?.blocks.length ? <StoryBlocks content={story} /> : <Placeholder title="Texto provisório">
@@ -151,12 +153,12 @@ function GiftsPage() {
   )
 }
 
-function InvitationGate({ title, status }: { title: string; status: 'loading' | 'denied' | 'error' }) {
+export function InvitationGate({ title, status, entry }: { title: string; entry?: string; status: 'loading' | 'denied' | 'error' }) {
   return <Page title={title}>
     {status === 'loading' ? <p role="status">Verificando convite…</p> : <section className="content-panel">
       <h2>{status === 'denied' ? 'Acesso restrito' : 'Acesso indisponível'}</h2>
       <p>Abra o link enviado pelos noivos ou informe o código do convite para acessar esta página.</p>
-      <SiteLink href="/convite" className="text-link">Ir para meu convite</SiteLink>
+      <a href={entry ?? "/convite"} className="text-link">Ir para meu convite</a>
     </section>}
   </Page>
 }

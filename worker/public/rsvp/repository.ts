@@ -33,11 +33,18 @@ const availableInvitation = `i.state = 'ACTIVE' AND i.expires_at > ?3
   AND (e.shutdown_at IS NULL OR e.shutdown_at > ?3)
   AND (e.purge_deadline_at IS NULL OR e.purge_deadline_at > ?3)`
 
+const sessionRelation = `FROM invitation_sessions s JOIN invitations i ON i.id = s.invitation_id
+  JOIN events e ON e.id = i.event_id`
+const validSession = `s.expires_at > ?3 AND s.invitation_token_hash = i.token_hash AND ${availableInvitation}`
+
 export const authorizedSession = `SELECT i.id, i.event_id, i.group_name, i.max_attendees, i.max_additional_guests, e.rsvp_deadline_at
-  FROM invitation_sessions s JOIN invitations i ON i.id = s.invitation_id
-  JOIN events e ON e.id = i.event_id
-  WHERE s.context = ?1 AND s.session_hash = ?2 AND s.expires_at > ?3
-    AND s.invitation_token_hash = i.token_hash AND ${availableInvitation}`
+  ${sessionRelation} WHERE s.context = ?1 AND s.session_hash = ?2 AND ${validSession}`
+
+// A document request cannot identify a browser tab. This query authorizes only the generic shell.
+export const authorizedPageSession = `SELECT 1 ${sessionRelation}
+  JOIN json_each(?1) credential ON s.context = json_extract(credential.value, '$[0]')
+    AND s.session_hash = json_extract(credential.value, '$[1]')
+  WHERE ${validSession} LIMIT 1`
 
 const writableInvitation = `SELECT id FROM authorized WHERE rsvp_deadline_at > ?3`
 

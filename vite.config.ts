@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 process.env.X_LOCAL_OBSERVABILITY = 'false'
 
 export default defineConfig(({ mode }) => ({
+  build: { assetsDir: 'site-assets' },
   plugins: [react(), tailwindcss(), cloudflare({
     ...(mode === 'messages-local' ? { config: { main: './scripts/messages-local-worker.ts' }, remoteBindings: false } : {}),
     ...(mode === 'demo-local' ? { config: { main: './scripts/demo/public-worker.ts' }, remoteBindings: false, tunnel: false } : {}),
