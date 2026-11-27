@@ -171,7 +171,7 @@ async function main() {
         giftsR2: 'R2 de presentes', galleryR2: 'R2 de galeria', fakeAI: 'Adapter de IA fake disponível', shortCodes: 'Desafio local de código de convite' }
       for (const [name, label] of Object.entries(checks)) console.log(`${label} · ${values[name] ? 'OK' : 'Falhou'}`)
       if (!Object.keys(checks).every(name => values[name])) throw new Error('A demonstração precisa de atenção.')
-      console.log(`Pronto para homologação local\nRoteiro ${local.portal}\nSite ${local.site}\nPainel ${local.admin}`)
+      console.log(`Pronto para homologação local\nRoteiro ${local.portal}\nSite ${local.site}\nPainel ${local.admin}/resumo`)
       break
     }
     case 'stop': await stop(); break

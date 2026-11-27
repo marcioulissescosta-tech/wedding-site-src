@@ -88,7 +88,7 @@ export async function smoke(root: string, headed: boolean) {
   async function adminPage(operator: 0 | 1, examine?: (page: Page) => void) {
     const page = await (await demoContext(browser!, workers!, undefined, operator)).newPage()
     examine?.(page)
-    await page.goto(workers!.admin.origin)
+    await page.goto(workers!.admin.origin + '/resumo')
     await expect(page.getByText('Sessão administrativa autenticada')).toBeVisible()
     return page
   }
@@ -122,7 +122,23 @@ export async function smoke(root: string, headed: boolean) {
     const second = await adminPage(1)
     const origin = workers!.site
     const links = shortcuts(state, origin)
+    await step('menu administrativo, links diretos e histórico do navegador', async () => {
+      const menu = first.getByRole('navigation', { name: 'Administração' })
+      await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Sair'])
+      await expect(first.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
+      await expect(first.getByRole('region', { name: 'Convites e grupos' })).toHaveCount(0)
+      await menu.getByRole('link', { name: 'Conteúdo do site' }).click()
+      await expect(first.getByRole('heading', { level: 1, name: 'Conteúdo do site' })).toBeFocused()
+      await first.reload()
+      await expect(first.getByRole('region', { name: 'Conteúdo do site' })).toBeVisible()
+      await first.goBack()
+      await expect(first.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
+      await first.goForward()
+      await expect(first.getByRole('heading', { level: 1, name: 'Conteúdo do site' })).toBeVisible()
+      console.log('Painel exercitado em ' + workers!.admin.origin + '/resumo')
+    })
     await step('grupos e auditoria sob demanda, modal e expiração em fuso explícito', async () => {
+      await first.getByRole('link', { name: 'Convidados', exact: true }).click()
       const name = adminDemoGroups[1].name
       await first.getByLabel('Buscar grupo').fill(name)
       await first.getByRole('button', { name: 'Buscar', exact: true }).click()
@@ -325,6 +341,8 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(receipt.length, 64)
     })
     await step('moderação, publicação e retirada de consentimento', async () => {
+      await first.getByRole('link', { name: 'Mural', exact: true }).click()
+      await expect(first.getByRole('heading', { level: 1, name: 'Mural' })).toBeVisible()
       const list = await api<{ items: AdminMessage[] }>(first, '/api/admin/gifts/messages?queue=1')
       const item = list.items.find(row => row.body === message)!
       assert(item)
@@ -342,9 +360,11 @@ export async function smoke(root: string, headed: boolean) {
       await expect(page.getByText(message)).toHaveCount(0)
     })
     await step('CMS publicado, upload por administrador e dupla identidade Pix', async () => {
+      await first.getByRole('link', { name: 'Conteúdo do site', exact: true }).click()
       const content = await api<ContentState>(first, home)
       await api(first, home, 'PATCH', { revision: content.revision, draft: { headline: '', welcome: '', introduction: intro } }, 204)
       await api(first, home + '/publish', 'POST', { revision: content.revision + 1, approve: true }, 204)
+      await first.getByRole('link', { name: 'Galeria', exact: true }).click()
       const list = await api<{ items: { id: string }[] }>(first, '/api/admin/gallery/albums?eventId=' + MAIN_EVENT)
       const album = list.items[0].id
       const { id } = await api<{ id: string }>(first, '/api/admin/gallery/albums/' + album + '/items', 'POST',
@@ -356,6 +376,7 @@ export async function smoke(root: string, headed: boolean) {
       const photos = await api<{ items: { id: string; mediaId: string }[] }>(first, '/api/admin/gallery/albums/' + album + '/items')
       media = photos.items.find(item => item.id === id)!.mediaId
       assert.equal((await api<PixAdmin>(first, `/api/admin/gifts/${demoGift('suspended')}/pix`)).last?.state, 'SUSPENDED')
+      await first.getByRole('link', { name: 'Presentes', exact: true }).click()
       const catalog = first.getByRole('region', { name: 'Catálogo de presentes' })
       const toggle = catalog.getByRole('button', { name: 'Abrir presente Café da manhã fictício' })
       const details = catalog.locator('#' + await toggle.getAttribute('aria-controls'))
@@ -415,6 +436,7 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(preview, 200)
       const approval = { payload: samplePix, proposalId: proposal.id, version: proposal.version, confirmation: PIX_CONFIRMATION }
       await api(a, basePix + '/approval', 'POST', approval, 409)
+      await b.getByRole('link', { name: 'Presentes', exact: true }).click()
       const catalog = b.getByRole('region', { name: 'Catálogo de presentes' })
       const toggle = catalog.getByRole('button', { name: 'Abrir presente Café da manhã fictício' })
       const details = catalog.locator('#' + await toggle.getAttribute('aria-controls'))

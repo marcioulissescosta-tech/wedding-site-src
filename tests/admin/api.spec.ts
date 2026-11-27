@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
+import { ADMIN_PAGES } from '../../shared/admin-pages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
 import adminWorker from '../../worker/admin/index'
 import publicWorker from '../../worker/public/index'
@@ -13,13 +14,25 @@ import { call, fixture, runtime } from './helpers'
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
   const { origin, credentials } = runtime()
   const headers = { [ACCESS_ASSERTION_HEADER]: credentials.valid }
-  const shell = await fetch(origin, { headers })
+  const entry = await fetch(origin, { headers, redirect: 'manual' })
+  expect(entry.status).toBe(302)
+  expect(entry.headers.get('location')).toBe('/resumo')
+  const shell = await fetch(origin + '/resumo', { headers })
+  for (const { path } of ADMIN_PAGES) {
+    const direct = await fetch(origin + path, { headers })
+    expect(direct.status).toBe(200)
+    expect(direct.headers.get('content-type')).toContain('text/html')
+    expect(direct.headers.get('cache-control')).toBe('private, no-store')
+    expect((await fetch(origin + path, { headers, method: 'HEAD' })).status).toBe(200)
+    expect((await fetch(origin + path, { headers, method: 'POST' })).status).toBe(405)
+  }
+  expect((await fetch(origin + '/outra-pagina', { headers })).status).toBe(404)
   expect(shell.status).toBe(200)
   expect(shell.headers.get('cache-control')).toBe('private, no-store')
   expect(shell.headers.get('referrer-policy')).toBe('no-referrer')
   const asset = (await shell.text()).match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
   expect(Boolean(asset)).toBe(true)
-  for (const path of ['/', asset!, `${ADMIN_API}/summary`, `${ADMIN_API}/export`]) {
+  for (const path of ['/', ...ADMIN_PAGES.map(page => page.path), asset!, `${ADMIN_API}/summary`, `${ADMIN_API}/export`]) {
     for (const jwt of [undefined, credentials.outside]) {
       const result = await fetch(origin + path, { headers: jwt ? { [ACCESS_ASSERTION_HEADER]: jwt } : { 'Cf-Access-Authenticated-User-Email': 'operador-a@example.invalid', 'X-Admin-User': 'operador-a@example.invalid' } })
       expect(result.status).toBe(403)

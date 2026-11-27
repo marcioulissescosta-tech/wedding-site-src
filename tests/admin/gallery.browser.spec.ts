@@ -10,7 +10,7 @@ test('edits a gallery and previews a private photo with touch and keyboard contr
     headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
   }))
   await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(origin + '/#galeria-admin')
+  await page.goto(origin + '/galeria')
   const gallery = page.getByRole('region', { name: 'Galeria', exact: true })
   await gallery.getByLabel('Evento da galeria').selectOption(fixture(info.project.name).eventId)
   const albumTitle = `Álbum fictício ${info.project.name}`

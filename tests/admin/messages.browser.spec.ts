@@ -10,7 +10,7 @@ test('filters protected messages and moderates with confirmation using touch or 
   }))
   const activate = (target: Locator) => hasTouch ? target.tap() : target.click()
   await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(origin + '/#mensagens-admin')
+  await page.goto(origin + '/mural')
   const section = page.getByRole('region', { name: 'Mensagens de votos' })
   const { privateBody, browserMessages } = messageFixtures()
   const body = browserMessages[info.project.name]

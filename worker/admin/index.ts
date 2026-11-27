@@ -1,3 +1,4 @@
+import { ADMIN_PAGES, adminPage } from '../../shared/admin-pages'
 import { ADMIN_API } from '../../shared/admin'
 import { problem, sensitiveHeaders } from '../public/responses'
 import { accessConfig, authorize, type AccessBindings } from './access'
@@ -49,9 +50,13 @@ export default {
     if (url.pathname.startsWith(`${ADMIN_API}/`)) {
       return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin, env.INVITE_CODE_PEPPER))
     }
-    if (url.pathname === '/' || /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)) {
+    const page = adminPage(url.pathname)
+    const asset = /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)
+    if (url.pathname === '/' || page || asset) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return protect(problem(405, 'method_not_allowed', { Allow: 'GET, HEAD' }))
-      return protect(await env.ASSETS.fetch(new Request(new URL(url.pathname, config.origin), { method: request.method })))
+      if (url.pathname === '/') return protect(new Response(null, { status: 302, headers: { Location: ADMIN_PAGES[0].path } }))
+      const assetPath = asset ? url.pathname : '/'
+      return protect(await env.ASSETS.fetch(new Request(new URL(assetPath, config.origin), { method: request.method })))
     }
     return protect(problem(404, 'not_found'))
   },
