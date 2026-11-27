@@ -56,4 +56,9 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
     await activate(page.getByRole('dialog', { name: action + '?' }).getByRole('button', { name: 'Confirmar' }))
   }
   await expect(group.getByRole('button', { name: 'Editar presente' })).toHaveCount(0)
+  const report = page.getByRole('region', { name: 'Recado para os Noivos', exact: true })
+  await expect(report.getByRole('heading', { name: 'Recado para os Noivos', exact: true })).toBeVisible()
+  await report.getByLabel('Código do presente').fill(crypto.randomUUID())
+  await activate(report.getByRole('button', { name: 'Aplicar filtros' }))
+  await expect(report.getByText('Nenhum registro para este filtro.')).toBeVisible()
 })

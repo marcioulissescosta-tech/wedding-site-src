@@ -336,7 +336,8 @@ export async function smoke(root: string, headed: boolean) {
       await expect(page.getByRole('heading', { name: 'Pix indisponível para este presente' })).toBeVisible()
       gardenCode = await checkQr('Passeio no jardim fictício', 11500)
       assert.notEqual(await checkQr('Café da manhã fictício', 9000), gardenCode)
-      await page.getByRole('button', { name: 'Carregar participantes do meu grupo' }).click()
+      const note = page.getByRole('region', { name: 'Recado para os Noivos', exact: true })
+      await note.getByRole('button', { name: 'Carregar participantes do meu grupo' }).click()
       await page.getByLabel('Remetente do grupo').selectOption({ label: 'Pessoa fictícia 1' })
       await page.getByText('Sugestões para a mensagem', { exact: true }).click()
       await page.getByRole('button', { name: 'Pedir sugestão por IA' }).click()
@@ -385,6 +386,8 @@ export async function smoke(root: string, headed: boolean) {
       media = photos.items.find(item => item.id === id)!.mediaId
       assert.equal((await api<PixAdmin>(first, `/api/admin/gifts/${demoGift('suspended')}/pix`)).last?.state, 'SUSPENDED')
       await first.getByRole('link', { name: 'Presentes', exact: true }).click()
+      const report = first.getByRole('region', { name: 'Recado para os Noivos', exact: true })
+      await expect(report.getByText('Pessoa fictícia 1', { exact: true })).toBeVisible()
       const catalog = first.getByRole('region', { name: 'Catálogo de presentes' })
       const toggle = catalog.getByRole('button', { name: 'Abrir presente Café da manhã fictício' })
       const details = catalog.locator('#' + await toggle.getAttribute('aria-controls'))

@@ -124,8 +124,8 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
   }
 
   return <section className="content-panel" aria-labelledby="gift-declare">
-    <h2 id="gift-declare">Declarar contribuição</h2>
-    <p>O registro informa aos noivos a sua declaração. O recebimento do Pix é uma etapa separada.</p>
+    <h2 id="gift-declare">Recado para os Noivos</h2>
+    <p>Identifique-se para registrar sua declaração de presente e, se quiser, deixe uma mensagem de votos. A declaração não confirma o recebimento do Pix.</p>
     {protection.mode === 'disabled' && <p role="status">O registro de contribuições está temporariamente indisponível.</p>}
     {error && <p role="alert" className="rsvp-message">{error}</p>}
     {saved && !adding ? <>
