@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { GALLERY_API, INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryView } from '../shared/gallery'
-import { RSVP_CONTEXT_HEADER } from '../shared/rsvp'
-import { invitationContext } from './rsvp/client'
+import { INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryView } from '../shared/gallery'
+import { invitationFetch } from './rsvp/client'
 
 const size = 12
 type Page = { items: GalleryAlbum[]; hasMore: boolean }
 type Mode = { album?: string; offset: number }
 
 function galleryRequest(path: string, signal?: AbortSignal) {
-  const context = invitationContext()
-  return fetch(`${context ? INVITED_GALLERY_API : GALLERY_API}${path}`, {
-    signal, headers: context ? { [RSVP_CONTEXT_HEADER]: context } : undefined,
-    mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
-  })
+  return invitationFetch(INVITED_GALLERY_API + path, { signal })
 }
 
 function Photo({ item, expanded = false }: { item: GalleryPhoto; expanded?: boolean }) {
@@ -128,7 +123,7 @@ export function Gallery() {
   const position = photos.length ? Math.min(carousel, photos.length - 1) : 0
   const selected = photos.find(item => item.id === opened)
   return <div className="gift-stack gallery-page">
-    <p>Algumas fotos podem ser reservadas a convidados. <a href="/convite">Acesse pelo seu convite</a> para habilitar esse conteúdo.</p>
+    <p>As fotos desta galeria são reservadas a convidados do evento.</p>
     {mode.album && <button className="rsvp-button" onClick={() => navigate({ offset: 0 })}>Voltar aos álbuns</button>}
     {error ? <p role="alert">A galeria está indisponível no momento.</p> : !data && <p role="status">Carregando galeria…</p>}
     {albums && <section className="content-panel">

@@ -5,11 +5,11 @@ import { openFixture } from './rsvp-fixtures'
 
 test('renders the published story and pending facts, then presents ordered FAQ and safe links on small screens', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
+  await openFixture(page)
   await page.goto('/nossa-historia')
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
-  await openFixture(page)
   await page.goto('/evento')
   await expect(page.getByText('A definir', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('link', { name: /Abrir endereço no mapa/ })).toHaveCount(0)

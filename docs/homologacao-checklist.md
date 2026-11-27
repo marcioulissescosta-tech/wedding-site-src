@@ -13,10 +13,10 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | CA-084 · Conferir ordem do menu, links diretos, recarregamento, foco, Voltar/Avançar e auditoria em Convidados | NÃO TESTADO | | |
 | Iniciar e abrir o roteiro, o site e as duas janelas administrativas | NÃO TESTADO | | |
 | Navegar pelo início, história, evento, mapa simulado, hospedagem e FAQ | NÃO TESTADO | | |
-| Abrir Evento, Hospedagem e Presentes sem sessão e confirmar bloqueio | NÃO TESTADO | | |
+| CA-085 · Abrir História, Evento, Hospedagem, Presentes e Galeria sem sessão e conferir retorno após entrada. Verificar a página Privacidade | NÃO TESTADO | | |
 | Digitar código com e sem hífen, abrir link em outra aba e testar logout isolado | NÃO TESTADO | | |
 | Usar menu, FAQ e ampliação de foto por toque e teclado | NÃO TESTADO | | |
-| Ver galeria pública e testar acesso de dois grupos ao mesmo álbum restrito | NÃO TESTADO | | |
+| CA-086 · Verificar PUBLIC legado e INVITED com dois grupos do mesmo evento. Confirmar bloqueio anônimo, de outro evento e de mídia conhecida | NÃO TESTADO | | |
 | Alternar os três estados nominais por teclado ou toque e conferir após recarregar | NÃO TESTADO | | |
 | Confirmar acompanhantes imediatamente e observar 0, 1 e 2 vagas, foco e compactação após remoção | NÃO TESTADO | | |
 | Conferir capacidade total distinta da cota, disputa entre abas e estado real dos legados | NÃO TESTADO | | |

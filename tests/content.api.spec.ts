@@ -1,15 +1,21 @@
 import { expect, test } from '@playwright/test'
-import { CONTENT_API, type SiteContent } from '../shared/siteContent'
+import { CONTENT_API, INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
 import { syntheticStory } from '../scripts/site-content-fixtures'
 import { adminContent } from '../worker/content/admin'
-import { databaseRuntime, fixture } from './rsvp-fixtures'
+import { databaseRuntime, fixture, sessionHeaders } from './rsvp-fixtures'
 
 test('exposes only an approved snapshot on the public Worker with no cache or mutations', async ({ request }) => {
   const response = await request.get(CONTENT_API)
   expect(response.ok()).toBe(true)
   expect(response.headers()['cache-control']).toBe('no-store')
   const projected = await response.json() as SiteContent
-  expect(projected).toEqual({ story: syntheticStory })
+  expect(projected).toEqual({})
+  expect((await request.get(INVITED_CONTENT_API)).status()).toBe(404)
+  const auth = await sessionHeaders(fixture('active').token)
+  const invited = await request.get(INVITED_CONTENT_API, { headers: auth })
+  expect(await invited.json()).toEqual({ story: syntheticStory })
+  expect(invited.headers()['cache-control']).toBe('private, no-store')
+  expect((await request.get(CONTENT_API, { headers: auth })).ok()).toBe(true)
   expect((await request.post(CONTENT_API, { data: {} })).status()).toBe(405)
   expect((await request.get(CONTENT_API + '?eventId=fixture-not-public')).status()).toBe(400)
   expect((await request.get('/api/admin/content/selection')).status()).toBe(404)

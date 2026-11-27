@@ -73,7 +73,7 @@ test('isolates writes, creates and edits gifts, protects R2 images and archives 
     expect(publishedImage.status).toBe(200)
     expect((await publicRequest(db, bucket, 'giftCatalogue', `/media/${firstImage}`, undefined, false)).status).toBe(404)
     expect((await publicRequest(db, bucket, 'giftPix', `/media/${firstImage}`)).status).toBe(404)
-    expect(publishedImage.headers.get('cache-control')).toBe('no-store')
+    expect(publishedImage.headers.get('cache-control')).toBe('private, no-store')
     await publishedImage.arrayBuffer()
     const declaration = await publicRequest(db, bucket, 'giftCatalogue', `/${id}/contributions`, { name: 'Remetente sintético da integração', challenge: null, operationId: crypto.randomUUID() })
     expect(declaration.status).toBe(201)

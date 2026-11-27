@@ -1,6 +1,6 @@
-import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken, isOpaqueId } from '../../../shared/rsvp'
+import { INVITATION_ACCESS_API, INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken, isOpaqueId } from '../../../shared/rsvp'
 import { json, problem, sensitiveHeaders } from '../responses'
-import { authorizedSession, RsvpRepository, type RsvpDatabase, type Session } from './repository'
+import { authorizedPageSession, authorizedSession, RsvpRepository, type RsvpDatabase, type Session } from './repository'
 import { createToken, inviteHmac, normalizeShortCode, tokenHash } from './security'
 import { companionName, emptyBody, exactFields, guestChange, readJson } from './validation'
 import { allowCodeAttempt, codeChallenge, codeConfig, type InviteCodeBindings } from './code'
@@ -16,33 +16,63 @@ const unavailable = () => problem(404, 'invitation_unavailable')
 const readOnly = () => problem(409, 'rsvp_closed')
 const invalid = () => problem(400, 'invalid_input')
 
-function cookieName(url: URL) {
+type CookieScope = 'page' | 'api' | 'legacy'
+
+function sessionTransport(url: URL) {
+  return url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
+}
+
+function cookieName(url: URL, scope: CookieScope) {
+  if (scope === 'page') return url.protocol === 'https:' ? '__Host-rsvp_session' : 'rsvp_session_local_page'
   return url.protocol === 'https:' ? '__Secure-rsvp_session' : 'rsvp_session_local'
 }
 
-function sessionCookie(url: URL, context: string, value: string, age: number, legacy = false): string {
+function sessionCookie(url: URL, context: string, value: string, age: number, scope: CookieScope = 'page'): string {
   const secure = url.protocol === 'https:' ? '; Secure' : ''
-  const name = legacy ? cookieName(url) : `${cookieName(url)}_${context}`
-  return `${name}=${value}; Path=${legacy ? INVITATION_API : '/api/'}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
+  const name = cookieName(url, scope) + (scope === 'legacy' ? '' : `_${context}`)
+  const path = scope === 'legacy' ? INVITATION_API : scope === 'api' ? '/api/' : '/'
+  return `${name}=${value}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
 }
 
 function sessionCredential(request: Request, url: URL) {
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) return
+  if (!sessionTransport(url)) return
   const context = request.headers.get(RSVP_CONTEXT_HEADER) ?? ''
   if (!isOpaqueId(context)) return
   const cookies = request.headers.get('cookie')?.split(';').map(part => part.trim()) ?? []
-  const scoped = `${cookieName(url)}_${context}=`
-  const legacy = !cookies.some(part => part.startsWith(scoped))
-  const prefix = legacy ? `${cookieName(url)}=` : scoped
-  const credentials = cookies.filter(part => part.startsWith(prefix))
-  if (credentials.length !== 1) return
-  const credential = credentials[0].slice(prefix.length)
-  if (isInvitationToken(credential)) return { context, credential, legacy }
+  for (const scope of ['page', 'api', 'legacy'] as const) {
+    const name = cookieName(url, scope)
+    const prefix = scope === 'legacy' ? name + '=' : `${name}_${context}=`
+    const credentials = cookies.filter(part => part.startsWith(prefix))
+    if (!credentials.length) continue
+    const credential = credentials[0].slice(prefix.length)
+    if (credentials.length === 1 && isInvitationToken(credential)) return { context, credential, scope }
+    return
+  }
 }
 
-export async function readSession(request: Request, url: URL): Promise<(Session & { legacy: boolean }) | undefined> {
+export async function readSession(request: Request, url: URL): Promise<(Session & { scope: CookieScope }) | undefined> {
   const saved = sessionCredential(request, url)
-  if (saved) return { context: saved.context, hash: await tokenHash(saved.credential), legacy: saved.legacy }
+  if (saved) return { context: saved.context, hash: await tokenHash(saved.credential), scope: saved.scope }
+}
+
+export async function hasPageSession(request: Request, url: URL, db: RsvpDatabase, now: number) {
+  const header = request.headers.get('cookie')
+  if (!header || header.length > 16_384 || !sessionTransport(url)) return false
+  const prefix = cookieName(url, 'page') + '_'
+  const candidates = new Map<string, string | null>()
+  for (const part of header.split(';')) {
+    const cookie = part.trim()
+    if (!cookie.startsWith(prefix)) continue
+    const separator = cookie.indexOf('=')
+    if (separator < 0) continue
+    const context = cookie.slice(prefix.length, separator)
+    const credential = cookie.slice(separator + 1)
+    if (!isOpaqueId(context)) continue
+    candidates.set(context, !candidates.has(context) && isInvitationToken(credential ?? '') ? credential : null)
+  }
+  const credentials = await Promise.all([...candidates].flatMap(([context, token]) =>
+    token ? [tokenHash(token).then(hash => [context, hash])] : []))
+  return credentials.length > 0 && Boolean(await db.prepare(authorizedPageSession).bind(JSON.stringify(credentials), null, now).first())
 }
 
 export async function sessionEvent(request: Request, url: URL, db: RsvpDatabase, now: number) {
@@ -64,7 +94,7 @@ export async function invitationApi(request: Request, url: URL, db: GiftDatabase
   const now = Date.now()
   const { pathname } = url
   const id = pathname.startsWith(`${GUESTS_PATH}/`) ? pathname.slice(GUESTS_PATH.length + 1) : ''
-  const methods = pathname === SESSION_PATH ? ['POST', 'DELETE'] : pathname === CODE_PATH ? ['POST'] : [CURRENT_PATH, CHALLENGE_PATH].includes(pathname) ? ['GET']
+  const methods = pathname === SESSION_PATH ? ['POST', 'DELETE'] : pathname === CODE_PATH ? ['POST'] : [CURRENT_PATH, CHALLENGE_PATH, INVITATION_ACCESS_API].includes(pathname) ? ['GET']
     : pathname === GUESTS_PATH ? ['POST'] : isOpaqueId(id) ? ['PATCH'] : []
   if (!methods.length) return problem(404, 'not_found')
   if (!methods.includes(request.method)) return problem(405, 'method_not_allowed', { Allow: methods.join(', ') })
@@ -105,7 +135,7 @@ export async function invitationApi(request: Request, url: URL, db: GiftDatabase
       const response = json({ context: session.context }, 200, { 'Set-Cookie': sessionCookie(url, session.context, credential, SESSION_SECONDS) })
       if (previous) {
         await repository.closeSession(previous)
-        response.headers.append('Set-Cookie', sessionCookie(url, previous.context, '', 0, previous.legacy))
+        response.headers.append('Set-Cookie', sessionCookie(url, previous.context, '', 0, previous.scope))
       }
       return response
     }
@@ -115,18 +145,22 @@ export async function invitationApi(request: Request, url: URL, db: GiftDatabase
     if (pathname === SESSION_PATH) {
       await repository.closeSession(session)
       return new Response(null, {
-        status: 204, headers: { ...sensitiveHeaders, 'Set-Cookie': sessionCookie(url, session.context, '', 0, session.legacy) },
+        status: 204, headers: { ...sensitiveHeaders, 'Set-Cookie': sessionCookie(url, session.context, '', 0, session.scope) },
       })
+    }
+    if (pathname === INVITATION_ACCESS_API) {
+      if (url.search || !await db.prepare(authorizedSession).bind(session.context, session.hash, now).first()) return unavailable()
+      return json({})
     }
     if (pathname === CURRENT_PATH) {
       const view = await repository.view(session, now)
       if (!view) return unavailable()
-      const previous = session.legacy ? sessionCredential(request, url) : undefined
+      const previous = session.scope !== 'page' ? sessionCredential(request, url) : undefined
       const response = json(view)
       // Promote a valid legacy cookie without extending the stored D1 expiry or replacing other tabs.
       if (previous) {
         response.headers.append('Set-Cookie', sessionCookie(url, session.context, previous.credential, SESSION_SECONDS))
-        response.headers.append('Set-Cookie', sessionCookie(url, session.context, '', 0, true))
+        response.headers.append('Set-Cookie', sessionCookie(url, session.context, '', 0, previous.scope))
       }
       return response
     }

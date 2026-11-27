@@ -128,7 +128,7 @@ test('keeps legacy paths private and binds editorial selection, catalogue and gi
   for (const path of restricted) {
     const blocked = await get(path)
     expect(blocked.status).toBe(404)
-    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(blocked.headers.get('cache-control')).toBe('private, no-store')
     expect(blocked.headers.get('vary')).toContain(RSVP_CONTEXT_HEADER)
   }
   expect((await get(INVITED_CONTENT_API, outside)).status).toBe(404)
@@ -136,7 +136,7 @@ test('keeps legacy paths private and binds editorial selection, catalogue and gi
   expect((await get(`${GIFTS_API}/${giftFixture('active').id}`, outside)).status).toBe(404)
   expect((await get(`${GIFTS_API}/${giftFixture('closed').id}`, afterDeadline)).status).toBe(200)
   const legacy = await (await get(CONTENT_API, selected)).json()
-  expect(Object.keys(legacy)).toEqual(['story'])
+  expect(legacy).not.toHaveProperty('story')
   const local = databaseRuntime()
   try {
     const db = await local.getD1Database('DB')

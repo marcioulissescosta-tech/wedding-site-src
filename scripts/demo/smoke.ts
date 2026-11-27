@@ -186,14 +186,14 @@ export async function smoke(root: string, headed: boolean) {
       await expect(audit.getByLabel('Origem do registro')).toBeVisible()
     })
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
-      for (const route of ['/evento', '/hospedagem', '/presentes']) {
+      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria']) {
         await page.goto(origin + route)
         await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       }
-      await page.getByRole('link', { name: 'Ir para meu convite' }).click()
       await page.getByLabel('Código do convite').fill(` ${links[0].shortCode.replace('-', '').toLowerCase()} `)
       await page.getByRole('button', { name: 'Acessar convite' }).click()
-      await expect(page.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await expect(page).toHaveURL(origin + '/galeria')
+      await expect(page.getByRole('button', { name: /Abrir álbum Álbum fictício público/ })).toBeVisible()
       assert.equal(new URL(page.url()).hash, '')
       const otherTab = await page.context().newPage()
       await otherTab.goto(links[1].url)
@@ -300,7 +300,15 @@ export async function smoke(root: string, headed: boolean) {
       await expect(surviving).toContainText('Confirmado')
       await open('grupo-a')
     })
-    await step('galeria INVITED e imagem R2 autorizada', async () => {
+    await step('galeria INVITED, PUBLIC legado e imagem R2 autorizada', async () => {
+      const anonymous = await (await demoContext(browser!, workers!)).newPage()
+      await anonymous.goto(origin + '/privacidade')
+      await expect(anonymous.getByRole('heading', { name: 'Privacidade' })).toBeVisible()
+      await api(anonymous, '/api/gallery/albums', 'GET', undefined, 404)
+      await api(anonymous, '/api/invitations/gallery/albums', 'GET', undefined, 404)
+      const site = await api<Record<string, unknown>>(anonymous, '/api/content/site')
+      assert(!Object.hasOwn(site, 'story'))
+      await anonymous.close()
       await page.goto(origin + '/galeria')
       await page.getByRole('button', { name: /Abrir álbum Álbum fictício para convidados/ }).click()
       await expect(page.getByRole('img', { name: 'Círculo colorido sobre fundo abstrato' }).first()).toBeVisible()

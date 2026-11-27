@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { InvitationView } from '../../shared/rsvp'
-import { enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
+import { continueInvitation, pendingInvitationDestination, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
 import { CompanionList, NominalList, type RsvpMutation } from './RsvpGuests'
 
 const messages: Record<string, string> = {
@@ -42,7 +42,7 @@ export function RsvpPanel() {
       const current = () => active && latest.current === sequence
       if (showLoading) setLoading(true)
       void loadInvitation().then(data => {
-        if (current()) { setView(data); setError('') }
+        if (current() && !(data && continueInvitation())) { setView(data); setError('') }
       }, failure => {
         if (current()) {
           const code = errorCode(failure)
@@ -121,7 +121,8 @@ export function RsvpPanel() {
     setPending(true)
     setError('')
     try {
-      setView(await enterShortCode(shortCode, challenge.current))
+      const data = await enterShortCode(shortCode, challenge.current)
+      if (!(data && continueInvitation())) setView(data)
       setShortCode('')
     } catch (failure) {
       setError(errorCode(failure))
@@ -137,6 +138,7 @@ export function RsvpPanel() {
     {error && <p className="rsvp-message" role="alert">{messages[error] ?? messages.temporarily_unavailable}</p>}
     {notice && <p className="rsvp-message" role="status">{notice}</p>}
     {!loading && !view && <div className="content-panel">
+      {pendingInvitationDestination() && <h2>Acesso restrito</h2>}
       <p>Digite o código de oito caracteres ou abra o link individual enviado pelos noivos.</p>
       <form className="rsvp-form" onSubmit={event => void enter(event)}>
         <label htmlFor="invite-code">Código do convite</label>

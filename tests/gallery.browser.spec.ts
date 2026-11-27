@@ -3,14 +3,20 @@ import { INVITED_GALLERY_API } from '../shared/gallery'
 import { galleryFixture } from './gallery-fixtures'
 import { fixture } from './rsvp-fixtures'
 
-test('uses the public gallery and accessible enlarged photo, then opens invited content in the same tab', async ({ page, hasTouch }) => {
+test('requires an invitation for legacy PUBLIC albums and opens accessible photos', async ({ page, hasTouch }) => {
   const { public: publicAlbum, invited, private: privateAlbum } = galleryFixture()
   await page.setViewportSize({ width: 320, height: 780 })
   await page.goto('/galeria')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fgaleria$/)
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await expect(page.getByText(publicAlbum.title)).toHaveCount(0)
+  const group = fixture('gallery')
+  await page.goto(`/convite#${group.token}`)
+  await expect(page).toHaveURL(/\/galeria$/)
   const gallery = page.getByRole('main')
   const album = gallery.getByRole('button', { name: `Abrir álbum ${publicAlbum.title}` })
   await expect(album).toBeVisible()
-  await expect(gallery.getByText(invited.title)).toHaveCount(0)
+  await expect(gallery.getByText(invited.title)).toBeVisible()
   if (hasTouch) await album.tap()
   else { await album.focus(); await page.keyboard.press('Enter') }
   await expect(gallery.getByRole('heading', { name: publicAlbum.title })).toBeFocused()
@@ -31,9 +37,6 @@ test('uses the public gallery and accessible enlarged photo, then opens invited 
     await expect(control).toBeFocused()
   }
   await expect(dialog).toHaveCount(0)
-  const group = fixture('gallery')
-  await page.goto(`/convite#${group.token}`)
-  await expect(page.getByRole('heading', { name: group.groupName })).toBeVisible()
   await page.route(`**${INVITED_GALLERY_API}/albums/${invited.id}?*`, async route => {
     const response = await route.fetch()
     const result = await response.json()

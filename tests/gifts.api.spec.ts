@@ -19,7 +19,7 @@ test('lists only published gifts and returns coherent approved synthetic Pix dat
   expect(catalog.items.map(item => item.id)).toEqual([giftFixture('active').id])
   expect(catalog.items.map(item => item.id)).not.toContain(giftFixture('hidden').id)
   const response = await get(giftFixture('active').id)
-  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(response.headers.get('cache-control')).toBe('private, no-store')
   const detail = await response.json() as GiftDetail
   expect(detail.suggestedCents).toBe(12345)
   expect(detail.pix?.testOnly).toBe(true)
@@ -94,7 +94,7 @@ test('uses only participants from a valid same-event invitation even after RSVP,
   const base = `${INVITED_GIFTS_API}/${giftFixture('closed').id}`
   const read = await post(`${base}/senders`, { challenge: null }, auth)
   expect(read.status).toBe(200)
-  expect(read.headers.get('cache-control')).toBe('no-store')
+  expect(read.headers.get('cache-control')).toBe('private, no-store')
   const { senders } = await read.json() as { senders: { id: string; name: string }[] }
   expect(senders.map(sender => sender.id).sort()).toEqual(data.guests.map(guest => guest.id).sort())
   expect(Object.keys(senders[0]).sort()).toEqual(['id', 'name'])

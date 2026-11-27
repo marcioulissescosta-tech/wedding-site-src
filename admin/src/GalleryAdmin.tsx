@@ -111,6 +111,7 @@ function Controls({ target, path, ops, album, first, last, archived }: {
   }, 'Galeria atualizada.')
 
   return <div className="gallery-admin-controls">
+    <p>Fotos e álbuns publicados como Convidados ou PUBLIC legado são acessíveis somente com convite válido do mesmo evento. Privado é exclusivo da administração.</p>
     <p>Entrega atual {displayed ? visibilityLabels[audience] : 'Despublicado'}</p>
     <form onSubmit={event => {
       event.preventDefault()

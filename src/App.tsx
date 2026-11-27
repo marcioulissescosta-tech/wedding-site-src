@@ -1,7 +1,26 @@
 import { useEffect } from 'react'
-import { publicPath, publicRoutes } from '../shared/publicRoutes'
-import { pages, PreparationPage } from './PublicPages'
+import { invitationEntry, publicPath, publicRoutes, restrictedPath, type RestrictedPath } from '../shared/publicRoutes'
+import { InvitationGate, pages, PreparationPage } from './PublicPages'
 import { SiteLayout } from './SiteLayout'
+import { useInvitationData } from './SiteContentViews'
+import { INVITATION_ACCESS_API } from '../shared/rsvp'
+
+function RestrictedPage({ path }: { path: RestrictedPath }) {
+  const access = useInvitationData(INVITATION_ACCESS_API)
+  useEffect(() => {
+    const hide = () => document.getElementById('root')?.setAttribute('hidden', '')
+    const revalidate = (event: PageTransitionEvent) => { if (event.persisted) window.location.reload() }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', revalidate)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', revalidate)
+    }
+  }, [])
+  if (access.status !== 'allowed') return <InvitationGate title={publicRoutes[path]} status={access.status} entry={invitationEntry(path)} />
+  const Page = pages[path]
+  return <Page />
+}
 
 export function App() {
   const current = publicPath(window.location.pathname)
@@ -16,7 +35,7 @@ export function App() {
   return (
     <SiteLayout current={current}>
       {import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</p>}
-      <CurrentPage />
+      {current && restrictedPath(current) ? <RestrictedPage path={current} /> : <CurrentPage />}
     </SiteLayout>
   )
 }

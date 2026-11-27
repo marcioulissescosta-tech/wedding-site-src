@@ -1,5 +1,6 @@
 export const INVITATION_PAGE = '/convite'
 export const INVITATION_API = '/api/invitations'
+export const INVITATION_ACCESS_API = `${INVITATION_API}/access`
 export const RSVP_CONTEXT_HEADER = 'X-RSVP-Context'
 export const MAX_GUEST_NAME = 120
 export const RSVP_STATUSES = ['PENDING', 'CONFIRMED', 'DECLINED'] as const
