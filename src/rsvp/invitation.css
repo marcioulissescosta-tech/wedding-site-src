@@ -1,79 +1,183 @@
-.invitation-card {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  place-items: center;
-  max-inline-size: 39rem;
-  margin-inline: auto;
-  padding: clamp(4rem, 13vw, 7rem) clamp(1.5rem, 6vw, 4rem) clamp(3.5rem, 11vw, 5.5rem);
-  overflow: hidden;
-  border: 1px solid #d3c1a3;
-  background: linear-gradient(145deg, #f3e8d5 0%, #fffaf0 50%, #f9efdd 100%);
-  box-shadow: 0 1rem 2.5rem #4639201c;
-  color: #4f492e;
+main:has(.invitation-journey) { background: #fafaf6; }
+
+.invitation-journey {
+  max-inline-size: 1130px;
+  padding-block: 54px 90px;
+}
+
+.invitation-heading {
+  max-inline-size: 790px;
+  margin: 0 auto 35px;
   text-align: center;
 }
 
-.invitation-card::before,
-.invitation-card::after {
+.invitation-heading h1 {
+  margin: 0 0 14px;
+  color: #31342f;
+  font: normal clamp(42px, 6vw, 76px) / 1.07 Georgia, serif;
+}
+
+.invitation-heading p { color: #61665a; font-size: 1.0625rem; }
+
+.invitation-entry {
+  max-inline-size: 620px;
+  margin-inline: auto;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 12px 30px #26312c09;
+  text-align: center;
+}
+
+.invitation-entry p { margin-inline: auto; }
+.invitation-entry form { justify-items: center; }
+.invitation-entry form > div { inline-size: 100%; }
+
+.invitation-wrap { max-inline-size: 760px; margin-inline: auto; }
+
+.invitation-card {
+  position: relative;
+  isolation: isolate;
+  min-block-size: 740px;
+  padding: 78px 66px 85px;
+  overflow: hidden;
+  border: 1px solid #c7c6ba;
+  background: radial-gradient(ellipse at 50% 32%, #fffdf9 0%, #f6f4ee 78%, #eceae1 100%);
+  box-shadow: 0 20px 65px #34372c23, 0 0 0 13px #faf9f5, 0 0 0 14px #dfdfd7;
+  color: #31342f;
+  text-align: center;
+}
+
+.invitation-card::before {
   position: absolute;
+  inset: 22px;
   z-index: -1;
+  border: 1px solid #969b87;
+  border-radius: 260px 260px 5px 5px;
+  background: transparent;
   content: '';
   pointer-events: none;
 }
 
-.invitation-card::before {
-  inset: .6rem;
-  border: 1px solid #927951a1;
+.invitation-letterpress::before,
+.invitation-letterpress::after {
+  position: absolute;
+  z-index: -1;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  aspect-ratio: 1;
+  content: '';
+  pointer-events: none;
 }
 
-.invitation-card::after {
-  inset: 0 0 auto auto;
-  inline-size: min(85%, 23rem);
-  aspect-ratio: 1.45;
-  background: url('/visual/floral-560.webp') right 9% / cover no-repeat;
-  mask-image: radial-gradient(ellipse at 100% 0%, #000 18%, transparent 72%);
-  opacity: .85;
+.invitation-letterpress::before {
+  inset: -18px auto auto -15px;
+  inline-size: 265px;
+  background-image: url('/visual/invitation-blue.webp');
 }
 
-.invitation-letterpress { display: grid; justify-items: center; gap: 1rem; min-inline-size: 0; }
-.invitation-intro {
-  max-inline-size: 23rem;
-  font-size: .75rem;
-  font-weight: 600;
-  letter-spacing: .13em;
+.invitation-letterpress::after {
+  inset: auto -18px -23px auto;
+  inline-size: 205px;
+  background-image: url('/visual/invitation-orange.webp');
+}
+
+.invitation-intro { margin-block-end: 28px; font: italic 19px Georgia, serif; color: #53614f; }
+
+.invitation-couple {
+  margin: 28px 0 12px;
+  color: #5c684f;
+  font: italic clamp(60px, 11vw, 98px) / .96 Georgia, serif;
+}
+
+.invitation-couple span { display: block; padding: 9px; font-size: 42px; }
+.invitation-rule { inline-size: 120px; margin: 31px auto; border-block-start: 1px solid #aaa99b; }
+.invitation-formal { max-inline-size: 490px; margin-inline: auto; font: 17px / 1.8 Georgia, serif; }
+
+.invitation-dedication {
+  margin-block-start: 28px;
+  color: #626b54;
+  font-size: 11px;
+  letter-spacing: .25em;
   text-transform: uppercase;
 }
-.invitation-couple {
-  font: italic clamp(2.1rem, 8.5vw, 4.65rem) / 1.05 var(--font-serif);
-  letter-spacing: -.045em;
-}
-.invitation-couple span { font-size: .6em; color: #81552d; }
-.invitation-rule { inline-size: 3.25rem; block-size: 1px; background: #927951; }
-.invitation-letterpress h2 { font-size: clamp(1.2rem, 4.5vw, 1.85rem); line-height: 1.2; }
-.invitation-ceremony { display: grid; gap: .45rem; font-size: .9375rem; line-height: 1.6; }
 
-.invitation-response { display: grid; justify-items: center; gap: .65rem; text-align: center; }
-.invitation-response p { font: 1.15rem / 1.4 var(--font-serif); color: var(--color-ink); }
+.invitation-letterpress h2 { margin: 7px 0 30px; font: italic 32px / 1.2 Georgia, serif; }
+.invitation-ceremony { font: 17px / 1.7 Georgia, serif; }
+.invitation-ceremony time { display: block; margin: 14px 0; font: 24px / 1.35 Georgia, serif; }
+.invitation-ceremony time span { display: block; }
+.invitation-ceremony p { margin: 15px 0; }
+
+.invitation-response { display: grid; justify-items: center; gap: 10px; margin-block-start: 42px; text-align: center; }
+.invitation-response p { color: #61665a; font-size: 13px; }
+.invitation-response .invitation-thanks { color: #546950; font: italic 28px / 1.2 Georgia, serif; }
+
 .invitation-action, .invitation-exit {
   display: inline-grid;
   min-block-size: 44px;
   max-inline-size: 100%;
   place-items: center;
-  padding: .55rem 1rem;
-  color: var(--color-accent);
+  padding: 10px 17px;
+  color: #33423c;
 }
+
 .invitation-action {
-  border: 1px solid var(--color-accent);
-  border-radius: .25rem;
-  background: var(--color-accent);
-  color: var(--color-panel);
-  font-weight: 650;
+  inline-size: min(260px, 100%);
+  border: 1px solid #33423c;
+  border-radius: 3px;
+  background: #33423c;
+  color: #fff;
+  font-weight: 600;
 }
-.invitation-action:hover { background: var(--color-ink); }
-.invitation-action-secondary { background: var(--color-panel); color: var(--color-accent); }
-.invitation-action-secondary:hover { background: var(--color-sage); }
+
+.invitation-action:hover { background: #263731; }
+.invitation-action-secondary { background: #fff; color: #33423c; }
+.invitation-action-secondary:hover { background: #f1f0e8; }
 .invitation-exit { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+
+.rsvp-back { display: inline-flex; align-items: center; min-block-size: 44px; margin-block-end: 25px; text-decoration: underline; }
+.rsvp-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rsvp-summary h2 { font: 31px / 1.2 Georgia, serif; }
+.rsvp-summary p, .rsvp-capacity { color: #61665a; }
+.rsvp-capacity { inline-size: 100%; font-size: .875rem; }
+.rsvp-capacity div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rsvp-capacity dt { font-weight: 600; }
+
+.rsvp-phase { padding: 5px 10px; border-radius: 20px; background: #e5efe4; color: #3f5d42; font-size: .75rem; }
+.rsvp-phase[data-closed='true'] { background: #fff2d8; color: #6b521f; }
+.rsvp-deadline { padding: 13px 16px; border-inline-start: 3px solid #d7a65c; background: #fff5e5; }
+.rsvp-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.rsvp-filters button {
+  min-block-size: 44px;
+  padding: 7px 14px;
+  border: 1px solid #dadcd4;
+  border-radius: 100px;
+  background: #fff;
+  color: #465246;
+  cursor: pointer;
+}
+
+.rsvp-filters button[aria-pressed='true'] { border-color: #33423c; background: #33423c; color: white; }
+.rsvp-section h2 { margin-block-end: 8px; font: 25px / 1.2 Georgia, serif; }
+.rsvp-section .rsvp-rows { display: grid; gap: 10px; border: 0; }
+.rsvp-section .rsvp-row { border: 1px solid #e5e4dc; border-radius: 7px; background: #fff; padding: 14px 18px; }
+.rsvp-section .rsvp-row h3 { font: 600 1rem / 1.4 system-ui, sans-serif; }
+.rsvp-section .rsvp-state[data-status='PENDING'] { background: #fff2d8; color: #6b521f; }
+.rsvp-section .rsvp-state { margin-block-start: 4px; border-radius: 20px; font-size: .875rem; }
+
+@media (max-width: 760px) {
+  .invitation-journey { padding-block: 32px 55px; }
+  .invitation-heading h1 { font-size: clamp(38px, 11vw, 46px); }
+  .invitation-card { min-block-size: 650px; padding: 70px 25px 75px; }
+  .invitation-card::before { inset: 12px; }
+  .invitation-letterpress::before { inset: -12px auto auto -10px; inline-size: 137px; }
+  .invitation-letterpress::after { inset: auto -15px -16px auto; inline-size: 111px; }
+  .invitation-couple { font-size: clamp(54px, 15.5vw, 66px); }
+  .invitation-formal { font-size: 15px; }
+  .invitation-letterpress h2 { font-size: 25px; }
+  .invitation-ceremony time { font-size: 19px; }
+  .rsvp-section .rsvp-row { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+}
 
 @media (forced-colors: active) {
   .invitation-action, .invitation-card, .invitation-card::before { border-color: CanvasText; }

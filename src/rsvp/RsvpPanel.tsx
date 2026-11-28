@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { InvitationView } from '../../shared/rsvp'
+import { RSVP_STATUSES, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
 import { invitationEntry } from '../../shared/publicRoutes'
 import { continueInvitation, pendingInvitationDestination, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
 import { CompanionList, NominalList, type RsvpMutation } from './RsvpGuests'
-import { InvitationCard } from './InvitationCard'
+import { hasNominalResponses, InvitationCard } from './InvitationCard'
+
+const filterLabels: Record<'all' | RsvpStatus, string> = {
+  all: 'Todos', PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado',
+}
 
 const messages: Record<string, string> = {
   invitation_unavailable: 'Convite indisponível. Abra o link original enviado pelos noivos ou entre em contato com eles.',
@@ -27,14 +31,17 @@ function errorCode(error: unknown) {
 export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
   const entry = mode === 'invitation'
   const [view, setView] = useState<InvitationView | null>(null)
+  const nominalCount = view?.guests.filter(guest => guest.type === 'REGISTERED').length ?? 0
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [shortCode, setShortCode] = useState('')
+  const [filter, setFilter] = useState<'all' | RsvpStatus>('all')
   const codeField = useRef<HTMLInputElement>(null)
   const challenge = useRef<HTMLDivElement>(null)
   const privatePanel = useRef<HTMLDivElement>(null)
+  const activeFilter = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
   const latest = useRef(0)
 
@@ -154,13 +161,21 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
   }
 
   return <div className="rsvp-panel" ref={privatePanel}>
+    <header className="invitation-heading">
+      <h1>{entry ? 'Meu Convite' : view?.readOnly ? 'Minhas confirmações' : 'Confirmar presença'}</h1>
+      <p>{entry ? view ? 'Preparamos este convite com muito carinho para você e sua família.'
+        : 'O convite especial que preparamos para receber você e sua família.'
+        : view?.readOnly ? 'Confira as respostas de cada pessoa do seu grupo.'
+          : 'Confira os participantes e registre as respostas de cada pessoa do seu grupo.'}</p>
+    </header>
     {loading && <p role="status">Carregando convite…</p>}
     {error && <p className="rsvp-message" role="alert">{messages[error] ?? messages.temporarily_unavailable}</p>}
     {notice && <p className="rsvp-message" role="status">{notice}</p>}
     {!loading && !view && !entry && <p><a tabIndex={0} className="text-link" href={invitationEntry('/rsvp')}>Acessar com convite</a></p>}
-    {!loading && !view && entry && <div className="content-panel">
+    {!loading && !view && entry && <div className="content-panel invitation-entry">
       {pendingInvitationDestination() && <h2>Acesso restrito</h2>}
-      <p>Digite o código de oito caracteres ou abra o link individual enviado pelos noivos.</p>
+      {!pendingInvitationDestination() && <h2>Abra seu convite</h2>}
+      <p>Use seu link ou código para visualizar o convite da sua família.</p>
       <form className="rsvp-form" onSubmit={event => void enter(event)}>
         <label htmlFor="invite-code">Código do convite</label>
         <input ref={codeField} id="invite-code" value={shortCode} onChange={event => setShortCode(event.target.value)} required
@@ -172,16 +187,26 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
     </div>}
     {!loading && view && entry && <InvitationCard view={view} leave={leave} />}
     {!loading && view && !entry && <>
-      <section className="content-panel" aria-labelledby="rsvp-grupo">
-        <h2 id="rsvp-grupo">{view.groupName}</h2>
-        {view.readOnly && <p><strong>Somente leitura.</strong> O prazo para confirmar presença terminou. Fale com os noivos para pedir uma alteração.</p>}
-        <dl className="event-details">
-          <div><dt>Limite de presenças</dt><dd>{view.maxAttendees} · {view.remainingAttendees} disponíveis</dd></div>
-          <div><dt>Limite de acompanhantes adicionais</dt><dd>{view.maxAdditionalGuests} · {view.remainingAdditionalGuests} disponíveis</dd></div>
+      <section className="rsvp-summary" aria-labelledby="rsvp-grupo">
+        <div><h2 id="rsvp-grupo">{view.groupName}</h2>
+          <p>{nominalCount} {nominalCount === 1 ? 'convidado nominal' : 'convidados nominais'} · até {view.maxAdditionalGuests}{' '}
+            {view.maxAdditionalGuests === 1 ? 'vaga de acompanhante' : 'vagas de acompanhantes'}</p>
+        </div>
+        <span className="rsvp-phase" data-closed={view.readOnly}>{view.readOnly ? 'Prazo encerrado' : hasNominalResponses(view) ? 'Convite finalizado' : 'Respostas abertas'}</span>
+        <dl className="rsvp-capacity">
+          <div><dt>Limite de presenças</dt><dd>{view.maxAttendees} · {view.remainingAttendees} {view.remainingAttendees === 1 ? 'disponível' : 'disponíveis'}</dd></div>
+          <div><dt>Vagas adicionais</dt><dd>{view.remainingAdditionalGuests} {view.remainingAdditionalGuests === 1 ? 'disponível' : 'disponíveis'}</dd></div>
         </dl>
       </section>
-      <NominalList view={view} pending={pending} mutate={mutate} />
-      <CompanionList view={view} pending={pending} mutate={mutate} />
+      {view.readOnly && <p className="rsvp-deadline"><strong>Somente leitura.</strong> O prazo para confirmar presença terminou. Fale com os noivos para pedir uma alteração.</p>}
+      <div className="rsvp-filters" role="group" aria-label="Filtrar participantes por resposta">
+        {(['all', ...RSVP_STATUSES] as const).map(status => <button key={status} type="button"
+          ref={status === filter ? activeFilter : undefined} aria-pressed={status === filter} onClick={() => setFilter(status)}>
+          {filterLabels[status]} ({status === 'all' ? view.guests.length : view.guests.filter(guest => guest.status === status).length})
+        </button>)}
+      </div>
+      <NominalList view={view} pending={pending} mutate={mutate} filter={filter} onFilteredResponse={() => activeFilter.current?.focus()} />
+      <CompanionList view={view} pending={pending} mutate={mutate} filter={filter} />
     </>}
   </div>
 }

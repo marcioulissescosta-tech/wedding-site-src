@@ -10,7 +10,7 @@ const pages = [
   ['/presentes', 'Presentes'],
   ['/mural', 'Mural'],
   ['/privacidade', 'Privacidade'],
-  ['/convite', 'Meu convite'],
+  ['/convite', 'Meu Convite'],
 ] as const
 
 for (const [width, height] of [[320, 640], [375, 667], [390, 844], [844, 390], [768, 1024], [1280, 800]]) {

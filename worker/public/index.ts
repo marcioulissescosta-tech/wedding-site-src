@@ -110,7 +110,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     }
     // Only build resources and explicitly approved decorative artwork are anonymous.
     if (/^\/site-assets\/[\w-]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(pathname)
-      || pathname === '/visual/floral-560.webp' || pathname === '/visual/floral-960.webp') {
+      || pathname === '/visual/floral-560.webp' || pathname === '/visual/floral-960.webp'
+      || pathname === '/visual/invitation-blue.webp' || pathname === '/visual/invitation-orange.webp') {
       return env.ASSETS.fetch(new Request(new URL(pathname, url), { method: request.method }))
     }
     return problem(404, 'not_found')

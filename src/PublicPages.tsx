@@ -162,11 +162,7 @@ function PrivacyPage() {
 }
 
 function InvitationPage() {
-  return (
-    <Page title="Meu convite">
-      <RsvpPanel mode="invitation" />
-    </Page>
-  )
+  return <div className="site-container invitation-journey"><RsvpPanel mode="invitation" /></div>
 }
 
 export const pages = {
@@ -178,10 +174,10 @@ export const pages = {
   '/mural': () => <Page title="Mural"><Mural /></Page>,
   '/privacidade': PrivacyPage,
   '/convite': InvitationPage,
-  '/rsvp': () => <Page title="Confirmação de presença">
-    <SiteLink href="/convite" className="text-link">Voltar ao Meu Convite</SiteLink>
+  '/rsvp': () => <div className="site-container invitation-journey">
+    <SiteLink href="/convite" className="rsvp-back">← Voltar ao Meu Convite</SiteLink>
     <RsvpPanel mode="rsvp" />
-  </Page>,
+  </div>,
 } satisfies Record<PublicPath, () => ReactNode>
 
 export function PreparationPage() {

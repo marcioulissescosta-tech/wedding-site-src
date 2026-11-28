@@ -7,15 +7,15 @@ export type RsvpMutation = (perform: () => Promise<void>, success: string, recon
 const labels: Record<RsvpStatus, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado' }
 const switchPositions = ['DECLINED', 'PENDING', 'CONFIRMED'] as const
 
-function NominalRow({ guest, readOnly, pending, mutate }: {
-  guest: Guest; readOnly: boolean; pending: boolean; mutate: RsvpMutation
+function NominalRow({ guest, readOnly, pending, mutate, onFilteredResponse }: {
+  guest: Guest; readOnly: boolean; pending: boolean; mutate: RsvpMutation; onFilteredResponse?: () => void
 }) {
   const id = useId()
   const title = guest.name ?? 'Convidado nominal'
 
-  function save(status: RsvpStatus) {
+  async function save(status: RsvpStatus) {
     if (pending || status === guest.status) return
-    void mutate(() => changeGuest(guest.id, { version: guest.version, action: 'respond', status }), 'Resposta salva.')
+    if (await mutate(() => changeGuest(guest.id, { version: guest.version, action: 'respond', status }), 'Resposta salva.')) onFilteredResponse?.()
   }
 
   return <li className="rsvp-row">
@@ -25,7 +25,7 @@ function NominalRow({ guest, readOnly, pending, mutate }: {
       <div className="rsvp-switch" data-status={guest.status}>
         {switchPositions.map(value => <label key={value}>
           <input className="sr-only" type="radio" name={id} value={value} checked={guest.status === value}
-            onChange={() => save(value)} />
+            onChange={() => void save(value)} />
           <span>{labels[value]}</span>
         </label>)}
       </div>
@@ -33,16 +33,22 @@ function NominalRow({ guest, readOnly, pending, mutate }: {
   </li>
 }
 
-export function NominalList({ view, pending, mutate }: { view: InvitationView; pending: boolean; mutate: RsvpMutation }) {
+export function NominalList({ view, pending, mutate, filter, onFilteredResponse }: {
+  view: InvitationView; pending: boolean; mutate: RsvpMutation; filter: 'all' | RsvpStatus; onFilteredResponse: () => void
+}) {
   const nominal = view.guests.filter(guest => guest.type === 'REGISTERED')
-  return <section className="content-panel" aria-labelledby="rsvp-nominais">
+  const visible = filter === 'all' ? nominal : nominal.filter(guest => guest.status === filter)
+  return <section className="rsvp-section" aria-labelledby="rsvp-nominais">
     <h2 id="rsvp-nominais">Convidados nominais</h2>
-    {nominal.length ? <ul className="rsvp-rows">{nominal.map(guest => <NominalRow key={guest.id} guest={guest}
-      readOnly={view.readOnly} pending={pending} mutate={mutate} />)}</ul> : <p>Este grupo não tem convidados nominais.</p>}
+    {visible.length ? <ul className="rsvp-rows">{visible.map(guest => <NominalRow key={guest.id} guest={guest}
+      readOnly={view.readOnly} pending={pending} mutate={mutate} onFilteredResponse={filter === 'all' ? undefined : onFilteredResponse} />)}</ul>
+      : <p>{nominal.length ? 'Nenhum convidado nominal com essa resposta.' : 'Este grupo não tem convidados nominais.'}</p>}
   </section>
 }
 
-export function CompanionList({ view, pending, mutate }: { view: InvitationView; pending: boolean; mutate: RsvpMutation }) {
+export function CompanionList({ view, pending, mutate, filter }: {
+  view: InvitationView; pending: boolean; mutate: RsvpMutation; filter: 'all' | RsvpStatus
+}) {
   const guests = view.guests.filter(guest => guest.type === 'ADDITIONAL')
   const [draft, setDraft] = useState('')
   const [confirmRemoval, setConfirmRemoval] = useState<string>()
@@ -89,7 +95,7 @@ export function CompanionList({ view, pending, mutate }: { view: InvitationView;
     }
   }
 
-  return <section className="content-panel" aria-labelledby="rsvp-acompanhantes">
+  return <section className="rsvp-section" aria-labelledby="rsvp-acompanhantes">
     <h2 id="rsvp-acompanhantes" ref={heading} tabIndex={-1}>Acompanhantes adicionais</h2>
     {view.maxAdditionalGuests === 0 ? <p>Este convite não possui vagas adicionais.</p> : <>
       {!view.readOnly && <p>Confirme um acompanhante por vez. Para corrigir um nome, remova o registro e cadastre-o novamente.</p>}
@@ -98,6 +104,7 @@ export function CompanionList({ view, pending, mutate }: { view: InvitationView;
         {Array.from({ length: view.maxAdditionalGuests }, (_, index) => {
           const guest = guests[index]
           const position = index + 1
+          if (guest && filter !== 'all' && guest.status !== filter) return null
           if (guest) return <li className="rsvp-row" key={guest.id}>
             <div className="rsvp-actions">
               <p><span className="rsvp-slot">Vaga {position}</span>{' '}<strong tabIndex={-1} data-companion-name>{guest.name ?? 'Acompanhante sem nome'}</strong></p>
