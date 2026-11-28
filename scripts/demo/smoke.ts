@@ -8,6 +8,7 @@ import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
 import type { ContentState } from '../../shared/siteContent.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
+import { seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
 import { MAIN_EVENT, DEMO_WARNING, adminDemoGroups } from './constants.ts'
 import { demoGift, resetDemo, samplePix, shortcuts } from './fixtures.ts'
@@ -430,6 +431,40 @@ export async function smoke(root: string, headed: boolean) {
       await expect(settings.getByText('Outra identidade autorizada deve aprovar.')).toBeVisible()
       proposal = (await api<PixAdmin>(second, basePix)).proposal!
       assert.equal(proposal.own, false)
+    })
+    await step('cursor do Mural sob publicação e despublicação com datas empatadas', async () => {
+      const runtime = createFixtureRuntime(state)
+      const tied = Date.now()
+      const batch: { id: string; text: string }[] = []
+      const pending = 'Recado fictício publicado entre páginas.'
+      let pendingId: string
+      try {
+        const db = await runtime.getD1Database('DB')
+        for (let index = 1; index <= 26; index++) {
+          const text = 'Recado fictício da paginação ' + index
+          batch.push({ id: await seedGiftMessage(db, giftA, text, true, tied), text })
+        }
+        pendingId = await seedGiftMessage(db, giftA, pending, true, tied)
+        await db.batch(batch.map(({ id }) => db.prepare(`UPDATE gift_messages SET moderation_status='APPROVED',
+          moderated_at=?1, published_at=?1, moderated_by=?2 WHERE id=?3`).bind(tied, 'a'.repeat(64), id)))
+      } finally { await runtime.dispose() }
+      batch.sort((a, b) => a.id.localeCompare(b.id))
+      await page.reload()
+      const recados = page.getByRole('list', { name: 'Recados publicados' }).locator('blockquote')
+      await expect(recados).toHaveText(batch.slice(0, 24).map(({ text }) => text))
+      const next = page.getByRole('link', { name: 'Próxima no mural' })
+      const continuation = await next.getAttribute('href')
+      assert.match(continuation ?? '', /^\/mural\?cursor=[\w-]+$/)
+      for (const { id } of [batch[0], batch[23]])
+        await api(first, '/api/admin/gifts/messages/' + id + '/moderation', 'POST', { action: 'UNPUBLISH', version: 1 }, 204)
+      await api(first, '/api/admin/gifts/messages/' + pendingId + '/moderation', 'POST', { action: 'APPROVE', version: 1 }, 204)
+      const remaining = [...batch.slice(24).map(({ text }) => text), 'Votos fictícios publicados no mural da demonstração.']
+      await next.click()
+      await expect(recados).toHaveText(remaining)
+      await page.reload()
+      await expect(recados).toHaveText(remaining)
+      await page.getByRole('link', { name: 'Anterior no mural' }).click()
+      await expect(recados.first()).toHaveText(pending)
     })
     await step('reinício preserva D1, R2, atalhos, proposta e separação das duas contas', async () => {
       await browser!.close()

@@ -8,7 +8,7 @@ O menu geral abre **Mural** em `/mural`. A rota exige convite válido e usa o re
 
 | Método e caminho | Acesso e resultado |
 |---|---|
-| `GET /api/gifts/mural?offset=0` | Sessão de convite. Até 24 itens ordenados por data de publicação decrescente e ID, com `hasMore` e o layout publicado. Cada item contém `id`, `body`, `author` (inicial), `likes` e `likedByInvitation` |
+| `GET /api/gifts/mural` e `GET /api/gifts/mural?cursor=…` | Sessão de convite. Até 24 itens ordenados por `published_at DESC, id ASC`, o layout publicado e `nextCursor` (`null` ao fim). Cada item contém `id`, `body`, `author` (inicial), `likes` e `likedByInvitation` |
 | `POST /api/gifts/mural/:id/like` | Curtir com sessão válida do mesmo evento, origem igual e corpo vazio. Retorna `likes` e `likedByInvitation` |
 | `DELETE /api/gifts/mural/:id/like` | Desfazer a curtida compartilhada, com as mesmas guardas e resposta |
 | `GET /api/admin/gifts/messages/presentation/:eventId` | Access. Consulta rascunho, layout publicado, versão e data de publicação |
@@ -18,7 +18,9 @@ O menu geral abre **Mural** em `/mural`. A rota exige convite válido e usa o re
 
 O Worker combina publicação do presente, consentimento explícito vigente, moderação aprovada, publicação do recado, corpo com texto, ciclo de vida do evento e autorização da sessão. Respostas de convidados, erros e mutações usam `private, no-store` e variação por cookie e contexto. A inicial é a única identificação do remetente na projeção. O texto é renderizado como texto e a contagem representa grupos distintos. Os IDs de grupos ficam no servidor. O Like é idempotente, e a transação revalida o convite e a elegibilidade após a limitação de tentativas.
 
-Uma mesma página de resultados conserva o deslocamento na URL ao recarregar ou voltar. A ordenação é estável para o mesmo conjunto de recados publicados. Publicação ou retirada de recados entre duas páginas pode deslocar entradas na paginação por offset.
+O cursor usa como limite exclusivo a data e o ID do último recado entregue. O limite continua válido se esse recado sair do Mural. Ao avançar, recados que continuam elegíveis mantêm sua posição em relação ao limite, inclusive quando empatam no horário. Cada consulta refaz os filtros de consentimento e publicação. Recados publicados depois do limite na ordem de navegação podem aparecer nas páginas seguintes. Para ver os mais novos, volte ao início.
+
+O cursor é criptografado e autenticado pelo Worker com chave derivada da sessão atual. O cliente deve reutilizá-lo como recebido. Cursor inválido, repetido na query ou emitido para outra sessão recebe HTTP 400 com credencial de sessão apresentada. O cursor permanece na URL no recarregamento e no histórico. Após trocar de sessão, abra **Início do mural** para recomeçar. A paginação não exigiu mudança no esquema D1.
 
 ## Armazenamento e operação
 

@@ -1,4 +1,4 @@
-import { MURAL_API, isMessageReceipt, type MuralEntry, type MuralLayout } from '../../shared/messages'
+import { MURAL_API, isMessageReceipt, type MuralEntry, type MuralLayout, type MuralPage } from '../../shared/messages'
 import { isOpaqueId } from '../../shared/rsvp'
 import { json, problem } from '../public/responses'
 import { readSession } from '../public/rsvp/api'
@@ -6,6 +6,7 @@ import { authorizedSession } from '../public/rsvp/repository'
 import { tokenHash } from '../public/rsvp/security'
 import { emptyBody, exactFields, readJson } from '../public/rsvp/validation'
 import { checkGiftAbuse } from './abuse'
+import { openMuralCursor, sealMuralCursor } from './mural-cursor'
 import type { GiftPublicEnv } from './public'
 import { loopback, publicGift, retainedEvent } from './storage'
 
@@ -26,27 +27,32 @@ const enabled = (url: URL, env: GiftPublicEnv) => loopback(url) || (url.protocol
 
 export async function mural(request: Request, url: URL, env: GiftPublicEnv) {
   if (request.method !== 'GET') return problem(405, 'method_not_allowed', { Allow: 'GET' })
-  const skip = url.searchParams.get('offset') ?? '0'
-  if (!/^\d{1,5}$/.test(skip) || Number(skip) > 10000 || url.searchParams.size !== Number(url.searchParams.has('offset')))
+  const cursor = url.searchParams.get('cursor')
+  if (url.searchParams.size !== Number(cursor !== null))
     return problem(400, 'invalid_input')
   try {
     const session = await readSession(request, url)
     if (!session) return unavailable()
+    const boundary = cursor === null ? undefined : await openMuralCursor(cursor, session.hash)
+    if (cursor !== null && !boundary) return problem(400, 'invalid_input')
     const now = Date.now()
     const { results } = await env.DB.prepare(`${auth}, page AS (
       SELECT ${muralProjection}, EXISTS (SELECT 1 FROM mural_reactions r
         WHERE r.message_id = m.id AND r.invitation_id = a.id) AS likedByInvitation, m.published_at
-      ${scoped} AND ?5 = 1 ORDER BY m.published_at DESC, m.id LIMIT 25 OFFSET ?4
-      ) SELECT page.id, page.body, page.author, page.likes, page.likedByInvitation,
-        CASE WHEN ?5 = 1 THEN coalesce(s.published_layout, 'CARDS') ELSE 'CARDS' END AS layout
-      FROM auth a LEFT JOIN mural_presentation s ON s.event_id = a.event_id AND ?5 = 1 LEFT JOIN page ON 1 = 1
+      ${scoped} AND ?6 = 1 AND m.published_at <= coalesce(?4, ?3)
+        AND (?4 IS NULL OR m.published_at < ?4 OR (m.published_at = ?4 AND m.id > ?5))
+      ORDER BY m.published_at DESC, m.id LIMIT 25
+      ) SELECT page.id, page.body, page.author, page.likes, page.likedByInvitation, page.published_at AS publishedAt,
+        CASE WHEN ?6 = 1 THEN coalesce(s.published_layout, 'CARDS') ELSE 'CARDS' END AS layout
+      FROM auth a LEFT JOIN mural_presentation s ON s.event_id = a.event_id AND ?6 = 1 LEFT JOIN page ON 1 = 1
       ORDER BY page.published_at DESC, page.id`)
-      .bind(session.context, session.hash, now, Number(skip), Number(enabled(url, env)))
-      .all<Omit<MuralEntry, 'likedByInvitation'> & { layout: MuralLayout; likedByInvitation: number }>()
+      .bind(session.context, session.hash, now, boundary?.publishedAt ?? null, boundary?.id ?? null, Number(enabled(url, env)))
+      .all<Omit<MuralEntry, 'likedByInvitation'> & { layout: MuralLayout; publishedAt: number; likedByInvitation: number }>()
     if (!results.length) return unavailable()
     const items = results[0].id ? results.slice(0, 24).map(({ id, body, author, likes, likedByInvitation }) =>
       ({ id, body, author, likes, likedByInvitation: Boolean(likedByInvitation) })) : []
-    return json({ layout: results[0].layout, items, hasMore: results.length > 24 })
+    const nextCursor = results.length > 24 ? await sealMuralCursor(results[23], session.hash) : null
+    return json({ layout: results[0].layout, items, nextCursor } satisfies MuralPage)
   } catch { return problem(503, 'temporarily_unavailable') }
 }
 

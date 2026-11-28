@@ -44,7 +44,7 @@ test('isolates the wall and makes likes idempotent per invitation with atomic el
       fetch(origin + path(message), { method, headers: { Origin: referer, ...headers }, ...(body ? { body } : {}) })
     expect((await fetch(origin + MURAL_API)).status).toBe(404)
     expect((await wall(wrong)).items).toEqual([])
-    expect(await wall(a)).toEqual({ layout: 'CARDS', hasMore: false,
+    expect(await wall(a)).toEqual({ layout: 'CARDS', nextCursor: null,
       items: [{ id, body: 'Recado publicado com <em>texto literal</em>.', author: 'P.', likes: 0, likedByInvitation: false }] })
     for (const candidate of [pending, privateId, rejected, unpublished, whitespace, 'invalid', crypto.randomUUID()])
       expect((await change(a, 'POST', candidate)).status).toBe(404)
@@ -77,7 +77,7 @@ test('isolates the wall and makes likes idempotent per invitation with atomic el
     const worker = createPublicWorker()
     const env = { DB: db, ASSETS: { fetch }, GIFT_PUBLIC_ORIGIN: production }
     expect(await (await worker.fetch(new Request(production + MURAL_API, { headers: secure }), env)).json())
-      .toEqual({ layout: 'CARDS', items: [], hasMore: false })
+      .toEqual({ layout: 'CARDS', items: [], nextCursor: null })
     expect((await worker.fetch(new Request(production + path(id), { method: 'POST', headers: { ...secure, Origin: production } }), env)).status).toBe(404)
 
     await db.prepare('UPDATE mural_reaction_limits SET window_start=?, hits=60 WHERE invitation_id=?')
@@ -99,24 +99,52 @@ test('isolates the wall and makes likes idempotent per invitation with atomic el
   } finally { await runtime.dispose() }
 })
 
-test('paginates deterministically by publication and opaque id', async () => {
+test('continues a page across publications and withdrawals, even when the tied anchor disappears', async () => {
   const runtime = databaseRuntime()
   try {
     const db = await runtime.getD1Database('DB')
     const group = await seedGroup(db, 'Paginação Mural')
     const gift = await seedGift(db, group.eventId, 'Presente sintético da paginação')
+    const tied = Date.now() - HOUR
+    const approve = (id: string, time: number) => db.prepare(`UPDATE gift_messages SET moderation_status='APPROVED',
+      published_at=?1, moderated_at=?1, moderated_by=?2 WHERE id=?3`).bind(time, 'a'.repeat(64), id)
     const ids: string[] = []
-    for (let n = 0; n < 26; n++) ids.push(await seedGiftMessage(db, gift.id, 'Recado sintético ' + n, true))
-    const now = Date.now()
-    await db.prepare(`UPDATE gift_messages SET moderation_status='APPROVED', published_at=?, moderated_at=?, moderated_by=?
-      WHERE gift_contribution_id IN (SELECT id FROM gift_contributions WHERE gift_id=?)`)
-      .bind(now, now, 'a'.repeat(64), gift.id).run()
+    for (let n = 0; n < 28; n++) ids.push(await seedGiftMessage(db, gift.id, 'Recado sintético ' + n, true, tied))
+    ids.sort()
+    const older = await seedGiftMessage(db, gift.id, 'Recado de um dia anterior.', true, tied - 86_400_000)
+    const later = await seedGiftMessage(db, gift.id, 'Recado que será publicado depois.', true, tied)
+    await db.batch([...ids.slice(0, -1).map(id => approve(id, tied)), approve(older, tied - 86_400_000)])
     const headers = await sessionHeaders(group.token)
-    const load = async (offset: number) => await (await fetch(origin + MURAL_API + '?offset=' + offset, { headers })).json() as MuralPage
-    const first = await load(0)
-    const last = await load(24)
-    expect(first.hasMore).toBe(true)
-    expect(last.hasMore).toBe(false)
-    expect([...first.items, ...last.items].map(item => item.id)).toEqual(ids.sort())
+    const request = (query = '', credentials: HeadersInit = headers) => fetch(origin + MURAL_API + query, { headers: credentials })
+    const load = async (query?: string) => {
+      const response = await request(query)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      return response.json() as Promise<MuralPage>
+    }
+    const first = await load()
+    expect(first.items.map(item => item.id)).toEqual(ids.slice(0, 24))
+    expect(first.nextCursor).toMatch(/^[A-Za-z0-9_-]+$/)
+    const cursor = first.nextCursor!
+    expect(cursor).not.toContain(ids[23])
+    const query = '?cursor=' + cursor
+    const unpublish = (id: string) => db.prepare("UPDATE gift_messages SET moderation_status='UNPUBLISHED', published_at=NULL WHERE id=?").bind(id)
+    await db.batch([unpublish(ids[0]), unpublish(ids[23]), unpublish(ids[24]), approve(later, Date.now()), approve(ids[27], tied)])
+    const last = await load(query)
+    expect(last.items.map(item => item.id)).toEqual([ids[25], ids[26], ids[27], older])
+    expect(last.nextCursor).toBeNull()
+    const current = await load()
+    expect(current.items[0].id).toBe(later)
+    expect(current.items.map(item => item.id)).not.toContain(ids[0])
+
+    const tampered = (cursor[0] === 'A' ? 'B' : 'A') + cursor.slice(1)
+    for (const invalid of ['?cursor=', '?cursor=a', '?cursor=' + tampered, query + '&cursor=' + cursor, '?offset=24'])
+      expect((await request(invalid)).status).toBe(400)
+    expect((await request(query, {})).status).toBe(404)
+    expect((await request(query, await sessionHeaders(group.token))).status).toBe(400)
+    const outside = await seedGroup(db, 'Paginação de outro evento')
+    expect((await request(query, await sessionHeaders(outside.token))).status).toBe(400)
+    await db.prepare("UPDATE invitations SET state='REVOKED' WHERE id=?").bind(group.invitationId).run()
+    expect((await request(query)).status).toBe(404)
   } finally { await runtime.dispose() }
 })

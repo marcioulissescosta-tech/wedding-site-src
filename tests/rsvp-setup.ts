@@ -56,6 +56,7 @@ export default async function setup() {
       webkit: await browserGroup('WebKit'),
       android: await browserGroup('Android'),
       ios: await browserGroup('iOS'),
+      muralPages: await seedGroup(db, 'Paginação do Mural para navegadores'),
     }
     const muralGroups: Record<string, Awaited<ReturnType<typeof seedGroup>>> = {}
     const muralEvent = await seedGroup(db, 'Mural para navegadores')
@@ -66,6 +67,15 @@ export default async function setup() {
       .bind(publishedAt, publishedAt, 'a'.repeat(64), message).run()
     for (const browser of ['chromium', 'edge', 'firefox', 'webkit', 'android', 'ios'])
       muralGroups['mural-' + browser] = await seedGroup(db, 'Mural ' + browser, { eventId: muralEvent.eventId })
+    const pageGift = await seedGift(db, fixtures.muralPages.eventId, 'Presente fictício para páginas do mural')
+    const pageTime = Date.now()
+    const messages = []
+    for (let n = 1; n <= 26; n++) {
+      const time = pageTime - n
+      messages.push(await seedGiftMessage(db, pageGift.id, 'Recado da página ' + n, true, time))
+    }
+    await db.batch(messages.map((id, index) => db.prepare(`UPDATE gift_messages SET moderation_status='APPROVED',
+      moderated_at=?1, published_at=?1, moderated_by=?2 WHERE id=?3`).bind(pageTime - index - 1, 'a'.repeat(64), id)))
     process.env.RSVP_TEST_FIXTURES = JSON.stringify({ ...fixtures, ...muralGroups })
     const gifts = {
       active: await seedGift(db, fixtures.active.eventId, 'Presente fictício com Pix', { pix: true }),

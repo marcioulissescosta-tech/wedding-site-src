@@ -1,16 +1,50 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { MURAL_API, type MuralPage, type MuralReaction } from '../shared/messages'
 import { MuralEntries } from './MuralEntries'
 import { invitationFetch } from './rsvp/client'
 
-const pageSize = 24
-function pageOffset() {
-  const page = new URLSearchParams(location.search).get('pagina') ?? ''
-  return /^\d{1,3}$/.test(page) && Number(page) > 0 ? Math.min(Number(page) - 1, 416) * pageSize : 0
+function readPageLocation() {
+  const cursor = new URLSearchParams(location.search).get('cursor')
+  const from = history.state?.muralFrom
+  return { cursor, previous: cursor && typeof from === 'string' && /^\/mural(?:\?cursor=[\w-]+)?$/.test(from) ? from : null }
 }
 
+const nextPageUrl = (cursor: string) => `/mural?cursor=${encodeURIComponent(cursor)}`
+
 export function Mural() {
-  const [offset] = useState(pageOffset)
+  const [current, setCurrent] = useState(readPageLocation)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  function restorePage() {
+    setCurrent(readPageLocation())
+    title.current?.focus()
+  }
+
+  useEffect(() => {
+    window.addEventListener('popstate', restorePage)
+    return () => window.removeEventListener('popstate', restorePage)
+  }, [])
+
+  function navigate(event: MouseEvent<HTMLAnchorElement>, previous: boolean) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    if (previous) history.back()
+    else {
+      history.pushState({ muralFrom: current.cursor ? nextPageUrl(current.cursor) : '/mural' }, '', event.currentTarget.href)
+      restorePage()
+    }
+  }
+
+  return <section className="content-panel gift-form" aria-labelledby="mural-title">
+    <h2 id="mural-title" ref={title} tabIndex={-1}>Mural de votos</h2>
+    <p>Cada curtida representa um convite, compartilhado pelo grupo.</p>
+    <MuralPageContent key={current.cursor ?? ''} cursor={current.cursor} previous={current.previous} navigate={navigate} />
+  </section>
+}
+
+function MuralPageContent({ cursor, previous, navigate }: {
+  cursor: string | null; previous: string | null; navigate: (event: MouseEvent<HTMLAnchorElement>, previous: boolean) => void
+}) {
   const [list, setList] = useState<MuralPage>()
   const [failed, setFailed] = useState(false)
   const [revision, reload] = useState(0)
@@ -25,7 +59,8 @@ export function Mural() {
       reading.current?.abort()
       const controller = new AbortController()
       reading.current = controller
-      void invitationFetch(`${MURAL_API}?offset=${offset}`, { signal: controller.signal }).then(async response => {
+      const path = cursor === null ? MURAL_API : `${MURAL_API}?cursor=${encodeURIComponent(cursor)}`
+      void invitationFetch(path, { signal: controller.signal }).then(async response => {
         if (!response.ok) throw new Error()
         const data = await response.json() as MuralPage
         if (!controller.signal.aborted) { setList(data); setFailed(false) }
@@ -48,7 +83,7 @@ export function Mural() {
       document.removeEventListener('visibilitychange', restore)
       window.removeEventListener('pageshow', restore)
     }
-  }, [offset, revision])
+  }, [cursor, revision])
 
   async function change(id: string, isLiked: boolean) {
     if (busy.current.has(id)) return
@@ -73,10 +108,7 @@ export function Mural() {
     }
   }
 
-  const page = offset / pageSize + 1
-  return <section className="content-panel gift-form" aria-labelledby="mural-title">
-    <h2 id="mural-title">Mural de votos</h2>
-    <p>Cada curtida representa um convite, compartilhado pelo grupo.</p>
+  return <>
     {failed ? <div><p role="alert">O mural está indisponível no momento.</p>
       <button className="rsvp-button" onClick={() => { setFailed(false); reload(value => value + 1) }}>Tentar novamente</button></div>
       : !list ? <p role="status">Carregando mural…</p>
@@ -88,10 +120,11 @@ export function Mural() {
               <span aria-hidden="true">{item.likedByInvitation ? '♥' : '♡'}</span>
             </button>} />}
     {reactionError && <p role="alert">{reactionError}</p>}
-    {(offset > 0 || list?.hasMore) && <nav className="gift-pagination" aria-label="Paginação do mural">
-      {page > 1 && <a className="rsvp-button" href={`/mural?pagina=${page - 1}`}>Anterior no mural</a>}
-      <span>Página {page}</span>
-      {list?.hasMore && page < 417 && <a className="rsvp-button" href={`/mural?pagina=${page + 1}`}>Próxima no mural</a>}
+    {(cursor !== null || list?.nextCursor) && <nav className="gift-pagination" aria-label="Paginação do mural">
+      {previous && <a className="rsvp-button" href={previous} onClick={event => navigate(event, true)}>Anterior no mural</a>}
+      {cursor !== null && (!previous || failed) && <a className="rsvp-button" href="/mural">Início do mural</a>}
+      {list?.nextCursor && <a className="rsvp-button" href={nextPageUrl(list.nextCursor)}
+        onClick={event => navigate(event, false)}>Próxima no mural</a>}
     </nav>}
-  </section>
+  </>
 }

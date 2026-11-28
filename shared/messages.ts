@@ -19,7 +19,7 @@ export type MuralLayout = keyof typeof muralLabels
 export const isMuralLayout = (value: unknown): value is MuralLayout => typeof value === 'string' && Object.hasOwn(muralLabels, value)
 export interface MuralReaction { likes: number; likedByInvitation: boolean }
 export interface MuralEntry extends MuralReaction { id: string; body: string; author: string }
-export interface MuralPage { items: MuralEntry[]; hasMore: boolean; layout: MuralLayout }
+export interface MuralPage { items: MuralEntry[]; nextCursor: string | null; layout: MuralLayout }
 export interface MuralPresentation { draftLayout: MuralLayout; publishedLayout: MuralLayout; version: number; publishedAt: number | null }
 export interface AdminMessage extends MessageInput {
   id: string
