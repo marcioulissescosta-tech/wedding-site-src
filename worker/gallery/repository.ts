@@ -1,4 +1,4 @@
-import { galleryVisibilities, type AlbumAdmin, type GalleryLayout, type PhotoAdmin } from '../../shared/gallery'
+import { GALLERY_DEFAULT_LAYOUT, galleryVisibilities, type AlbumAdmin, type GalleryLayout, type PhotoAdmin } from '../../shared/gallery'
 import { activeEvent, retainedEvent, type GiftDatabase, type GiftStatement, type Value } from '../gifts/storage'
 
 type RecordType = 'album' | 'item'
@@ -133,7 +133,7 @@ export class GalleryRepository {
   }
 
   settings(event: string) {
-    return this.bind(`SELECT coalesce(s.layout, 'GRID') AS layout, coalesce(s.display_labels, 1) AS displayLabels,
+    return this.bind(`SELECT coalesce(s.layout, '${GALLERY_DEFAULT_LAYOUT}') AS layout, coalesce(s.display_labels, 1) AS displayLabels,
       coalesce(s.version, 0) AS version FROM events e LEFT JOIN gallery_settings s ON s.event_id = e.id
       WHERE e.id = ?2 AND ${retainedEvent}`, this.now, event).first<{ layout: GalleryLayout; displayLabels: number; version: number }>()
   }

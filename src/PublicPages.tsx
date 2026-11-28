@@ -10,7 +10,8 @@ import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationDat
 import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
-import { GuestPhotoWithdrawal } from './GuestPhotos'
+import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
+import './photo-journey.css'
 import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
@@ -121,11 +122,35 @@ function EventPage() {
 }
 
 function GalleryPage() {
-  return (
-    <Page title="Galeria">
-      <Gallery />
-    </Page>
-  )
+  return <PhotoJourney title="Nosso álbum de recordações" intro="Cada página guarda um capítulo. Passe para outro álbum como quem vira as páginas de um livro.">
+    <Gallery />
+  </PhotoJourney>
+}
+
+function PhotoJourney({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+  return <div className="photo-journey">
+    <header className="photo-journey-heading">
+      <span className="photo-journey-eyebrow">Luzia &amp; Marcio</span>
+      <h1>{title}</h1><p>{intro}</p>
+    </header>
+    {children}
+  </div>
+}
+
+function SendPhotosPage() {
+  return <PhotoJourney title="Enviar fotos" intro="Ajude a preencher nosso livro de memórias. As fotos serão avaliadas antes de aparecer na galeria.">
+    <div className="photo-upload-grid">
+      <GuestPhotoUpload />
+      <section className="photo-journey-card" aria-labelledby="photo-instructions">
+        <h2 id="photo-instructions">Como funciona?</h2>
+        <p><strong>1.</strong> Escolha as fotos e autorize o compartilhamento.</p>
+        <p><strong>2.</strong> Os noivos analisam cada imagem.</p>
+        <p><strong>3.</strong> Apenas fotos aprovadas entram no álbum.</p>
+        <p><strong>4.</strong> Você recebe <strong>um comprovante privado por foto</strong> e pode solicitar retirada em <SiteLink href="/privacidade">Privacidade</SiteLink>.</p>
+        <p className="photo-journey-notice">As fotos são enviadas para análise. Guarde os comprovantes para solicitar a retirada quando precisar.</p>
+      </section>
+    </div>
+  </PhotoJourney>
 }
 
 function GiftsPage() {
@@ -174,6 +199,7 @@ export const pages = {
   '/historia': StoryPage,
   '/evento': EventPage,
   '/galeria': GalleryPage,
+  '/enviar-fotos': SendPhotosPage,
   '/presentes': GiftsPage,
   '/mural': () => <Page title="Mural"><Mural /></Page>,
   '/privacidade': PrivacyPage,

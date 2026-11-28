@@ -1,4 +1,4 @@
-import { GALLERY_API, INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryPresentation } from '../../shared/gallery'
+import { GALLERY_API, GALLERY_DEFAULT_LAYOUT, INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryPresentation } from '../../shared/gallery'
 import { isOpaqueId } from '../../shared/rsvp'
 import { pagination } from '../admin/inputs'
 import { activeEvent, imageHeaders, type GiftBucket, type GiftDatabase } from '../gifts/storage'
@@ -45,7 +45,7 @@ export async function publicGallery(request: Request, url: URL, env: GalleryEnv)
       return json({ items: results.slice(0, page.limit), hasMore: results.length > page.limit })
     }
     const { results } = await env.DB.prepare(`SELECT a.title AS albumTitle, a.description,
-      coalesce(s.layout, 'GRID') AS layout, coalesce(s.display_labels, 1) AS displayLabels,
+      coalesce(s.layout, '${GALLERY_DEFAULT_LAYOUT}') AS layout, coalesce(s.display_labels, 1) AS displayLabels,
       p.id, m.id AS mediaId, p.title, p.label, p.caption, p.alt, m.width, m.height
       ${relation} LEFT JOIN gallery_settings s ON s.event_id = a.event_id
       WHERE ${visible} AND a.id = ?3 ORDER BY p.sort_order, p.id LIMIT ?4 OFFSET ?5`)

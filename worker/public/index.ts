@@ -97,7 +97,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
         const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
         headers.set('Content-Security-Policy', page === '/presentes' ? `${policy}; ${challenge}; img-src 'self' blob:`
-          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/galeria' ? `${policy}; ${challenge}; img-src 'self' blob:` : policy)
+          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/enviar-fotos' ? `${policy}; ${challenge}; img-src 'self' blob:`
+            : page === '/galeria' ? `${policy}; img-src 'self' blob:` : policy)
       }
       return privateResponse(new Response(asset.body, { status: asset.status, headers }))
     }

@@ -3,13 +3,14 @@ import { primaryLinks, publicRoutes, type PublicPath } from '../shared/publicRou
 import { EventCountdown } from './EventCountdown'
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
+const photoLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/privacidade'] as const
 
 export function SiteLink(props: SiteLinkProps) {
   // Explicit tabindex keeps native links in WebKit's default keyboard navigation.
   return <a tabIndex={0} {...props} />
 }
 
-function SiteHeader({ current }: { current: PublicPath | undefined }) {
+function SiteHeader({ current, photoJourney }: { current: PublicPath | undefined; photoJourney: boolean }) {
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
 
@@ -41,11 +42,11 @@ function SiteHeader({ current }: { current: PublicPath | undefined }) {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          Menu <span className="menu-glyph" aria-hidden="true" />
+          {photoJourney && <span aria-hidden="true">☰</span>} Menu {!photoJourney && <span className="menu-glyph" aria-hidden="true" />}
         </button>
         <nav id="site-navigation" className="site-nav" data-open={open} aria-label="Principal">
           <ul>
-            {primaryLinks.map((href) => (
+            {(photoJourney ? photoLinks : primaryLinks).map((href) => (
               <li key={href}>
                 <SiteLink
                   href={href}
@@ -59,12 +60,17 @@ function SiteHeader({ current }: { current: PublicPath | undefined }) {
             ))}
           </ul>
         </nav>
+        {photoJourney && <SiteLink href="/convite" className="photo-journey-shortcut" aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>}
       </div>
     </header>
   )
 }
 
-function SiteFooter({ current }: { current: PublicPath | undefined }) {
+function SiteFooter({ current, photoJourney }: { current: PublicPath | undefined; photoJourney: boolean }) {
+  if (photoJourney) return <footer className="photo-journey-footer">
+    <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
+    <EventCountdown />
+  </footer>
   return (
     <footer className="site-footer">
       <div className="site-container footer-inner">
@@ -79,12 +85,17 @@ function SiteFooter({ current }: { current: PublicPath | undefined }) {
 }
 
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
+  const photoJourney = current === '/galeria' || current === '/enviar-fotos'
+  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{photoJourney
+    ? 'DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS'
+    : 'DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS'}</p>
   return (
-    <div className="site-layout">
+    <div className="site-layout" data-photo-journey={photoJourney || undefined}>
       <a className="skip-link" href="#conteudo" tabIndex={0}>Pular para o conteúdo</a>
-      <SiteHeader current={current} />
-      <main id="conteudo" tabIndex={-1}>{children}</main>
-      <SiteFooter current={current} />
+      {photoJourney && demo}
+      <SiteHeader current={current} photoJourney={photoJourney} />
+      <main id="conteudo" tabIndex={-1}>{!photoJourney && demo}{children}</main>
+      <SiteFooter current={current} photoJourney={photoJourney} />
     </div>
   )
 }

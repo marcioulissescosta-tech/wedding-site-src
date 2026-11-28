@@ -31,7 +31,7 @@ test('allows only the home and technical entry and privacy pages anonymously', a
     expect(response.headers()['content-type']).toContain('text/html')
   }
   const auth = await sessionHeaders(fixture('active').token)
-  for (const path of ['/historia', '/evento', '/presentes', '/galeria', '/mural']) {
+  for (const path of ['/historia', '/evento', '/presentes', '/galeria', '/mural', '/enviar-fotos']) {
     const blocked = await request.get(path + '?ignored=https://external.invalid', { maxRedirects: 0 })
     expect(blocked.status()).toBe(302)
     expect(blocked.headers().location).toBe('/convite?destino=' + encodeURIComponent(path))
