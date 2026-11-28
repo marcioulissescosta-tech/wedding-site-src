@@ -137,3 +137,36 @@ Ao editar/adicionar:
 **Sem mudanças no modelo de dados:** a simulação de 120 músicas excede o limite atual de 8×8; não autoriza alterar esse teto sem decisão no SDD e testes de APIs/back-end.
 
 **Ações ainda não aprovadas:** menu lateral está aceito como direção arquitetural, mas navegação final e comportamento mobile; título exato dos botões; deleção de seção com itens (proposta inicial bloqueia até esvaziá-la); organização de grandes quantidades de seções; prévia responsiva e fidelidade dos dados reais; requisitos de importação em lote. Rever com o usuário antes de especificar ou codificar.
+
+
+## 8. UX-002B — Proposta navegável para Convidados e Galeria (v0.1)
+
+**Status:** protótipo exploratório para revisão; **não homologado**. Artefato HTML standalone disponibilizado na conversa junto ao UX-002A v0.2 em ZIP; nenhum deploy ou banco conectado. O arquivo não é parte do código funcional ou deste commit. A verificação sintática do script do HTML passou; a automação de navegador no ambiente atual foi bloqueada administrativamente, portanto **não alegar inspeção visual automatizada**.
+
+**Âmbito e continuidade do padrão:** manter menu lateral da administração (direção aceita pelo usuário), área atual em destaque, cabeçalho contextual, subnavegação horizontal, métricas compactas, ferramentas de busca/filtro acima da coleção, lista compacta com ação contextual, drawer para edição/detalhe e diálogo de confirmação para ações que publicam ou rejeitam. Todas as ações do HTML são simuladas com dados fictícios em memória.
+
+### Convidados — fluxo demonstrado
+
+- Subáreas propostas: **Grupos e convites**, **RSVP e participantes**, **Auditoria** (esta última ainda somente conceitual).
+- Busca por nome do grupo, filtros por estado, paginação e contadores acima da lista.
+- **Abrir grupo** mostra detalhes, número de participantes/confirmados/pendentes sem despejar todos os formulários.
+- **Editar grupo** entra em edição contextual. **Novo convite** abre formulário separado, sem confundir criação e consulta.
+- Conteúdo fictício: 42 grupos. **Ainda não reproduz** todos os contratos reais de RSVP, expiração, link rotacionado, anonimização, CSV ou auditoria. São próximos itens a prototipar.
+
+### Galeria — fluxo demonstrado
+
+- Subáreas propostas: **Envios recebidos**, **Álbuns e fotos**, **Apresentação** (esta última somente conceitual).
+- **Envios recebidos** inicia como fila compacta, com filtros de estado; cada item abre drawer para prévia fictícia, alt/legenda e ações explícitas.
+- **Aprovar e publicar**, **Rejeitar** e **Despublicar** exigem uma confirmação textual antes de alterar **estado simulado**; não retornam dados para convidados.
+- **Álbuns e fotos** tem lista separada, com status e contagem; abre detalhe contextual. O álbum sistêmico **Fotos Enviadas** é identificado.
+- Conteúdo fictício: 36 fotos e 13 álbuns. As operações ainda **não são o contrato final** de autorização, moderação, retenção ou privacidade; as garantias definidas em HANDOFF-020 continuam intocáveis.
+
+### Critérios de avaliação antes do próximo protótipo
+
+1. Convidados: o usuário consegue encontrar um grupo, compreender a diferença entre RSVP e status de convite, abrir detalhe, editar e retornar preservando a busca?
+2. Galeria: o usuário compreende imediatamente a diferença entre álbuns publicados e fotos ainda **pendentes** de moderação? A ação de publicar está claramente diferenciada de revisar uma foto?
+3. Navegação lateral: fica clara a relação entre área, subárea e objeto? Como deve ser a expansão no mobile, sem rolagem horizontal excessiva?
+4. Posicionamento: botão principal de página, busca, filtros, ações de linha, confirmações e rodapé do editor seguem o padrão aceito no UX-002A?
+5. Anotar falhas de uso, dúvidas e alterações solicitadas; só depois incorporar novos contratos ao SDD. O protótipo **não prova** acessibilidade, fidelidade visual real, conformidade jurídica ou compatibilidade com dados reais.
+
+**Próximos blocos:** detalhar RSVP/participantes e geração segura de convites; fluxo completo de foto, publicação, retirada e álbuns; Presentes/PIX; Mural; interfaces públicas. Aprovação e implementação continuam em gates distintos.
