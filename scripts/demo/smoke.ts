@@ -7,6 +7,8 @@ import jsQR from 'jsqr'
 import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
 import type { ContentState } from '../../shared/siteContent.ts'
+import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdown.ts'
+import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
 import { seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
@@ -195,6 +197,7 @@ export async function smoke(root: string, headed: boolean) {
       await page.getByRole('button', { name: 'Acessar convite' }).click()
       await expect(page).toHaveURL(origin + '/mural')
       await expect(page.getByRole('heading', { name: 'Mural de votos' })).toBeVisible()
+      await expect(page.getByRole('contentinfo').getByRole('timer')).toBeVisible()
       assert.equal(new URL(page.url()).hash, '')
       const otherTab = await page.context().newPage()
       await otherTab.goto(links[1].url)
@@ -207,6 +210,7 @@ export async function smoke(root: string, headed: boolean) {
       await expect(otherTab.getByRole('heading', { name: links[0].name })).toBeVisible()
       await otherTab.getByRole('button', { name: 'Sair do convite' }).click()
       await expect(otherTab.getByLabel('Código do convite')).toBeVisible()
+      await expect(otherTab.getByRole('timer')).toHaveCount(0)
       await otherTab.goto(origin + '/hospedagem')
       await expect(otherTab.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       await otherTab.goto(links[5].url)
@@ -229,6 +233,62 @@ export async function smoke(root: string, headed: boolean) {
         await page.setViewportSize({ width, height: width === 768 ? 390 : 800 })
         assert((await page.evaluate(() => document.documentElement.scrollWidth)) <= width)
       }
+    })
+    await step('contador aprovado no footer, sigilo anônimo e retirada editorial', async () => {
+      const timer = page.getByRole('contentinfo').getByRole('timer')
+      for (const path of ['/', '/convite', '/privacidade']) {
+        await page.goto(origin + path)
+        await expect(timer).toContainText('segundos')
+      }
+      const readCountdown = () => page.evaluate(async ({ path, header }) => {
+        const context = sessionStorage.getItem('rsvp-session-context')
+        const response = await fetch(path, { headers: { [header]: context ?? '' } })
+        return { status: response.status, timing: response.status === 200 ? await response.json() as EventTiming : null }
+      }, { path: EVENT_COUNTDOWN_API, header: RSVP_CONTEXT_HEADER })
+      const { status, timing } = await readCountdown()
+      assert.equal(status, 200)
+      assert(timing && Number.isSafeInteger(timing.eventAt))
+      const anonymous = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        for (const path of ['/', '/convite', '/privacidade']) {
+          const navigation = await anonymous.goto(origin + path)
+          assert(!(await navigation!.text()).includes(String(timing.eventAt)))
+          await expect(anonymous.getByRole('timer')).toHaveCount(0)
+        }
+        await api(anonymous, EVENT_COUNTDOWN_API, 'GET', undefined, 404)
+      } finally { await anonymous.close() }
+
+      const event = `/api/admin/content/${MAIN_EVENT}/event`
+      const published = await api<ContentState>(first, event)
+      await api(first, event + '/unpublish', 'POST', { revision: published.revision }, 204)
+      try {
+        assert.deepEqual(await readCountdown(), { status: 204, timing: null })
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(timer).toHaveCount(0)
+      } finally {
+        const draft = await api<ContentState>(first, event)
+        await api(first, event + '/publish', 'POST', { revision: draft.revision, approve: true }, 204)
+      }
+      await page.reload()
+      await expect(timer).toContainText('segundos')
+      const idle = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await idle.clock.install()
+        await idle.goto(links[0].url)
+        const idleTimer = idle.getByRole('contentinfo').getByRole('timer')
+        await expect(idleTimer).toBeVisible()
+        const context = await idle.evaluate(() => sessionStorage.getItem('rsvp-session-context'))
+        assert(context)
+        const runtime = createFixtureRuntime(state)
+        try {
+          const db = await runtime.getD1Database('DB')
+          await db.prepare('UPDATE invitation_sessions SET expires_at=1 WHERE context=?').bind(context).run()
+        } finally { await runtime.dispose() }
+        const denied = idle.waitForResponse(response => new URL(response.url()).pathname === EVENT_COUNTDOWN_API)
+        await idle.clock.fastForward(15_000)
+        assert.equal((await denied).status(), 404)
+        await expect(idleTimer).toHaveCount(0)
+      } finally { await idle.close() }
     })
     await step('convites recusados, RSVP somente leitura e acompanhante confirmado de imediato', async () => {
       for (const code of ['revogado', 'expirado', 'evento-encerrado', 'rsvp-rotacionado']) {

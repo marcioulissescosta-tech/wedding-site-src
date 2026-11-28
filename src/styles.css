@@ -235,6 +235,8 @@
   }
 
   .site-footer .wordmark { @apply text-paper; }
+  .footer-countdown { @apply text-sm tabular-nums; }
+  .footer-countdown ul { @apply flex flex-wrap gap-x-3 gap-y-1; }
   .site-footer a { @apply inline-flex min-h-11 items-center rounded-sm underline underline-offset-4; }
   .site-footer a:focus-visible { outline-color: var(--color-paper); }
 }

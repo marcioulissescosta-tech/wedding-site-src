@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
+import { EventCountdown } from './EventCountdown'
 
 const primaryLinks = ['/', '/nossa-historia', '/evento', '/hospedagem', '/galeria', '/presentes', '/mural', '/convite'] as const
 
@@ -70,6 +71,7 @@ function SiteFooter({ current }: { current: PublicPath | undefined }) {
     <footer className="site-footer">
       <div className="site-container footer-inner">
         <p className="wordmark">Luzia <span>&amp;</span> Marcio</p>
+        <EventCountdown />
         <SiteLink href="/privacidade" aria-current={current === '/privacidade' ? 'page' : undefined}>
           Privacidade
         </SiteLink>

@@ -29,6 +29,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
 | Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
 | Com mais de 24 recados publicados, avançar no Mural após publicar ou retirar um recado e conferir a continuidade, inclusive ao recarregar e voltar | NÃO TESTADO | | |
+| Conferir o contador fictício no rodapé após autenticação, sua ausência em janela anônima e seu desaparecimento ao sair do convite ou retirar a publicação de Evento | NÃO TESTADO | | |
 | Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
 | Expandir grupos, conferir Ativo e Finalizado, editar e excluir participantes por linha e incluir pelo modal | NÃO TESTADO | | |
 | Definir expiração com data, hora e fuso, incluindo rotação de convite expirado e horário de verão | NÃO TESTADO | | |

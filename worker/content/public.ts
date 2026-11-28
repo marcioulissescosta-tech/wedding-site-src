@@ -1,12 +1,51 @@
-import { isContentSection, type SiteContent } from '../../shared/siteContent'
+import { eventCountdown, type EventTiming } from '../../shared/eventCountdown'
+import { isContentSection, type EventContent, type SiteContent } from '../../shared/siteContent'
 import { activeEvent, type GiftDatabase } from '../gifts/storage'
 import { json, problem } from '../public/responses'
 import { tokenHash } from '../public/rsvp/security'
 import { eventDetails, readStored } from './validation'
-import { sessionEvent } from '../public/rsvp/api'
+import { readSession, sessionEvent } from '../public/rsvp/api'
+import { authorizedSession } from '../public/rsvp/repository'
 
 export interface ContentBindings { SITE_EVENT_DETAILS_APPROVED?: string; SITE_DEMO_MAP_ORIGIN?: string }
 export const fingerprint = (eventAt: number, timeZone: string) => tokenHash(JSON.stringify([eventAt, timeZone]))
+
+interface EventPublication {
+  content: string | null
+  fingerprint: string | null
+  eventId: string
+  eventAt: number | null
+  timeZone: string
+}
+
+async function approvedDetails(event: EventContent, row: EventPublication, env: ContentBindings) {
+  if (row.eventId !== env.SITE_EVENT_DETAILS_APPROVED || !row.fingerprint) return null
+  const details = eventDetails(event, row.eventAt, row.timeZone)
+  return details && row.fingerprint === await fingerprint(details.eventAt, details.timeZone) ? details : null
+}
+
+export async function publicCountdown(request: Request, url: URL, db: GiftDatabase, env: ContentBindings) {
+  if (request.method !== 'GET') return problem(405, 'method_not_allowed', { Allow: 'GET' })
+  if (url.search) return problem(400, 'invalid_input')
+  const denied = () => problem(404, 'invitation_unavailable')
+  try {
+    const session = await readSession(request, url)
+    if (!session) return denied()
+    const now = Date.now()
+    const row = await db.prepare(`WITH auth AS (${authorizedSession})
+      SELECT c.public_json AS content, c.event_fingerprint AS fingerprint, e.id AS eventId, e.event_at AS eventAt, e.time_zone AS timeZone
+      FROM auth a JOIN site_content_selection s ON s.id = 1 AND s.event_id = a.event_id
+      JOIN events e ON e.id = a.event_id
+      LEFT JOIN site_content c ON c.event_id = e.id AND c.section = 'event' AND c.removed_at IS NULL
+        AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL`)
+      .bind(session.context, session.hash, now).first<EventPublication>()
+    if (!row) return denied()
+    const event = readStored('event', row.content)
+    const details = event && await approvedDetails(event, row, env)
+    if (!details || eventCountdown(details.eventAt, details.timeZone)(now).kind === 'hidden') return new Response(null, { status: 204 })
+    return json({ eventAt: details.eventAt, timeZone: details.timeZone } satisfies EventTiming)
+  } catch { return problem(503, 'temporarily_unavailable') }
+}
 
 export async function publicContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings, invited = false) {
   if (request.method !== 'GET') return problem(405, 'method_not_allowed', { Allow: 'GET' })
@@ -23,7 +62,7 @@ export async function publicContent(request: Request, url: URL, db: GiftDatabase
       AND (CASE WHEN ?2 IS NULL THEN c.section = 'home'
         ELSE s.event_id = ?2 AND c.section IN ('story', 'event', 'lodging', 'faq') END)
       AND c.removed_at IS NULL AND c.public_json IS NOT NULL AND c.approved_at IS NOT NULL`).bind(now, eventId ?? null)
-      .all<{ section: string; content: string; fingerprint: string | null; eventId: string; eventAt: number | null; timeZone: string }>()
+      .all<EventPublication & { section: string }>()
     const output: SiteContent = {}
     for (const row of results) {
       if (!isContentSection(row.section)) continue
@@ -31,11 +70,9 @@ export async function publicContent(request: Request, url: URL, db: GiftDatabase
         case 'event': {
           const event = readStored('event', row.content)
           if (!event) break
-          const details = row.eventId === env.SITE_EVENT_DETAILS_APPROVED && row.fingerprint
-            ? eventDetails(event, row.eventAt, row.timeZone) : undefined
           output.event = {
             notice: event.notice, instructions: event.instructions,
-            details: details && row.fingerprint === await fingerprint(details.eventAt, details.timeZone) ? details : null,
+            details: await approvedDetails(event, row, env),
           }
           break
         }

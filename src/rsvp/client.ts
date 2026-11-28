@@ -7,6 +7,7 @@ import { giftChallenge } from '../gifts/challenge'
 
 const contextKey = 'rsvp-session-context'
 const destinationKey = 'rsvp-entry-destination'
+export const INVITATION_CONTEXT_CHANGE = 'rsvp-context-change'
 export function invitationContext(): string | undefined {
   if (context) return context
   try {
@@ -33,6 +34,7 @@ function rememberContext(value?: string) {
   } catch {
     // When storage is blocked, the current document can still use the session.
   }
+  window.dispatchEvent(new Event(INVITATION_CONTEXT_CHANGE))
 }
 
 export function prepareInvitationEntry() {
