@@ -117,3 +117,23 @@ Ao editar/adicionar:
 **Não alterar ou aprovar automaticamente limites de catálogo**: antes de implementar suporte a 100+ músicas, revisar validação server-side, payload, dados, conflitos, persistência, custo e migrações; o cenário de 120 músicas no protótipo é puramente ilustrativo e **excede o modelo vigente do SDD/SRC**.
 
 **Restrições:** branch só documental; nenhuma alteração no SDD, código do produto, `main`, PR, merge, deploy ou Cloudflare remota. Nenhuma tela está aprovada até avaliação do usuário.
+
+
+## 7. Revisão UX-002A v0.2 — feedback direto do usuário (28/11/2026)
+
+**Aprovado conceitualmente:** manter **menu lateral administrativo**, por ser mais claro que a navegação em links no cabeçalho. Isso **não aprova** automaticamente a versão final de cada tela nem libera implementação.
+
+**Alterações solicitadas e incorporadas ao protótipo HTML de revisão:**
+
+| Observação | Decisão para o modelo de referência | Como validar |
+|---|---|---|
+| Card “Não · Alterações locais” ambíguo | Mostrar **Estado do rascunho: Salvo / Não salvo**; status textual do rascunho logo abaixo do cabeçalho. Nenhum “Não” sem contexto. | Editar uma música, conferir status “Não salvo”, salvar e confirmar retorno a “Salvo”. |
+| Não havia cadastro de seções | Incluir **+ Nova seção** próximo ao cabeçalho de seções; permitir **Editar seção** e **Excluir seção vazia** na seção selecionada; usar drawer com nome obrigatório e proteção de descarte, sem publicação automática. | Criar uma seção “Primeira dança”, observar nova aba, renomear, adicionar música e salvar o rascunho. |
+| Filtro em dropdown prejudica orientação | Substituir seletor “Filtrar por seção” por **abas horizontais** (Todas, Cerimônia, Recepção...) com contagem; cada nova seção gera nova aba na sequência. Busca textual permanece acima da lista e atua sobre a aba selecionada. Para centenas de seções, testar rolagem horizontal e alternativa acessível. | Trocar entre abas, pesquisar música, criar nova seção e encontrar a aba imediatamente. |
+| Pré-visualização era lista técnica desconectada do site | Abrir **prévia visual da página pública /evento**: marca/navegação ilustrativas, título “O nosso evento”, bloco expansível Playlist ou Dress-code e conteúdo agrupado tal como um convidado verá. Prévia lê **rascunho salvo**, não alterações locais nem versão publicada. | Salvar, abrir prévia, expandir/recolher o bloco, alternar Playlist/Dress-code e verificar agrupamento das seções. |
+
+**Limitação de fidelidade ainda explícita:** a prévia v0.2 é uma **maquete visual da página /evento**, construída no HTML standalone do protótipo, e **não é ainda uma renderização pelo componente React público real**. No produto final o contrato será prévia “WYSIWYG” reutilizando componentes públicos, design tokens e estados reais, sem vazamento de rascunho via rota de convidados. A fidelidade visual deverá ser validada no UX-002B e na homologação com capturas comparativas.
+
+**Sem mudanças no modelo de dados:** a simulação de 120 músicas excede o limite atual de 8×8; não autoriza alterar esse teto sem decisão no SDD e testes de APIs/back-end.
+
+**Ações ainda não aprovadas:** menu lateral está aceito como direção arquitetural, mas navegação final e comportamento mobile; título exato dos botões; deleção de seção com itens (proposta inicial bloqueia até esvaziá-la); organização de grandes quantidades de seções; prévia responsiva e fidelidade dos dados reais; requisitos de importação em lote. Rever com o usuário antes de especificar ou codificar.
