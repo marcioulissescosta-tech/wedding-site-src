@@ -261,3 +261,52 @@ Cada nível terá aparência/hierarquia própria: navegação principal não dev
 Protótipo independente **Convidados/Galeria v0.3** atualizado com navegação por abas horizontais de estado, contadores, busca e paginação. Disponível junto ao editorial v0.2 em um ZIP na conversa. Os protótipos são locais com dados fictícios; nenhuma API real, autorização ou deploy envolvido. **A sintaxe JavaScript foi validada com Node `--check`; não há homologação visual em navegador nesta revisão.**
 
 **Aviso de UX/produto:** filtros por estado são uma **diretriz de design aprovada**, mas rótulos, estados disponíveis, contagens server-side, semântica e resultados por módulo ainda precisam de aprovação de telas e formalização no SDD antes do Codex.
+
+
+## 12. UX-002C v0.1 — Protótipos de Presentes/PIX e Mural
+
+**Status:** modelo exploratório para revisão do usuário, **não aprovado como UI final**. Documento baseado na inspeção da `main`: `shared/gifts.ts`, `shared/messages.ts`, `admin/src/GiftsAdmin.tsx`, `admin/src/MessagesAdmin.tsx` e `admin/src/MuralPresentationAdmin.tsx`. Artefato HTML standalone `03-Presentes-e-Mural-v01.html` disponibilizado na conversa em pacote ZIP com os protótipos UX-002 anteriores. **Artefato não incorporado a este commit**; versionar protótipos finais antes do SDD.
+
+### Padrões mantidos
+
+- **Menu lateral** para módulo; **abas horizontais de subárea**; **abas horizontais de estado** com contagem na listagem; busca independente, paginação, informações em lista compacta, detalhamento/edição em drawer e ações com rótulos.
+- Conteúdo demonstrativo local e fictício. Ações de criar, editar, arquivar, publicar ou moderar apenas mutam dados em memória — não enviam solicitações, não geram cobrança, não acessam credenciais, não persistem em D1/R2 e não exigem login.
+- Visualização dos status sempre contextual, operações sensíveis exigem confirmação; incluir acessibilidade de teclado/foco e tratamento de conflitos na versão de implementação. Drawer do protótipo ainda é ilustrativo, **não** valida foco preso/ARIA completo.
+
+### Presentes — propostas de subáreas e estados
+
+| Subárea | Padrão de lista | Ação principal | Segurança/semântica a preservar |
+|---|---|---|---|
+| **Catálogo de presentes** | Nome, valor simbólico, publicado/não publicado, número de declarações. Abas `Todos / Publicados / Não publicados`. | `+ Novo presente` abre drawer; `Abrir / Editar` por linha. | Criar como rascunho; salvar sem publicar; publicação explícita; mudar valor **suspende configuração Pix** e requer novo fluxo; arquivamento preserva declarações. |
+| **Configuração Pix** | Um registro por presente com valor, estado Pix, publicação e ação `Detalhes Pix`. Abas `Todos / Configurado / Pendente / Não configurado` são nomenclatura **de UX proposta**, não correspondência completa de estados reais. | Preparar proposta de Pix em contexto do presente. | API real mantém estados `PROPOSED, PUBLISHED, REVOKED, SUSPENDED, SUPERSEDED`, modalidade EMV/link bancário/simulação; aprovação real por **segunda identidade administrativa**, confirmação de material e versionamento. Protótipo **não aceita Pix real** nem simula aprovação por um só usuário. |
+| **Declarações e relatórios** | Participante declarado, presente, modalidade da identidade, data e estado **Declarado**. Abas `Todos / Convite / Nome informado` filtram **modalidade**, não comprovantes bancários. | Consulta e auditoria; não há ação `confirmar pagamento`. | **Declaração não significa Pix pago/recebido**; não usar termos como “Pago/Comprado” para dinheiro efetivamente confirmado. |
+
+### Mural — propostas de subáreas e estados
+
+| Subárea | Padrão | Ações | Semântica |
+|---|---|---|---|
+| **Moderação** | Lista de mensagens com remetente, presente associado, trecho, status e `Revisar`; faixa `Fila de moderação / Todos / Pendente / Aprovada / Rejeitada / Privada / Despublicada`. | Abrir drawer e conferir o corpo/consentimento antes de `Aprovar`, `Rejeitar` ou `Despublicar`. | Não permitir publicação de mensagem **PRIVATE**, consentimento ausente ou autorização retirada; auditoria/versionamento no backend permanecem exigidos. Contagens devem ser obtidas de fonte correta sem revelar conteúdo privado para não autorizados. |
+| **Apresentação do mural** | Rascunho versus versão publicada; estilos reais `CARDS / COMIC_BUBBLES / QUOTES` (rótulos Cards/Balões/Quotes). | Salvar rascunho, pré-visualizar no contexto público e publicar explicitamente. | Preview ilustrativo do site público. **Implementação final deve compartilhar componentes com o frontend real**, sob Access, sem expor rascunho. |
+
+### Diferenças / pendências antes da especificação
+
+1. **Subáreas de Pix**: são proposta de organização visual, não indicação de que há uma configuração Pix global. A arquitetura atual vincula Pix a **cada presente**; o painel deve comunicar isso claramente.
+2. **Rótulos de estado**: filtros do Pix no protótipo são simplificados; precisam contemplar revogado, suspenso e substituído, como definido no domínio. No Mural, `Fila de moderação` é filtro operacional e `Privada` não é elegível para aprovação. Decidir contadores e a ordem das abas.
+3. **Detalhe de presente**: imagem, descrição, ordenação, versão, Pix e publicação atualmente coexistem no editor. Validar como oferecer contexto sem virar uma grande sequência de formulários novamente.
+4. **Conflitos e revisão**: protótipo local não modela versionamento otimista, concorrência ou falha real da API. Adicionar estados de erro/retry e comportamento de perda de contexto na homologação.
+5. **Pré-visualização pública**: verificar fidelidade com `MuralEntries` e com o design aprovado; a atual é uma maquete visual, não WYSIWYG.
+6. **Testes e responsividade**: HTML passou em `node --check`, mas Chromium recusou abrir o arquivo com `ERR_BLOCKED_BY_ADMINISTRATOR`. **Não alegar teste de navegador nem fidelidade mobile validada**. Validar com o usuário e depois com testes visuais reais.
+7. **Regras pré-beta**: aprovação Pix por segunda identidade, privacidade, consentimento, retirada, auditoria e retenção não podem ser alterados por simplificação de UX.
+8. **Integração de protótipos**: esta rodada mantém HTMLs separados para avaliação; arquitetura final deve estabelecer navegação única entre áreas, sem duplicação de menus ou perda de estado.
+
+### Roteiro de avaliação UX-002C
+
+- Encontrar um presente, filtrar `Não publicados`, abrir edição, alterar valor e perceber o aviso sobre Pix, salvar sem publicar.
+- Criar um presente fictício e encontrar a nova linha no catálogo; publicar apenas após confirmação.
+- Abrir **Configuração Pix**, reconhecer seu vínculo a cada presente e diferenciar proposta de publicação/recebimento. O HTML apenas muda status simulado.
+- Abrir **Declarações** e verificar se é impossível interpretar “Declarado” como “Pix pago”.
+- Ir ao **Mural**, filtrar fila e revisar mensagem pendente, conferir o texto e a autorização, aprovar/rejeitar com confirmação.
+- Trocar o estilo do mural, salvar, pré-visualizar uma maquete pública e publicar separadamente.
+- Conferir a experiência em telas estreitas e desktop; registrar observações antes da aprovação e antes de atualizar o SDD.
+
+**Governança:** apenas a branch documental `ux-002-prototipos-admin` é alterada. Não há autorização para implementar UI produtiva, mudar SDD, criar PR/merge/deploy ou acessar Cloudflare. Convidados/Galeria e Playlist/Dress-code permanecem em revisão visual.
