@@ -55,6 +55,8 @@ export class ContentRepository {
       (event_id,section,draft_json,created_at,updated_at,version)
       SELECT e.id, ?3, ?5, ?1, ?1, ?4 + 1 FROM events e LEFT JOIN site_content c ON c.event_id = e.id AND c.section = ?3
       WHERE e.id = ?2 AND ${activeEvent} AND coalesce(c.version,0) = ?4
+      AND (?3 <> 'home' OR json_type(?5,'$.hero') IS NULL OR EXISTS (
+        SELECT 1 FROM site_home_media m WHERE m.id=json_extract(?5,'$.hero.id') AND m.event_id=e.id AND m.state='READY'))
       ON CONFLICT(event_id,section) DO UPDATE SET draft_json = excluded.draft_json, removed_at = NULL,
         updated_at = excluded.updated_at, version = excluded.version`, this.now, event, section, revision, JSON.stringify(draft)))
   }
@@ -65,6 +67,9 @@ export class ContentRepository {
       SET public_json = draft_json, approved_by = ?5, approved_at = ?1, public_revision = version,
         event_fingerprint = ?6, updated_at = ?1, version = version + 1
       WHERE event_id = ?2 AND section = ?3 AND version = ?4 AND draft_json IS NOT NULL AND removed_at IS NULL
+        AND (?3 <> 'home' OR json_type(draft_json,'$.hero') IS NULL OR EXISTS (
+          SELECT 1 FROM site_home_media m WHERE m.id=json_extract(draft_json,'$.hero.id') AND m.event_id=?2 AND m.state='READY'
+            AND json_type(draft_json,'$.hero.approvedForPublicUse')='true' AND length(trim(json_extract(draft_json,'$.hero.alt')))>0))
         AND EXISTS (SELECT 1 FROM events e WHERE e.id = ?2 AND ${activeEvent}
           AND (?6 IS NULL OR (e.event_at = ?7 AND e.time_zone = ?8)))`,
     this.now, event, section, revision, this.actor, facts?.fingerprint ?? null, facts?.eventAt ?? null, facts?.timeZone ?? null))

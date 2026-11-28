@@ -6,6 +6,7 @@ import { tokenHash } from '../public/rsvp/security'
 import { eventDetails, readStored } from './validation'
 import { readSession, sessionEvent } from '../public/rsvp/api'
 import { authorizedSession } from '../public/rsvp/repository'
+import { heroForHome } from './home-media'
 
 export interface ContentBindings { SITE_EVENT_DETAILS_APPROVED?: string; SITE_DEMO_MAP_ORIGIN?: string }
 export const fingerprint = (eventAt: number, timeZone: string) => tokenHash(JSON.stringify([eventAt, timeZone]))
@@ -96,7 +97,17 @@ export async function publicContent(request: Request, url: URL, db: GiftDatabase
           }
           break
         }
-        case 'home': output.home = readStored('home', row.content); break
+        case 'home': {
+          const home = readStored('home', row.content)
+          if (!home) break
+          const { hero, ...copy } = home
+          output.home = copy
+          if (hero?.approvedForPublicUse && hero.alt) {
+            const dimensions = await heroForHome(db, now, row.eventId, hero.id)
+            if (dimensions) output.home.hero = { id: hero.id, alt: hero.alt, ...dimensions }
+          }
+          break
+        }
         case 'story': output.story = readStored('story', row.content); break
         case 'lodging': output.lodging = readStored('lodging', row.content); break
         case 'faq': output.faq = readStored('faq', row.content); break

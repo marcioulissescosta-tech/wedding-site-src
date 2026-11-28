@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { fixture, openFixture } from './rsvp-fixtures'
+import { INVITED_CONTENT_API } from '../shared/siteContent'
 
 const pages = [
   ['/', 'Luzia e Marcio'],
-  ['/nossa-historia', 'Nossa história'],
+  ['/historia', 'Nossa história'],
   ['/evento', 'O evento'],
-  ['/hospedagem', 'Hospedagem'],
   ['/galeria', 'Galeria'],
   ['/presentes', 'Presentes'],
   ['/mural', 'Mural'],
@@ -37,11 +37,16 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page).toHaveTitle('Luzia e Marcio | Nosso casamento')
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Luzia e Marcio | Nosso casamento')
   await expect(page.getByText('Mensagem de boas-vindas provisória')).toBeVisible()
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Presentes', 'Mural', 'Galeria', 'Meu Convite'])
+  await expect(page.locator('.overview-grid strong')).toHaveText(['Nossa história', 'O evento', 'Presentes', 'Mural', 'Galeria', 'Meu Convite'])
   await page.getByRole('link', { name: 'Informações do evento', exact: true }).click()
   await expect(page).toHaveURL(/\/convite\?destino=%2Fevento$/)
   await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await page.goto('/hospedagem')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fevento%23hospedagem$/)
   await page.goto(`/convite#${fixture('active').token}`)
-  await expect(page).toHaveURL(/\/evento$/)
+  await expect(page).toHaveURL(/\/evento#hospedagem$/)
   await expect(page).toHaveTitle('O evento | Luzia e Marcio')
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'O evento' })).toHaveAttribute('aria-current', 'page')
 
@@ -50,18 +55,22 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(event.getByText('Data e horário', { exact: true })).toBeVisible()
   await expect(event.getByText('Local', { exact: true })).toBeVisible()
   await expect(event.getByRole('link')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Ver hospedagem e perguntas frequentes' }).click()
-  await expect(page).toHaveURL(/\/hospedagem$/)
-  const question = page.getByText('Onde vou encontrar o endereço e o horário?', { exact: true })
+  await page.route('**' + INVITED_CONTENT_API, route => route.fulfill({ json: { faq: {
+      items: [{ question: 'Onde estão as orientações?', answer: 'Resposta fictícia para o teste de teclado.' }],
+    } } }))
+  await page.goto('/hospedagem')
+  await expect(page).toHaveURL(/\/evento#hospedagem$/)
+  await expect(page.getByRole('region', { name: 'Hospedagem e transporte' })).toBeFocused()
+  const question = page.getByText('Onde estão as orientações?', { exact: true })
   await question.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('region', { name: 'Perguntas frequentes' }).getByRole('link', { name: 'O evento' })).toBeVisible()
+  await expect(page.getByText('Resposta fictícia para o teste de teclado.')).toBeVisible()
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacidade' }).click()
   await expect(page.getByText(/três meses de calendário após a data efetiva/)).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Privacidade', level: 1 })).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL(/\/hospedagem$/)
+  await expect(page).toHaveURL(/\/evento#hospedagem$/)
 })
 
 test('offers a visible skip link and a keyboard-operated mobile menu', async ({ page }) => {

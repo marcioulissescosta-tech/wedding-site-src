@@ -1,4 +1,4 @@
-import { invitationDestination, invitationEntry, type RestrictedPath } from '../../shared/publicRoutes'
+import { invitationDestination, invitationEntry, type InvitationDestination } from '../../shared/publicRoutes'
 import {
   INVITATION_API, INVITATION_PAGE, RSVP_CONTEXT_HEADER, invitationEntryToken, isInvitationToken, isOpaqueId,
   type GuestChange, type InvitationView,
@@ -17,7 +17,7 @@ export function invitationContext(): string | undefined {
 }
 let context: string | undefined
 let entryToken: string | undefined
-let destination: RestrictedPath | undefined
+let destination: InvitationDestination | undefined
 let exchange: Promise<void> | undefined
 
 export class RsvpError extends Error {

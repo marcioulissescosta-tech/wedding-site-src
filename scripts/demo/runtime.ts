@@ -113,7 +113,7 @@ export async function diagnostics(workers: DemoWorkers) {
   const values = await localStorage.json() as { migrations?: number; giftsR2?: boolean; galleryR2?: boolean; fakeAI?: boolean }
   const code = await protection.json() as { mode?: string; proof?: string }
   return { public: publicHealth.ok, admin: adminHealth.ok && anonymous.status === 403,
-    d1: localStorage.ok && values.migrations === 11, giftsR2: values.giftsR2 === true,
+    d1: localStorage.ok && values.migrations === 12, giftsR2: values.giftsR2 === true,
     galleryR2: values.galleryR2 === true, fakeAI: values.fakeAI === true, shortCodes: code.mode === 'demo' && Boolean(code.proof) }
 }
 

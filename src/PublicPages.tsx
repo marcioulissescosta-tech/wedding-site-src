@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventExtras } from './EventExtras'
@@ -11,13 +11,14 @@ import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
 import { GuestPhotoWithdrawal } from './GuestPhotos'
+import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
-  { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
-  { href: '/evento', description: 'Data, horário e local da celebração.' },
-  { href: '/hospedagem', description: 'Orientações para planejar a viagem e a estadia.' },
-  { href: '/galeria', description: 'O espaço reservado às fotografias que forem aprovadas.' },
+  { href: '/historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
+  { href: '/evento', description: 'A celebração, hospedagem, transporte e perguntas frequentes.' },
   { href: '/presentes', description: 'Informações sobre a lista simbólica.' },
+  { href: '/mural', description: 'Recados publicados para os noivos.' },
+  { href: '/galeria', description: 'As fotografias aprovadas do evento.' },
   { href: '/convite', description: 'Use o código ou o link para consultar seu grupo e responder.' },
 ] as const
 
@@ -36,17 +37,7 @@ export function HomePage() {
           <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
           <SiteLink href="/evento" className="button-primary">Informações do evento</SiteLink>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <img
-            src="/visual/floral-960.webp"
-            srcSet="/visual/floral-560.webp 560w, /visual/floral-960.webp 960w"
-            sizes="(min-width: 64rem) 28rem, (min-width: 48rem) 44vw, (min-width: 30rem) 26rem, 90vw"
-            width={960}
-            height={1200}
-            fetchPriority="high"
-            alt=""
-          />
-        </div>
+        <HomeArtwork hero={home?.hero} />
       </section>
       <section className="home-overview" aria-labelledby="explorar">
         <div className="site-container">
@@ -103,38 +94,28 @@ function StoryPage() {
 
 function EventPage() {
   const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  const lodgingAnchor = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (access.status !== 'allowed' || location.hash !== '#hospedagem') return
+    lodgingAnchor.current?.focus({ preventScroll: true })
+    lodgingAnchor.current?.scrollIntoView()
+  }, [access.status])
   if (access.status !== 'allowed') return <InvitationGate title="O evento" status={access.status} />
-  const { event } = access.data
+  const { event, lodging, faq } = access.data
   return (
     <Page title="O evento" intro={event?.notice || 'Consulte aqui os detalhes da celebração quando forem confirmados.'}>
-      <EventInformation content={event} />
-      <EventExtras />
-      <SiteLink href="/hospedagem" className="text-link">Ver hospedagem e perguntas frequentes</SiteLink>
-    </Page>
-  )
-}
-
-function LodgingPage() {
-  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
-  if (access.status !== 'allowed') return <InvitationGate title="Hospedagem" status={access.status} />
-  const { lodging, faq } = access.data
-  return (
-    <Page title="Hospedagem" intro="Orientações para quem vai planejar a viagem e a estadia.">
-      {lodging?.items.length ? <LodgingItems content={lodging} /> : <Placeholder title="Informações provisórias">
-        <p>As sugestões de hospedagem e orientações de transporte serão publicadas após revisão.</p>
-      </Placeholder>}
-      <section className="faq" aria-labelledby="perguntas">
-        <h2 id="perguntas">Perguntas frequentes</h2>
-        {faq?.items.length ? <FaqItems content={faq} /> : <><p>Respostas provisórias</p>
-        <details>
-          <summary tabIndex={0}>Onde vou encontrar o endereço e o horário?</summary>
-          <p>As informações aprovadas ficarão na página <SiteLink href="/evento">O evento</SiteLink>.</p>
-        </details>
-        <details>
-          <summary tabIndex={0}>Haverá orientações de transporte?</summary>
-          <p>As orientações de transporte estão em preparação.</p>
-        </details></>}
-      </section>
+      <div className="event-sections">
+        <EventInformation content={event} />
+        <section ref={lodgingAnchor} id="hospedagem" tabIndex={-1} className="content-panel" aria-labelledby="hospedagem-titulo">
+          <h2 id="hospedagem-titulo">Hospedagem e transporte</h2>
+          {lodging?.items.length ? <LodgingItems content={lodging} /> : <p>As orientações serão publicadas após revisão.</p>}
+        </section>
+        <section className="content-panel faq" aria-labelledby="perguntas">
+          <h2 id="perguntas">Perguntas frequentes</h2>
+          {faq?.items.length ? <FaqItems content={faq} /> : <p>As respostas serão publicadas após revisão.</p>}
+        </section>
+        <EventExtras />
+      </div>
     </Page>
   )
 }
@@ -190,9 +171,8 @@ function InvitationPage() {
 
 export const pages = {
   '/': HomePage,
-  '/nossa-historia': StoryPage,
+  '/historia': StoryPage,
   '/evento': EventPage,
-  '/hospedagem': LodgingPage,
   '/galeria': GalleryPage,
   '/presentes': GiftsPage,
   '/mural': () => <Page title="Mural"><Mural /></Page>,

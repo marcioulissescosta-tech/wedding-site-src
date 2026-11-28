@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
 import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
-import { eventExtraPath, type ContentState } from '../../shared/siteContent.ts'
+import { eventExtraPath, HOME_MEDIA_API, type ContentState, type SiteContent } from '../../shared/siteContent.ts'
 import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdown.ts'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
 import { GUEST_WITHDRAW, type GuestPhotoReview } from '../../shared/guestPhotos.ts'
@@ -24,7 +24,7 @@ async function api<T>(page: Page, path: string, method = 'GET', payload?: object
     const response = await fetch(path, { method, ...(payload && { body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } }) })
     return { status: response.status, value: response.status === 204 ? null : await response.json() }
   }, { path, method, payload })
-  assert.equal(result.status, wanted)
+  assert.equal(result.status, wanted, `Resposta ${result.status} em ${method} ${path}, esperada ${wanted}.`)
   return result.value as T
 }
 
@@ -73,7 +73,7 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 11)
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 12)
     assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
       { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
     assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
@@ -127,7 +127,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0011 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 0007–0012 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -143,8 +143,41 @@ export async function smoke(root: string, headed: boolean) {
     const second = await adminPage(1)
     const origin = workers!.site
     const links = shortcuts(state, origin)
+    await step('foto da Home em prévia privada e publicação explícita sem alterar evento', async () => {
+      await first.goto(workers!.admin.origin + '/conteudo')
+      await first.getByLabel('Evento do conteúdo').selectOption(MAIN_EVENT)
+      await first.getByLabel('Foto principal da Home').setInputFiles({
+        name: 'foto-sintetica.png', mimeType: 'image/png', buffer: Buffer.from(abstractImage(3)),
+      })
+      const alt = 'Ilustração geométrica fictícia da Home'
+      await first.getByLabel('Texto alternativo da foto principal').fill(alt)
+      const consent = first.getByLabel(/Confirmo que tenho autorização/)
+      await expect(consent).not.toBeChecked()
+      await consent.check()
+      const initial = await api<ContentState>(first, home)
+      await first.getByRole('button', { name: 'Salvar rascunho' }).click()
+      await expect(first.getByText(`Rascunho disponível · revisão ${initial.revision + 1}`)).toBeVisible()
+      await first.getByRole('button', { name: 'Pré-visualizar rascunho' }).click()
+      const preview = first.getByRole('region', { name: 'Prévia do rascunho' }).getByRole('img', { name: alt })
+      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+      await page.goto(origin)
+      assert.equal((await api<SiteContent>(page, '/api/content/site')).home?.hero, undefined)
+      await expect(page.getByRole('img', { name: alt })).toHaveCount(0)
+      await first.getByRole('button', { name: 'Aprovar e publicar' }).click()
+      await first.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click()
+      await expect(first.getByText(/Versão aprovada e publicada/)).toBeVisible()
+      await page.reload()
+      const photo = page.getByRole('img', { name: alt })
+      await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+      const descriptor = (await api<SiteContent>(page, '/api/content/site')).home?.hero
+      assert(descriptor)
+      assert.equal(await photo.getAttribute('src'), HOME_MEDIA_API + '/' + descriptor.id)
+      const event = await api<ContentState>(second, `/api/admin/content/${MAIN_EVENT}/event`)
+      assert.equal(event.publishedRevision, 1)
+    })
     await step('menu administrativo, links diretos e histórico do navegador', async () => {
       const menu = first.getByRole('navigation', { name: 'Administração' })
+      await first.goto(workers!.admin.origin + '/resumo')
       await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Sair'])
       await expect(first.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
       await expect(first.getByRole('region', { name: 'Convites e grupos' })).toHaveCount(0)
@@ -221,6 +254,7 @@ export async function smoke(root: string, headed: boolean) {
       await otherTab.goto(links[1].url)
       await expect(otherTab.getByRole('heading', { name: links[1].name })).toBeVisible()
       await otherTab.goto(origin + '/hospedagem')
+      await expect(otherTab).toHaveURL(origin + '/evento#hospedagem')
       await expect(otherTab.getByText('Hospedagem fictícia', { exact: true })).toBeVisible()
       await otherTab.goto(origin + '/convite')
       await expect(otherTab.getByRole('heading', { name: links[1].name })).toBeVisible()
@@ -561,8 +595,8 @@ export async function smoke(root: string, headed: boolean) {
       await api(first, home, 'PATCH', { revision: content.revision, draft: { headline: '', welcome: '', introduction: intro } }, 204)
       await api(first, home + '/publish', 'POST', { revision: content.revision + 1, approve: true }, 204)
       await first.getByRole('link', { name: 'Galeria', exact: true }).click()
-      const list = await api<{ items: { id: string }[] }>(first, '/api/admin/gallery/albums?eventId=' + MAIN_EVENT)
-      const album = list.items[0].id
+      const list = await api<{ items: AlbumAdmin[] }>(first, '/api/admin/gallery/albums?eventId=' + MAIN_EVENT)
+      const album = list.items.find(item => !item.system)!.id
       const { id } = await api<{ id: string }>(first, '/api/admin/gallery/albums/' + album + '/items', 'POST',
         { title: 'Upload fictício do smoke', label: '', caption: '', alt: 'Pixels fictícios de teste', sortOrder: 10 }, 201)
       const uploaded = await first.evaluate(async ({ id, bytes }) => (await fetch('/api/admin/gallery/items/' + id + '/image', {
