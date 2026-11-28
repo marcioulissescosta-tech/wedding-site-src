@@ -227,3 +227,37 @@ Na simulação HTML v0.2, a ação **Enviar convite** abre painel contextual com
 9. **Gate:** converter as regras aprovadas em critérios de aceite explícitos no SDD **somente após aprovação dos protótipos completos**. Qualquer mudança na política de emissão/rotatividade deverá ser formalmente aprovada no SDD antes de código.
 
 **Estado:** Opção A aprovada; UX-002B permanece em revisão. Nenhum merge, deploy, alteração de API, UI produtiva ou SDD foi autorizado por esta decisão.
+
+
+## 11. UX-002B v0.3 — Abas horizontais para filtros de estado em toda a administração
+
+**Feedback e diretriz aprovada pelo usuário:** corrigir a divergência entre o exemplo interativo do chat (opções horizontais) e o HTML (combobox). **Filtros primários de estado devem usar abas/opções horizontais lado a lado**, assim como a navegação por seções de Playlist e Dress-code; aplicar o mesmo padrão às demais telas administrativas.
+
+### Hierarquia de navegação e filtros (não confundir)
+
+1. **Menu lateral:** módulos principais (Conteúdo, Convidados, Presentes, Mural, Galeria).
+2. **Abas de subárea:** vistas funcionais de um módulo (Grupos e convites / RSVP e participantes; Envios recebidos / Álbuns e fotos).
+3. **Abas de filtro de status:** uma faixa horizontal **dentro da lista**, abaixo da busca, com **Todos + estados relevantes**, exibindo quantidade por estado e seleção destacada. **Essas abas filtram registros; não navegam de página nem alteram o objeto.**
+
+Cada nível terá aparência/hierarquia própria: navegação principal não deve competir visualmente com filtros de status. Em telas estreitas, permitir **rolagem horizontal visível** dos filtros, sem reduzir alvos de toque ou esconder o filtro selecionado. Possível mecanismo de overflow deve ser validado com teclado/leitores de tela e teste real em 320px.
+
+### Aplicação por área
+
+| Área/lista | Filtros horizontais iniciais (proposta; nomes de backend precisam ser mapeados) |
+|---|---|
+| Convidados → Grupos e convites | Todos · Ativos · Pendentes · Finalizados · Revogados (revisar se “Pendente” é status de convite ou de resposta e evitar ambiguidade) |
+| Convidados → RSVP e participantes | Todos · Pendentes · Confirmados · Não irão |
+| Galeria → Envios recebidos | Todos · Pendentes · Aprovados · Rejeitados · Despublicados (considerar retirados e excluídos conforme moderação real) |
+| Galeria → Álbuns e fotos | Todos · Publicados · Rascunhos (mais visibilidade quando útil) |
+| Presentes → Catálogo | Todos · Publicados · Não publicados; incluir regras de edição/exclusão conforme contratos existentes |
+| Mural → Moderação | Todos · Pendentes · Aprovados · Rejeitados/retirados, com nomenclatura precisa do domínio |
+| Conteúdo → Unidades editoriais | Todos · Publicados · Rascunhos · Despublicados, quando houver listagem de unidades |
+| Playlist / Dress-code | Abas das **seções cadastradas**, sem combinar status de item e seção no mesmo nível |
+
+**Regras de funcionamento:** filtro único por faixa; `Todos` padrão; estados exibidos com contagens; troca de filtro reinicia paginação, preserva busca digitada, retorna foco/contexto apropriadamente; busca textual e filtro compõem condição AND; item recém editado que deixa de corresponder ao filtro deve gerar feedback e não desaparecer silenciosamente; filtros relevantes devem persistir ao entrar/sair do detalhe quando a implementação permitir. Quando uma dimensão possuir categorias demais, projetar comportamento responsivo específico sem voltar automaticamente ao combobox.
+
+### Artefato entregue
+
+Protótipo independente **Convidados/Galeria v0.3** atualizado com navegação por abas horizontais de estado, contadores, busca e paginação. Disponível junto ao editorial v0.2 em um ZIP na conversa. Os protótipos são locais com dados fictícios; nenhuma API real, autorização ou deploy envolvido. **A sintaxe JavaScript foi validada com Node `--check`; não há homologação visual em navegador nesta revisão.**
+
+**Aviso de UX/produto:** filtros por estado são uma **diretriz de design aprovada**, mas rótulos, estados disponíveis, contagens server-side, semântica e resultados por módulo ainda precisam de aprovação de telas e formalização no SDD antes do Codex.
