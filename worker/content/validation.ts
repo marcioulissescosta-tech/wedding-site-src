@@ -1,5 +1,6 @@
 import { contentLimits, eventDate, type ContentBySection, type ContentSection, type EventContent, type EventDetails } from '../../shared/siteContent'
 import { exactFields } from '../public/rsvp/validation'
+import { isOpaqueId } from '../../shared/rsvp'
 
 function object(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
@@ -33,6 +34,24 @@ function list<T>(value: unknown, maximum: number, validate: (entry: Record<strin
     result.push(valid)
   }
   return result
+}
+
+function catalog<T>(fields: Record<string, unknown>, parse: (entry: Record<string, unknown>,
+  getId: (value: unknown) => string | undefined) => T | undefined) {
+  if (!exactFields(fields, ['sections'])) return
+  const ids = new Set<string>()
+  const getId = (value: unknown) => {
+    if (typeof value !== 'string' || !isOpaqueId(value) || ids.has(value)) return
+    ids.add(value)
+    return value
+  }
+  const sections = list(fields.sections, contentLimits.extraSections, row => parse(row, getId))
+  if (sections) return { sections }
+}
+
+function catalogText(value: unknown, maximum: number, multiline = false) {
+  const clean = text(value, maximum, multiline)
+  if (clean !== undefined && !/(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:spotify|mailto|javascript|data):|\/\/[a-z0-9-]+\.)/iu.test(clean)) return clean
 }
 
 const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => ContentBySection[K] | undefined } = {
@@ -79,6 +98,35 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     if (!exactFields(fields, ['items']) || !items) return
     const keys = items.map(({ question }) => question.normalize('NFKD').replace(/[\p{M}\p{P}]/gu, '').toLowerCase().replace(/\s+/g, ' ').trim())
     if (keys.every(Boolean) && new Set(keys).size === keys.length) return { items }
+  },
+  playlist(fields) {
+    return catalog(fields, (row, getId) => {
+      if (!exactFields(row, ['id','title','tracks'])) return
+      const id = getId(row.id)
+      const title = catalogText(row.title, contentLimits.short)
+      const tracks = list(row.tracks, contentLimits.extraItems, track => {
+        const id = getId(track.id)
+        const title = catalogText(track.title, contentLimits.short)
+        const artist = catalogText(track.artist, contentLimits.short)
+        if (exactFields(track, ['id','title','artist']) && id && title && artist) return { id, title, artist }
+      })
+      if (id && title && tracks) return { id, title, tracks }
+    })
+  },
+  'dress-code'(fields) {
+    return catalog(fields, (row, getId) => {
+      if (!exactFields(row, ['id','title','note','colors'])) return
+      const id = getId(row.id)
+      const title = catalogText(row.title, contentLimits.short)
+      const note = catalogText(row.note, contentLimits.extraNote, true)
+      const colors = list(row.colors, contentLimits.extraItems, color => {
+        const id = getId(color.id)
+        const name = catalogText(color.name, contentLimits.short)
+        const note = catalogText(color.note, contentLimits.extraNote, true)
+        if (exactFields(color, ['id','name','note']) && id && name && note !== undefined) return { id, name, note }
+      })
+      if (id && title && note !== undefined && colors) return { id, title, note, colors }
+    })
   },
 }
 

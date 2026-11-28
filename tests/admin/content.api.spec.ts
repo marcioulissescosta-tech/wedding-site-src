@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { ADMIN_CONTENT_API, CONTENT_API, INVITED_CONTENT_API, eventDate, type SiteContent } from '../../shared/siteContent'
-import { createFixtureRuntime } from '../../scripts/rsvp-fixtures'
+import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
+import { ADMIN_CONTENT_API, CONTENT_API, INVITED_CONTENT_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
+import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+import { syntheticEventExtras } from '../../scripts/site-content-fixtures'
 import { adminContent } from '../../worker/content/admin'
 import { publicContent } from '../../worker/content/public'
 import { externalOrigin, eventDetails } from '../../worker/content/validation'
 import adminWorker from '../../worker/admin/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
+import { createPublicWorker } from '../../worker/public/index'
 import { sessionHeaders } from '../rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
 
@@ -20,6 +23,96 @@ async function select(id: string) {
   const state = await (await call('/content/selection')).json() as { revision: number }
   return call('/content/selection', { method: 'POST', body: { eventId: id, revision: state.revision, approve: true } })
 }
+
+test('publishes event extras independently and isolates approved snapshots from drafts and other invitations', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const group = await seedGroup(db, 'Catálogo editorial', { deadline: Date.now() - HOUR })
+    const outside = await seedGroup(db, 'Outro catálogo')
+    const event = group.eventId
+    expect((await select(event)).status).toBe(204)
+    const listing = syntheticEventExtras()
+    const playlist = path(event, 'playlist')
+    const dress = path(event, 'dress-code')
+    const { credentials } = runtime()
+    const origin = 'http://127.0.0.1:4173'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, ASSETS: { fetch } })
+    const headers = await sessionHeaders(group.token, origin, dispatch)
+    const read = (route: string, auth: HeadersInit = headers, method = 'GET') => dispatch(new Request(origin + route, { headers: auth, method }))
+    const music = eventExtraPath('playlist')
+    const colors = eventExtraPath('dress-code')
+    expect((await save(playlist, 0, listing.playlist)).status).toBe(204)
+    expect((await save(dress, 0, listing['dress-code'])).status).toBe(204)
+    expect((await read(music)).status).toBe(204)
+    expect((await read(colors)).status).toBe(204)
+    expect((await call(playlist + '/preview?revision=1', { jwt: null })).status).toBe(403)
+    expect((await (await call(playlist + '/preview?revision=1')).json()).draft).toEqual(listing.playlist)
+    expect((await publish(playlist, 1)).status).toBe(204)
+    const published = await read(music)
+    expect(await published.json()).toEqual(listing.playlist)
+    expect(published.headers.get('cache-control')).toBe('private, no-store')
+    expect(published.headers.get('vary')).toContain('X-RSVP-Context')
+    expect(published.headers.get('x-frame-options')).toBe('DENY')
+    expect((await read(colors)).status).toBe(204)
+    expect(await (await read(INVITED_CONTENT_API)).json()).toEqual({})
+    expect(await (await read(CONTENT_API, {})).json()).toEqual({})
+    expect((await read(music, {})).status).toBe(404)
+    expect((await read(music, { Cookie: headers.Cookie })).status).toBe(404)
+    expect((await read(music, await sessionHeaders(outside.token, origin, dispatch))).status).toBe(404)
+    expect((await read(music + '/' + listing.playlist.sections[0].id)).status).toBe(404)
+    expect((await read(music + '?eventId=' + event)).status).toBe(400)
+    for (const method of ['HEAD', 'POST', 'PATCH', 'DELETE']) expect((await read(colors, headers, method)).status).toBe(405)
+
+    const [first, second] = listing.playlist.sections
+    const [a, b] = first.tracks
+    const reordered = { sections: [{ ...second, title: first.title, tracks: [b] }, { ...first, tracks: [a] }] }
+    expect((await save(playlist, 2, { sections: [{ ...first, tracks: [a, { ...b, id: a.id }] }] })).status).toBe(400)
+    expect((await save(playlist, 2, { sections: [{ ...first, tracks: [{ ...a, artist: 'https://example.invalid' }] }] })).status).toBe(400)
+    expect((await save(playlist, 2, { sections: [{ ...first, tracks: [{ ...a, title: 'spotify:track:ficticia' }] }] })).status).toBe(400)
+    expect((await save(dress, 1, { sections: [{ ...listing['dress-code'].sections[0], colors: [{ id: a.id, name: '', note: '' }] }] })).status).toBe(400)
+    const writes = await Promise.all([
+      call(playlist, { method: 'PATCH', body: { revision: 2, draft: reordered }, jwt: credentials.valid }),
+      call(playlist, { method: 'PATCH', body: { revision: 2, draft: reordered }, jwt: credentials.second }),
+    ])
+    expect(writes.map(result => result.status).sort()).toEqual([204, 409])
+    expect(await (await read(music)).json()).toEqual(listing.playlist)
+    expect((await publish(dress, 1, credentials.second)).status).toBe(204)
+    expect(await (await read(colors)).json()).toEqual(listing['dress-code'])
+    expect((await publish(playlist, 2)).status).toBe(409)
+    expect((await publish(playlist, 3)).status).toBe(204)
+    expect(await (await read(music)).json()).toEqual(reordered)
+    expect((await call(playlist + '/unpublish', { method: 'POST', body: { revision: 4 } })).status).toBe(204)
+    expect((await read(music)).status).toBe(204)
+    expect(await (await read(colors)).json()).toEqual(listing['dress-code'])
+    expect((await call(playlist, { method: 'DELETE', body: { revision: 5 } })).status).toBe(204)
+    const audit = await (await call(path(event, 'audit'))).json() as { items: { section: string; action: string; result: string; actor: string }[] }
+    expect(audit.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ section: 'playlist', action: 'REMOVE', result: 'SUCCESS' }),
+      expect.objectContaining({ section: 'playlist', action: 'SAVE', result: 'REJECTED' }),
+      expect.objectContaining({ section: 'dress-code', action: 'PUBLISH', result: 'SUCCESS' }),
+    ]))
+    expect(new Set(audit.items.filter(row => row.action !== 'SELECT').map(row => row.actor)).size).toBe(2)
+
+    for (const change of [
+      'expires_at=1',
+      "state='REVOKED'",
+      'token_hash=lower(hex(randomblob(32)))',
+    ]) {
+      const invited = await seedGroup(db, 'Sessão afetada', { eventId: event })
+      const credential = await sessionHeaders(invited.token, origin, dispatch)
+      await db.prepare(`UPDATE invitations SET ${change} WHERE id=?`).bind(invited.invitationId).run()
+      expect((await read(colors, credential)).status).toBe(404)
+    }
+    await db.prepare('UPDATE invitation_sessions SET expires_at=1 WHERE context=?').bind(headers[RSVP_CONTEXT_HEADER]).run()
+    expect((await read(colors)).status).toBe(404)
+    const fresh = await sessionHeaders(group.token, origin, dispatch)
+    const past = Date.now() - 30 * 60_000
+    await db.prepare('UPDATE events SET event_at=?, shutdown_at=? WHERE id=?').bind(past, past, event).run()
+    expect((await read(colors, fresh)).status).toBe(404)
+  } finally { await local.dispose() }
+})
 
 test('isolates event snapshots, previews exact revisions and audits the two Access identities', async () => {
   const first = fixture('content').eventId

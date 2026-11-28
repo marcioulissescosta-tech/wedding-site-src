@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../scripts/rsvp-fixtures'
 import { seedGift, seedGiftMessage } from '../scripts/gifts-fixtures'
 import { seedGallery } from '../scripts/gallery-fixtures'
-import { seedSiteContent, syntheticStory } from '../scripts/site-content-fixtures'
+import { seedSiteContent, syntheticEventExtras, syntheticStory } from '../scripts/site-content-fixtures'
 
 export default async function setup() {
   const state = process.env.RSVP_TEST_STATE
@@ -85,6 +85,9 @@ export default async function setup() {
     process.env.GIFT_TEST_FIXTURES = JSON.stringify(gifts)
     process.env.GALLERY_TEST_FIXTURES = JSON.stringify(await seedGallery(db, await fixtureGiftBucket(runtime, 'GALLERY_MEDIA'), gallery.eventId))
     await seedSiteContent(db, fixtures.active.eventId, 'story', syntheticStory, true)
+    const extras = syntheticEventExtras()
+    await seedSiteContent(db, fixtures.active.eventId, 'playlist', extras.playlist, true, false)
+    await seedSiteContent(db, fixtures.active.eventId, 'dress-code', extras['dress-code'], true, false)
   } finally {
     await runtime.dispose()
   }

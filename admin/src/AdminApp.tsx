@@ -30,7 +30,7 @@ function SummaryPage() {
   )
 }
 
-function AdminPage({ path }: { path: AdminPagePath }) {
+function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean; mark: (value: boolean) => void }) {
   const [revision, revise] = useState(0)
   const [inviteRevision, reviseInvites] = useState(0)
   const [pending, setPending] = useState(false)
@@ -59,7 +59,7 @@ function AdminPage({ path }: { path: AdminPagePath }) {
   return <>
     {feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {path === '/resumo' && <SummaryPage />}
-    {path === '/conteudo' && <SiteContentAdmin events={events.data ?? []} {...operations} />}
+    {path === '/conteudo' && <SiteContentAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} />}
     {path === '/convidados' && <GuestsPage events={events} inviteRevision={inviteRevision} runInvitation={runInvitation}
       showLink={showLink} {...operations} />}
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
@@ -102,9 +102,19 @@ export function AdminApp() {
   const heading = useRef<HTMLHeadingElement>(null)
   const previousPage = useRef(page.path)
   const [leaving, setLeaving] = useState(false)
+  const [dirty, mark] = useState(false)
 
   useEffect(() => {
-    const restore = () => setPage(adminPage(window.location.pathname) ?? ADMIN_PAGES[0])
+    const restore = () => {
+      const next = adminPage(window.location.pathname) ?? ADMIN_PAGES[0]
+      if (page.path === next.path) return
+      if (dirty && !window.confirm('Descartar alterações sem salvar?')) {
+        window.history.pushState(null, '', page.path)
+        return
+      }
+      mark(false)
+      setPage(next)
+    }
     const clearOnLeave = () => flushSync(() => setLeaving(true))
     function revalidate(event: PageTransitionEvent) { if (event.persisted) window.location.reload() }
     window.addEventListener('popstate', restore)
@@ -115,7 +125,7 @@ export function AdminApp() {
       window.removeEventListener('pagehide', clearOnLeave)
       window.removeEventListener('pageshow', revalidate)
     }
-  }, [])
+  }, [dirty, page.path])
 
   useEffect(() => {
     document.title = page.label + ' | Administração do casamento'
@@ -130,6 +140,8 @@ export function AdminApp() {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (page.path === next.path) return
+    if (dirty && !window.confirm('Descartar alterações sem salvar?')) return
+    mark(false)
     window.history.pushState(null, '', next.path)
     setPage(next)
   }
@@ -149,7 +161,7 @@ export function AdminApp() {
       {import.meta.env.MODE === 'demo-local' && <p role="status"><strong>DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong></p>}
       <h1 ref={heading} tabIndex={-1}>{page.label}</h1>
       <p>Sessão administrativa autenticada</p>
-      <AdminPage key={page.path} path={page.path} />
+      <AdminPage key={page.path} path={page.path} dirty={dirty} mark={mark} />
     </main>
   </>
 }

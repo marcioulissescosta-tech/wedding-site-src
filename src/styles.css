@@ -241,6 +241,9 @@
   .site-footer a:focus-visible { outline-color: var(--color-paper); }
 }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-inline: 0; }
+.event-extra summary { cursor: pointer; min-height: 2.75rem; align-content: center; font-weight: 600; }
+.event-extra-content { overflow-wrap: anywhere; }
+.event-extra-content ol { list-style: decimal; margin-inline-start: 1.5rem; }
 .message-suggestions { min-width: 0; }
 .message-suggestions > summary { cursor: pointer; padding-block: .5rem; }
 .message-suggestions > button { margin: .25rem .375rem .25rem 0; }

@@ -1,5 +1,5 @@
 import { eventCountdown, type EventTiming } from '../../shared/eventCountdown'
-import { isContentSection, type EventContent, type SiteContent } from '../../shared/siteContent'
+import { isContentSection, type EventContent, type EventExtraSection, type SiteContent } from '../../shared/siteContent'
 import { activeEvent, type GiftDatabase } from '../gifts/storage'
 import { json, problem } from '../public/responses'
 import { tokenHash } from '../public/rsvp/security'
@@ -45,6 +45,26 @@ export async function publicCountdown(request: Request, url: URL, db: GiftDataba
     if (!details || eventCountdown(details.eventAt, details.timeZone)(now).kind === 'hidden') return new Response(null, { status: 204 })
     return json({ eventAt: details.eventAt, timeZone: details.timeZone } satisfies EventTiming)
   } catch { return problem(503, 'temporarily_unavailable') }
+}
+
+export async function publicEventExtra(request: Request, url: URL, db: GiftDatabase, section: EventExtraSection) {
+  const headers = { 'X-Frame-Options': 'DENY' }
+  if (request.method !== 'GET') return problem(405, 'method_not_allowed', { ...headers, Allow: 'GET' })
+  if (url.search) return problem(400, 'invalid_input', headers)
+  const denied = () => problem(404, 'invitation_unavailable', headers)
+  try {
+    const session = await readSession(request, url)
+    if (!session) return denied()
+    const row = await db.prepare(`WITH auth AS (${authorizedSession})
+      SELECT c.public_json AS published FROM auth a
+      JOIN site_content_selection s ON s.id = 1 AND s.event_id = a.event_id
+      LEFT JOIN site_content c ON c.event_id = a.event_id AND c.section = ?4
+        AND c.removed_at IS NULL AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL`)
+      .bind(session.context, session.hash, Date.now(), section).first<{ published: string | null }>()
+    if (!row) return denied()
+    const published = readStored(section, row.published)
+    return published ? json(published, 200, headers) : new Response(null, { status: 204, headers })
+  } catch { return problem(503, 'temporarily_unavailable', headers) }
 }
 
 export async function publicContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings, invited = false) {

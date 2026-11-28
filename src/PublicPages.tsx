@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
+import { EventExtras } from './EventExtras'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
@@ -106,6 +107,7 @@ function EventPage() {
   return (
     <Page title="O evento" intro={event?.notice || 'Consulte aqui os detalhes da celebração quando forem confirmados.'}>
       <EventInformation content={event} />
+      <EventExtras />
       <SiteLink href="/hospedagem" className="text-link">Ver hospedagem e perguntas frequentes</SiteLink>
     </Page>
   )

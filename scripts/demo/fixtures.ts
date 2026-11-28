@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { join } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket } from '../rsvp-fixtures.ts'
 import { simulationFixtures } from '../gifts-fixtures.ts'
+import { syntheticEventExtras } from '../site-content-fixtures.ts'
 import { CLOSED_EVENT, MAIN_EVENT, OTHER_EVENT, PROBE_KEY, READ_ONLY_EVENT, adminDemoEvents, adminDemoGroups, demoGroups, rsvpDemoGroups } from './constants.ts'
 import { abstractImage, imageHeight, imageWidth } from './image.ts'
 import { createShortCode, inviteHmac, normalizeShortCode } from '../../worker/public/rsvp/security.ts'
@@ -225,6 +226,10 @@ export async function seedDemo(state: string) {
       statements.push(db.prepare(`INSERT INTO site_content(event_id, section, draft_json, public_json, approved_by, approved_at,
         public_revision, event_fingerprint, created_at, updated_at, version) VALUES (?,?,?,?,?,?,1,?,?,?,2)`)
         .bind(MAIN_EVENT, section, draft, live, syntheticActor, now, section === 'event' ? fingerprint : null, now, now))
+    }
+    for (const [section, content] of Object.entries(syntheticEventExtras())) {
+      statements.push(db.prepare(`INSERT INTO site_content(event_id, section, draft_json, created_at, updated_at, version)
+        VALUES (?,?,?,?,?,1)`).bind(MAIN_EVENT, section, JSON.stringify(content), now, now))
     }
     statements.push(db.prepare(`INSERT INTO site_content_selection(id,event_id,version,updated_at) VALUES (1,?,1,?)
       ON CONFLICT(id) DO UPDATE SET event_id = excluded.event_id, updated_at = excluded.updated_at,
