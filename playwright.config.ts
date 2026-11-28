@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path'
 
 const baseURL = 'http://127.0.0.1:4173'
 const browserProject = { dependencies: ['api'] }
-const giftBrowsers = ['rsvp.browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts']
+const giftBrowsers = ['rsvp.browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts', 'countdown.browser.spec.ts']
 const localRoot = resolve('.wrangler')
 mkdirSync(localRoot, { recursive: true })
 process.env.RSVP_TEST_STATE ??= mkdtempSync(join(localRoot, 'rsvp-test-'))
@@ -21,7 +21,7 @@ export default defineConfig({
   },
   projects: [
     // API tests also open the local SQLite database through a separate emulator process.
-    { name: 'api', workers: 1, testMatch: ['health.spec.ts', 'rsvp.api.spec.ts', 'gifts.api.spec.ts', 'messages.api.spec.ts', 'mural.api.spec.ts', 'gallery.api.spec.ts', 'content.api.spec.ts', 'invite-code.api.spec.ts'] },
+    { name: 'api', workers: 1, testMatch: ['health.spec.ts', 'rsvp.api.spec.ts', 'gifts.api.spec.ts', 'messages.api.spec.ts', 'mural.api.spec.ts', 'gallery.api.spec.ts', 'content.api.spec.ts', 'invite-code.api.spec.ts', 'countdown.api.spec.ts'] },
     {
       name: 'chromium',
       ...browserProject,

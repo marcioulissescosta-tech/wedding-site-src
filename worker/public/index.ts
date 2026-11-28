@@ -15,7 +15,8 @@ import type { MessageGenerationService } from '../gifts/message-generation'
 import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
 import { CONTENT_API, INVITED_CONTENT_API } from '../../shared/siteContent'
-import { publicContent, type ContentBindings } from '../content/public'
+import { publicContent, publicCountdown, type ContentBindings } from '../content/public'
+import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 
 interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings {
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -29,6 +30,11 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
 
     if (pathname === HEALTH_PATH) {
       return request.method === 'GET' ? json(healthResponse) : problem(405, 'method_not_allowed', { Allow: 'GET' })
+    }
+    if (pathname === EVENT_COUNTDOWN_API) {
+      const response = await publicCountdown(request, url, env.DB, env)
+      response.headers.set('X-Frame-Options', 'DENY')
+      return privateResponse(response)
     }
     if (pathname === CONTENT_API || pathname === INVITED_CONTENT_API) {
       const invited = pathname === INVITED_CONTENT_API
