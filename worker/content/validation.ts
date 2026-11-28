@@ -59,8 +59,15 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     const headline = text(fields.headline, contentLimits.short)
     const welcome = text(fields.welcome, contentLimits.short)
     const introduction = text(fields.introduction, contentLimits.introduction, true)
-    if (exactFields(fields, ['headline','welcome','introduction']) && headline !== undefined && welcome !== undefined && introduction !== undefined)
-      return { headline, welcome, introduction }
+    const withHero = Object.hasOwn(fields, 'hero')
+    if (!exactFields(fields, withHero ? ['headline','welcome','introduction','hero'] : ['headline','welcome','introduction'])
+      || headline === undefined || welcome === undefined || introduction === undefined) return
+    if (!withHero) return { headline, welcome, introduction }
+    const hero = object(fields.hero)
+    if (!hero || !exactFields(hero, ['id','alt','approvedForPublicUse']) || typeof hero.id !== 'string' || !isOpaqueId(hero.id)
+      || typeof hero.approvedForPublicUse !== 'boolean') return
+    const alt = text(hero.alt, 160)
+    if (alt !== undefined) return { headline, welcome, introduction, hero: { id: hero.id, alt, approvedForPublicUse: hero.approvedForPublicUse } }
   },
   story(fields) {
     const blocks = list(fields.blocks, contentLimits.story, row => {

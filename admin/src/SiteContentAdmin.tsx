@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { EventOption, Page } from '../../shared/admin'
-import { contentLimits as limits, contentSections, defaultContent, eventDate, sectionNames, type ContentDraft, type ContentPreview,
+import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultContent, eventDate, sectionNames, type ContentDraft, type ContentPreview,
   type ContentSection, type ContentSelection, type ContentState, type FaqContent, type HomeContent,
   type LodgingContent, type StoryContent, type EventContent, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
 import { EventExtraContent } from '../../src/EventExtras'
@@ -8,6 +8,7 @@ import { EventInformation, FaqItems, LodgingItems, StoryBlocks } from '../../src
 import { get, request } from './api'
 import { dateLabel, pageSize, Pagination, QueryFeedback, useQuery } from './components'
 import type { Confirm, Run } from './forms'
+import { normalizedImage } from './normalize-image'
 
 type Operations = { revision: number; pending: boolean; run: Run; confirm: Confirm }
 
@@ -87,9 +88,10 @@ function CatalogFields<Group extends { id: string; title: string }, Item extends
   </Rows>
 }
 
-function Fields({ section, state, draft, update, confirm }: {
-  section: ContentSection; state: ContentState; draft: ContentDraft; update: (value: ContentDraft) => void; confirm: Confirm
+function Fields({ path, section, state, draft, update, ops }: {
+  path: string; section: ContentSection; state: ContentState; draft: ContentDraft; update: (value: ContentDraft) => void; ops: Operations
 }) {
+  const { confirm } = ops
   switch (section) {
     case 'home': {
       const value = draft as HomeContent
@@ -97,6 +99,29 @@ function Fields({ section, state, draft, update, confirm }: {
         <Field label="Chamada" value={value.headline} max={limits.short} set={headline => update({ ...value, headline })} />
         <Field label="Boas-vindas" value={value.welcome} max={limits.short} set={welcome => update({ ...value, welcome })} />
         <Field label="Introdução" value={value.introduction} max={limits.introduction} multi set={introduction => update({ ...value, introduction })} />
+        <label className="field">Foto principal da Home<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+          const image = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (!image) return
+          void ops.run(async () => {
+            const body = await normalizedImage(image)
+            const response = await fetch('/api/admin' + path + '/media', { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body,
+              mode: 'same-origin', credentials: 'same-origin', redirect: 'error', referrerPolicy: 'origin', cache: 'no-store' })
+            if (!response.ok) throw new Error((await response.json() as { error: string }).error)
+            const { id } = await response.json() as { id: string }
+            update({ ...value, hero: { id, alt: '', approvedForPublicUse: false } })
+          }, 'Foto recebida. Salve o rascunho para incluí-la na prévia.')
+        }} /></label>
+        {value.hero && <>
+          <Field label="Texto alternativo da foto principal" value={value.hero.alt} max={160}
+            set={alt => update({ ...value, hero: { ...value.hero!, alt } })} />
+          <label className="check"><input type="checkbox" checked={value.hero.approvedForPublicUse}
+            onChange={event => update({ ...value, hero: { ...value.hero!, approvedForPublicUse: event.target.checked } })} />
+            Confirmo que tenho autorização das pessoas retratadas para publicar esta foto na Home aberta a visitantes.</label>
+          <button type="button" onClick={() => update({
+            headline: value.headline, welcome: value.welcome, introduction: value.introduction,
+          })}>Retirar foto do rascunho</button>
+        </>}
       </>
     }
     case 'story': return <Rows items={(draft as StoryContent).blocks} label="Bloco" maximum={limits.story}
@@ -159,10 +184,15 @@ function Fields({ section, state, draft, update, confirm }: {
   }
 }
 
-function Preview({ section, preview }: { section: ContentSection; preview: ContentPreview }) {
+function Preview({ section, preview, path }: { section: ContentSection; preview: ContentPreview; path: string }) {
   const draft = preview.draft
   const render = {
-    home: () => { const home = draft as HomeContent; return <><p>{home.headline}</p><p>{home.welcome}</p><p className="editorial-text">{home.introduction}</p></> },
+    home: () => {
+      const home = draft as HomeContent
+      return <><p>{home.headline}</p><p>{home.welcome}</p><p className="editorial-text">{home.introduction}</p>
+        {home.hero && <img className="admin-home-photo" src={`${ADMIN_CONTENT_API}/${path.split('/')[2]}/home/media/${home.hero.id}`}
+          alt={home.hero.alt || 'Foto do rascunho sem texto alternativo'} />}</>
+    },
     story: () => <StoryBlocks content={draft as StoryContent} />,
     event: () => <><p className="editorial-text">{preview.eventPreview?.notice}</p><EventInformation content={preview.eventPreview ?? undefined} /></>,
     lodging: () => <LodgingItems content={draft as LodgingContent} />,
@@ -184,6 +214,8 @@ function Editor({ path, section, state, ops, dirty, mark }: {
     edit(state.draft ?? defaultContent[section])
     show(undefined)
   }
+  const hero = section === 'home' ? (draft as HomeContent).hero : undefined
+  const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
   function publish() {
     if (dirty || !preview || preview.revision !== state.revision) return
     ops.confirm('Aprovar e publicar o rascunho?', 'Confira as informações e os destinos dos links. A versão revisada substituirá a atual quando este evento estiver selecionado para o site.', async () => {
@@ -205,18 +237,19 @@ function Editor({ path, section, state, ops, dirty, mark }: {
       void ops.run(async () => { await request(path, 'PATCH', { revision: baseRevision, draft }); mark(false) }, 'Rascunho salvo.')
     }}><fieldset disabled={ops.pending}>
       <legend>Rascunho de {sectionNames[section].toLowerCase()}</legend>
-      <Fields section={section} state={state} draft={draft} confirm={ops.confirm} update={next => { edit(next); mark(true); show(undefined) }} />
+      <Fields path={path} section={section} state={state} draft={draft} ops={ops} update={next => { edit(next); mark(true); show(undefined) }} />
       <button className="primary" disabled={!dirty}>Salvar rascunho</button>
     </fieldset></form>
     <div className="actions">
       <button disabled={!state.draft || dirty || ops.pending} onClick={() => void ops.run(async () => {
         show(await get<ContentPreview>(`${path}/preview?revision=${state.revision}`))
       }, 'Prévia carregada.')}>Pré-visualizar rascunho</button>
-      <button disabled={!preview || dirty || ops.pending} onClick={publish}>Aprovar e publicar</button>
+      <button disabled={!preview || dirty || ops.pending || heroUnapproved} onClick={publish}>Aprovar e publicar</button>
       <button disabled={state.publishedRevision === null || dirty || ops.pending} onClick={() => withdraw(false)}>Despublicar seção</button>
       <button disabled={!state.draft || dirty || ops.pending} onClick={() => withdraw(true)}>Retirar conteúdo</button>
     </div>
-    {preview && <Preview section={section} preview={preview} />}
+    {heroUnapproved && <p>Para publicar a foto, informe o texto alternativo e confirme a autorização de uso público.</p>}
+    {preview && <Preview section={section} preview={preview} path={path} />}
   </>
 }
 

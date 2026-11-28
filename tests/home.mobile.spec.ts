@@ -18,7 +18,7 @@ test('opens, closes and navigates the menu by touch', async ({ page }) => {
   await expect(navigation).toBeHidden()
 
   await button.tap()
-  const link = navigation.getByRole('link', { name: 'Meu convite' })
+  const link = navigation.getByRole('link', { name: 'Meu Convite' })
   expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   await link.tap()
   await expect(page).toHaveURL(/\/convite$/)

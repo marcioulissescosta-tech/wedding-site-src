@@ -89,9 +89,9 @@ export function LodgingItems({ content }: { content: LodgingContent }) {
   return <div className="content-sections">{(['LODGING', 'TRANSPORT'] as const).map(kind => {
     const items = content.items.filter(item => item.kind === kind)
     return items.length ? <section className="content-panel" key={kind}>
-      <h2>{kind === 'LODGING' ? 'Opções de hospedagem' : 'Orientações de transporte'}</h2>
+      <h3>{kind === 'LODGING' ? 'Opções de hospedagem' : 'Orientações de transporte'}</h3>
       {items.map(({ title, body, url }, index) => <article key={index}>
-        <h3>{title}</h3><p className="editorial-text">{body}</p>
+        <h4>{title}</h4><p className="editorial-text">{body}</p>
         {url && <a className="text-link" href={url} target="_blank" rel="noopener noreferrer">Abrir site de {title} (link externo)</a>}
       </article>)}
     </section> : null

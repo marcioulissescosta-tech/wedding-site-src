@@ -1,8 +1,6 @@
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
+import { primaryLinks, publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { EventCountdown } from './EventCountdown'
-
-const primaryLinks = ['/', '/nossa-historia', '/evento', '/hospedagem', '/galeria', '/presentes', '/mural', '/convite'] as const
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
 

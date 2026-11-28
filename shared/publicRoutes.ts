@@ -1,14 +1,20 @@
 export const publicRoutes = {
   '/': 'Início',
-  '/nossa-historia': 'Nossa história',
+  '/historia': 'Nossa história',
   '/evento': 'O evento',
-  '/hospedagem': 'Hospedagem',
   '/galeria': 'Galeria',
   '/presentes': 'Presentes',
   '/mural': 'Mural',
   '/privacidade': 'Privacidade',
-  '/convite': 'Meu convite',
+  '/convite': 'Meu Convite',
 } as const
+export const primaryLinks = ['/', '/historia', '/evento', '/presentes', '/mural', '/galeria', '/convite'] as const
+export const lodgingDestination = '/evento#hospedagem'
+export function legacyDestination(pathname: string) {
+  const path = pathname.replace(/\/$/, '')
+  if (path === '/hospedagem') return lodgingDestination
+  if (path === '/nossa-historia') return '/historia' as const
+}
 
 export type PublicPath = keyof typeof publicRoutes
 
@@ -20,17 +26,20 @@ export function publicPath(pathname: string): PublicPath | undefined {
 export const anonymousPages = ['/', '/convite', '/privacidade'] as const
 type AnonymousPage = (typeof anonymousPages)[number]
 export type RestrictedPath = Exclude<PublicPath, AnonymousPage>
+export type InvitationDestination = RestrictedPath | typeof lodgingDestination
 
 export function restrictedPath(path: PublicPath): path is RestrictedPath {
   return !(anonymousPages as readonly string[]).includes(path)
 }
 
-export function invitationDestination(value: string | null): RestrictedPath | undefined {
+export function invitationDestination(value: string | null): InvitationDestination | undefined {
+  if (value === lodgingDestination) return lodgingDestination
+  if (value === '/hospedagem' || value === '/nossa-historia') return legacyDestination(value)
   // Accept only canonical, explicitly registered internal destinations.
   const path = value && publicPath(value)
   if (path && path === value && restrictedPath(path)) return path
 }
 
-export function invitationEntry(path: RestrictedPath) {
+export function invitationEntry(path: InvitationDestination) {
   return '/convite?' + new URLSearchParams({ destino: path })
 }

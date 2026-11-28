@@ -1,12 +1,13 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { INVITED_CONTENT_API, eventExtraPath } from '../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath } from '../shared/siteContent'
+import { abstractImage } from '../scripts/demo/image'
 import { syntheticStory } from '../scripts/site-content-fixtures'
 import { openFixture } from './rsvp-fixtures'
 
 test('renders the published story and pending facts, then presents ordered FAQ and safe links on small screens', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await openFixture(page)
-  await page.goto('/nossa-historia')
+  await page.goto('/historia')
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
@@ -17,7 +18,7 @@ test('renders the published story and pending facts, then presents ordered FAQ a
     lodging: { items: [{ kind: 'TRANSPORT', title: 'Operador fictício', body: 'Orientação de demonstração para transporte.', url: 'https://example.com/' }] },
     faq: { items: [{ question: 'Primeira pergunta de teste?', answer: 'Resposta com acentuação.' }, { question: 'Segunda pergunta?', answer: 'Resposta sintética.' }] },
   } }))
-  await page.goto('/hospedagem')
+  await page.goto('/evento')
   await expect(page.getByRole('heading', { name: 'Orientações de transporte' })).toBeVisible()
   const link = page.getByRole('link', { name: 'Abrir site de Operador fictício (link externo)' })
   await expect(link).toHaveAttribute('href', 'https://example.com/')
@@ -80,4 +81,29 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await page.reload()
   await expect(playlist).not.toHaveAttribute('open', '')
   await expect(dress).not.toHaveAttribute('open', '')
+})
+
+test('adapts the approved Home picture to mobile and falls back on load failure', async ({ page }) => {
+  const id = crypto.randomUUID()
+  const alt = 'Ilustração fictícia de homologação'
+  let available = true
+  await page.route('**' + CONTENT_API, route => route.fulfill({ json: { home: {
+    headline: '', welcome: '', introduction: '', hero: { id, alt, width: 480, height: 320 },
+  } } }))
+  await page.route('**' + HOME_MEDIA_API + '/' + id, route => available
+    ? route.fulfill({ contentType: 'image/png', body: Buffer.from(abstractImage(1)) })
+    : route.fulfill({ status: 404 }))
+  await page.goto('/')
+  const photo = page.getByRole('img', { name: alt })
+  await expect(photo).toHaveAttribute('width', '480')
+  await expect(photo).toHaveCSS('object-fit', 'cover')
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 780 })
+    await expect(photo).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  available = false
+  await page.reload()
+  await expect(page.locator('.hero-art img')).toHaveAttribute('src', '/visual/floral-960.webp')
+  await expect(photo).toHaveCount(0)
 })

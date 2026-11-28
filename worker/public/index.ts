@@ -1,5 +1,5 @@
 import { HEALTH_PATH, healthResponse } from '../../shared/health'
-import { invitationEntry, publicPath, restrictedPath } from '../../shared/publicRoutes'
+import { invitationEntry, legacyDestination, publicPath, restrictedPath } from '../../shared/publicRoutes'
 import { INVITATION_API, INVITATION_PAGE, invitationEntryToken } from '../../shared/rsvp'
 import { json, problem, sensitiveHeaders } from './responses'
 import { hasPageSession, invitationApi, sessionEvent } from './rsvp/api'
@@ -17,8 +17,9 @@ import { GUEST_UPLOADS, GUEST_WITHDRAW } from '../../shared/guestPhotos'
 import { guestGalleryUpload, type GuestGalleryEnv } from '../gallery/guest-upload'
 import { withdrawGuestPhoto } from '../gallery/guest-moderation'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
-import { CONTENT_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
+import { publicHomeMedia } from '../content/home-media'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 
 interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings, GuestGalleryEnv {
@@ -44,6 +45,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       const response = await publicContent(request, url, env.DB, env, invited)
       return invited ? privateResponse(response) : response
     }
+    if (pathname.startsWith(HOME_MEDIA_API + '/')) return publicHomeMedia(request, url, env.DB, env, pathname.slice(HOME_MEDIA_API.length + 1))
     const extra = eventExtraSections.find(section => pathname === eventExtraPath(section))
     if (extra) return privateResponse(await publicEventExtra(request, url, env.DB, extra))
     if (pathname === GUEST_UPLOADS || pathname.startsWith(GUEST_UPLOADS + '/')) return privateResponse(await guestGalleryUpload(request, url, env))
@@ -67,6 +69,14 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     if (pathname.startsWith(`${INVITATION_API}/`)) return privateResponse(await invitationApi(request, url, env.DB, env))
 
     if (request.method !== 'GET' && request.method !== 'HEAD') return problem(404, 'not_found')
+
+    const legacy = legacyDestination(pathname)
+    if (legacy) {
+      try {
+        const location = await hasPageSession(request, url, env.DB, Date.now()) ? legacy : invitationEntry(legacy)
+        return privateResponse(new Response(null, { status: 302, headers: { Location: location } }))
+      } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }
+    }
 
     const page = publicPath(pathname)
     const invitation = page === INVITATION_PAGE || invitationEntryToken(pathname) !== undefined

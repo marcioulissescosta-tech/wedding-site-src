@@ -131,6 +131,7 @@
     @apply aspect-[4/4.6] h-auto w-full bg-sage object-cover;
     border-radius: 50% 50% 1px 1px / 35% 35% 1px 1px;
   }
+  .hero-art img.home-photo { object-position: center 44%; }
 
   .home-overview { @apply border-y border-line bg-sage py-12 sm:py-16; }
   .home-overview h2 { @apply mb-6 text-3xl sm:text-4xl; }
@@ -160,6 +161,8 @@
   .content-panel h2, .faq h2 { @apply text-2xl text-ink sm:text-3xl; }
   .content-panel p { @apply mt-3 max-w-[65ch] leading-relaxed; }
   .placeholder { @apply border-s-3 border-s-accent; }
+  .event-sections { @apply grid min-w-0 gap-5; }
+  #hospedagem { scroll-margin-top: 5rem; }
 
   .event-details { @apply my-6 grid gap-3 sm:grid-cols-2; }
   .event-details div { @apply rounded-sm bg-sage p-4; }

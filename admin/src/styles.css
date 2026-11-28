@@ -83,6 +83,7 @@ dialog::backdrop { background: #1722149e; }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-inline: 0; }
 .gallery-admin-controls { display: grid; gap: .5rem; }
 .admin-gallery-preview { display: block; max-width: 100%; max-height: 16rem; object-fit: contain; margin-block: .75rem; }
+.admin-home-photo { display: block; width: min(100%, 22rem); aspect-ratio: 4 / 4.6; object-fit: cover; object-position: center 44%; }
 .editorial-row { margin-block: .75rem; padding: .625rem; border: 1px solid var(--line); }
 #conteudo-admin { overflow-wrap: anywhere; }
 #conteudo-admin .editorial-text { white-space: pre-wrap; }

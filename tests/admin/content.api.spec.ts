@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
-import { ADMIN_CONTENT_API, CONTENT_API, INVITED_CONTENT_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
-import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+import { ADMIN_CONTENT_API, CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
+import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+import { testPng } from '../../scripts/png-fixture'
 import { syntheticEventExtras } from '../../scripts/site-content-fixtures'
 import { adminContent } from '../../worker/content/admin'
 import { publicContent } from '../../worker/content/public'
@@ -111,6 +112,60 @@ test('publishes event extras independently and isolates approved snapshots from 
     const past = Date.now() - 30 * 60_000
     await db.prepare('UPDATE events SET event_at=?, shutdown_at=? WHERE id=?').bind(past, past, event).run()
     expect((await read(colors, fresh)).status).toBe(404)
+  } finally { await local.dispose() }
+})
+
+test('publishes only authorized Home media from the selected approved revision', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const bucket = await fixtureGiftBucket(local, 'GALLERY_MEDIA')
+    const { eventId: event } = await seedGroup(db, 'Home fotográfica fictícia')
+    const { eventId: other } = await seedGroup(db, 'Outra Home fictícia')
+    const { origin, credentials } = runtime()
+    const worker = createPublicWorker()
+    const env = { DB: db, GALLERY_MEDIA: bucket, ASSETS: { async fetch() { return new Response('static shell') } } }
+    const read = (pathname: string, method = 'GET') => worker.fetch(new Request('http://127.0.0.1' + pathname, { method }), env)
+    const route = path(event, 'home')
+    const upload = (actor: string | undefined, source = origin, bytes = Uint8Array.from(testPng())) =>
+      fetch(origin + ADMIN_CONTENT_API + '/' + event + '/home/media', { method: 'PUT', body: bytes,
+        headers: { Origin: source, 'Content-Type': 'image/png', ...(actor ? { [ACCESS_ASSERTION_HEADER]: actor } : {}) } })
+    expect((await select(event)).status).toBe(204)
+    expect((await upload(undefined)).status).toBe(403)
+    expect((await upload(credentials.valid, 'https://external.invalid')).status).toBe(403)
+    expect((await upload(credentials.valid, origin, Uint8Array.of(1, 2, 3))).status).toBe(400)
+    const uploaded = await upload(credentials.valid)
+    expect(uploaded.status).toBe(201)
+    const { id } = await uploaded.json() as { id: string }
+    const media = HOME_MEDIA_API + '/' + id
+    expect((await call(route + '/media/' + id, { jwt: null })).status).toBe(403)
+    expect((await call(path(other, 'home') + '/media/' + id)).status).toBe(404)
+    const preview = await call(route + '/media/' + id)
+    expect(preview.headers.get('cache-control')).toBe('private, no-store')
+    expect(new TextDecoder().decode(await preview.arrayBuffer())).not.toContain('Synthetic metadata')
+    let draft = { ...home, hero: { id, alt: 'Figura fictícia', approvedForPublicUse: false } }
+    expect((await save(path(other, 'home'), 0, draft)).status).toBe(409)
+    expect((await save(route, 0, draft)).status).toBe(204)
+    expect((await publish(route, 1)).status).toBe(409)
+    expect((await read(media)).status).toBe(404)
+    expect(await (await read(CONTENT_API)).json()).toEqual({})
+    draft = { ...draft, hero: { ...draft.hero, approvedForPublicUse: true } }
+    expect((await save(route, 1, draft)).status).toBe(204)
+    expect((await publish(route, 2)).status).toBe(204)
+    expect(await (await read(CONTENT_API)).json()).toEqual({ home: { ...home, hero: { id, alt: 'Figura fictícia', width: 2, height: 1 } } })
+    expect((await read(media)).headers.get('cache-control')).toBe('no-store')
+    const head = await read(media, 'HEAD')
+    expect(head.status).toBe(200)
+    expect(await head.text()).toBe('')
+    expect((await read(media + '?eventId=' + other)).status).toBe(404)
+    expect(await (await read('/')).text()).not.toContain(id)
+    expect((await save(route, 3, home)).status).toBe(204)
+    expect((await read(media)).status).toBe(200)
+    expect((await select(other)).status).toBe(204)
+    expect((await read(media)).status).toBe(404)
+    expect((await select(event)).status).toBe(204)
+    expect((await call(route + '/unpublish', { method: 'POST', body: { revision: 4 } })).status).toBe(204)
+    expect((await read(media)).status).toBe(404)
   } finally { await local.dispose() }
 })
 
