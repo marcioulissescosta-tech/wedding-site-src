@@ -7,6 +7,7 @@ export const publicRoutes = {
   '/mural': 'Mural',
   '/privacidade': 'Privacidade',
   '/convite': 'Meu Convite',
+  '/rsvp': 'Confirmação de presença',
 } as const
 export const primaryLinks = ['/', '/historia', '/evento', '/presentes', '/mural', '/galeria', '/convite'] as const
 export const lodgingDestination = '/evento#hospedagem'

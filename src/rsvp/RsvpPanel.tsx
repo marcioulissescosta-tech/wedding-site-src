@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { InvitationView } from '../../shared/rsvp'
+import { invitationEntry } from '../../shared/publicRoutes'
 import { continueInvitation, pendingInvitationDestination, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
 import { CompanionList, NominalList, type RsvpMutation } from './RsvpGuests'
+import { InvitationCard } from './InvitationCard'
 
 const messages: Record<string, string> = {
   invitation_unavailable: 'Convite indisponível. Abra o link original enviado pelos noivos ou entre em contato com eles.',
@@ -22,7 +24,8 @@ function errorCode(error: unknown) {
   return error instanceof RsvpError ? error.code : 'temporarily_unavailable'
 }
 
-export function RsvpPanel() {
+export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
+  const entry = mode === 'invitation'
   const [view, setView] = useState<InvitationView | null>(null)
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
@@ -42,23 +45,26 @@ export function RsvpPanel() {
       const current = () => active && latest.current === sequence
       if (showLoading) setLoading(true)
       void loadInvitation().then(data => {
-        if (current() && !(data && continueInvitation())) { setView(data); setError('') }
+        if (current() && !(entry && data && continueInvitation())) { setView(data); setError('') }
       }, failure => {
         if (current()) {
           const code = errorCode(failure)
-          if (showLoading || code === 'invitation_unavailable') setView(null)
+          if (entry || showLoading || code === 'invitation_unavailable') setView(null)
           setError(code)
         }
       }).finally(() => {
         if (current()) {
           setLoading(false)
-          privatePanel.current?.removeAttribute('hidden')
+          if (!document.hidden) privatePanel.current?.removeAttribute('hidden')
         }
       })
     }
     const hide = () => privatePanel.current?.setAttribute('hidden', '')
     const restore = (event: PageTransitionEvent) => { if (event.persisted) reload() }
-    const visible = () => { if (!document.hidden && !busy.current) reload(false) }
+    const visible = () => {
+      if (document.hidden) { if (entry && !busy.current) hide() }
+      else if (!busy.current) reload(false)
+    }
     const switchLink = () => {
       if (!window.location.hash || window.location.hash === '#conteudo') return
       prepareInvitationEntry()
@@ -68,18 +74,22 @@ export function RsvpPanel() {
       reload()
     }
     reload()
+    const refresh = entry ? window.setInterval(() => {
+      if (!document.hidden && !busy.current) reload(false)
+    }, 30_000) : undefined
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', restore)
-    window.addEventListener('hashchange', switchLink)
+    if (entry) window.addEventListener('hashchange', switchLink)
     document.addEventListener('visibilitychange', visible)
     return () => {
       active = false
+      window.clearInterval(refresh)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', restore)
       window.removeEventListener('hashchange', switchLink)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [])
+  }, [entry])
 
   const mutate: RsvpMutation = async (perform, success, reconciled) => {
     if (busy.current) return false
@@ -117,14 +127,16 @@ export function RsvpPanel() {
     event.preventDefault()
     if (busy.current || !challenge.current) return
     busy.current = true
-    ++latest.current
+    const sequence = ++latest.current
     setPending(true)
     setError('')
     try {
       const data = await enterShortCode(shortCode, challenge.current)
+      if (latest.current !== sequence) return
       if (!(data && continueInvitation())) setView(data)
       setShortCode('')
     } catch (failure) {
+      if (latest.current !== sequence) return
       setError(errorCode(failure))
       codeField.current?.focus()
     } finally {
@@ -133,11 +145,20 @@ export function RsvpPanel() {
     }
   }
 
+  function leave() {
+    ++latest.current
+    setView(null)
+    setError('')
+    setNotice('')
+    void leaveInvitation().catch(() => setError('temporarily_unavailable'))
+  }
+
   return <div className="rsvp-panel" ref={privatePanel}>
     {loading && <p role="status">Carregando convite…</p>}
     {error && <p className="rsvp-message" role="alert">{messages[error] ?? messages.temporarily_unavailable}</p>}
     {notice && <p className="rsvp-message" role="status">{notice}</p>}
-    {!loading && !view && <div className="content-panel">
+    {!loading && !view && !entry && <p><a tabIndex={0} className="text-link" href={invitationEntry('/rsvp')}>Acessar com convite</a></p>}
+    {!loading && !view && entry && <div className="content-panel">
       {pendingInvitationDestination() && <h2>Acesso restrito</h2>}
       <p>Digite o código de oito caracteres ou abra o link individual enviado pelos noivos.</p>
       <form className="rsvp-form" onSubmit={event => void enter(event)}>
@@ -149,7 +170,8 @@ export function RsvpPanel() {
         <button className="rsvp-button" disabled={pending}>{pending ? 'Acessando…' : 'Acessar convite'}</button>
       </form>
     </div>}
-    {!loading && view && <>
+    {!loading && view && entry && <InvitationCard view={view} leave={leave} />}
+    {!loading && view && !entry && <>
       <section className="content-panel" aria-labelledby="rsvp-grupo">
         <h2 id="rsvp-grupo">{view.groupName}</h2>
         {view.readOnly && <p><strong>Somente leitura.</strong> O prazo para confirmar presença terminou. Fale com os noivos para pedir uma alteração.</p>}
@@ -157,13 +179,6 @@ export function RsvpPanel() {
           <div><dt>Limite de presenças</dt><dd>{view.maxAttendees} · {view.remainingAttendees} disponíveis</dd></div>
           <div><dt>Limite de acompanhantes adicionais</dt><dd>{view.maxAdditionalGuests} · {view.remainingAdditionalGuests} disponíveis</dd></div>
         </dl>
-        <button type="button" className="rsvp-button rsvp-secondary" disabled={pending} onClick={() => {
-          ++latest.current
-          setView(null)
-          setError('')
-          setNotice('')
-          void leaveInvitation().catch(() => setError('temporarily_unavailable'))
-        }}>Sair do convite</button>
       </section>
       <NominalList view={view} pending={pending} mutate={mutate} />
       <CompanionList view={view} pending={pending} mutate={mutate} />

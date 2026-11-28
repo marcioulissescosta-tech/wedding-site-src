@@ -1,0 +1,80 @@
+.invitation-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  max-inline-size: 39rem;
+  margin-inline: auto;
+  padding: clamp(4rem, 13vw, 7rem) clamp(1.5rem, 6vw, 4rem) clamp(3.5rem, 11vw, 5.5rem);
+  overflow: hidden;
+  border: 1px solid #d3c1a3;
+  background: linear-gradient(145deg, #f3e8d5 0%, #fffaf0 50%, #f9efdd 100%);
+  box-shadow: 0 1rem 2.5rem #4639201c;
+  color: #4f492e;
+  text-align: center;
+}
+
+.invitation-card::before,
+.invitation-card::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+}
+
+.invitation-card::before {
+  inset: .6rem;
+  border: 1px solid #927951a1;
+}
+
+.invitation-card::after {
+  inset: 0 0 auto auto;
+  inline-size: min(85%, 23rem);
+  aspect-ratio: 1.45;
+  background: url('/visual/floral-560.webp') right 9% / cover no-repeat;
+  mask-image: radial-gradient(ellipse at 100% 0%, #000 18%, transparent 72%);
+  opacity: .85;
+}
+
+.invitation-letterpress { display: grid; justify-items: center; gap: 1rem; min-inline-size: 0; }
+.invitation-intro {
+  max-inline-size: 23rem;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.invitation-couple {
+  font: italic clamp(2.1rem, 8.5vw, 4.65rem) / 1.05 var(--font-serif);
+  letter-spacing: -.045em;
+}
+.invitation-couple span { font-size: .6em; color: #81552d; }
+.invitation-rule { inline-size: 3.25rem; block-size: 1px; background: #927951; }
+.invitation-letterpress h2 { font-size: clamp(1.2rem, 4.5vw, 1.85rem); line-height: 1.2; }
+.invitation-ceremony { display: grid; gap: .45rem; font-size: .9375rem; line-height: 1.6; }
+
+.invitation-response { display: grid; justify-items: center; gap: .65rem; text-align: center; }
+.invitation-response p { font: 1.15rem / 1.4 var(--font-serif); color: var(--color-ink); }
+.invitation-action, .invitation-exit {
+  display: inline-grid;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  place-items: center;
+  padding: .55rem 1rem;
+  color: var(--color-accent);
+}
+.invitation-action {
+  border: 1px solid var(--color-accent);
+  border-radius: .25rem;
+  background: var(--color-accent);
+  color: var(--color-panel);
+  font-weight: 650;
+}
+.invitation-action:hover { background: var(--color-ink); }
+.invitation-action-secondary { background: var(--color-panel); color: var(--color-accent); }
+.invitation-action-secondary:hover { background: var(--color-sage); }
+.invitation-exit { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+
+@media (forced-colors: active) {
+  .invitation-action, .invitation-card, .invitation-card::before { border-color: CanvasText; }
+}

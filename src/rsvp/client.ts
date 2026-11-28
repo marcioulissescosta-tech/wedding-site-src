@@ -9,14 +9,14 @@ const contextKey = 'rsvp-session-context'
 const destinationKey = 'rsvp-entry-destination'
 export const INVITATION_CONTEXT_CHANGE = 'rsvp-context-change'
 export function invitationContext(): string | undefined {
-  if (context) return context
   try {
     const saved = sessionStorage.getItem(contextKey)
     return saved && isOpaqueId(saved) ? saved : undefined
-  } catch { return }
+  } catch { return context }
 }
 let context: string | undefined
 let entryToken: string | undefined
+let entryVersion = 0
 let destination: InvitationDestination | undefined
 let exchange: Promise<void> | undefined
 
@@ -51,17 +51,12 @@ export function prepareInvitationEntry() {
     } catch { /* The URL remains sufficient when storage is blocked. */ }
   }
   if (pathToken || hasInvitationFragment) {
+    entryVersion++
     entryToken = pathToken ?? hash.slice(1)
     history.replaceState(null, '', destination ? invitationEntry(destination) : INVITATION_PAGE)
     if (window.opener) rememberContext()
   } else if (pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
     if (search) history.replaceState(null, '', (destination ? invitationEntry(destination) : INVITATION_PAGE) + hash)
-    try {
-      const saved = sessionStorage.getItem(contextKey)
-      if (saved && isOpaqueId(saved)) context = saved
-    } catch {
-      // The application remains usable from the original invitation link.
-    }
   }
 }
 
@@ -71,7 +66,8 @@ export function continueInvitation() {
   if (!destination) return false
   try {
     // Keep the invitation usable in this document when the browser blocks tab storage.
-    if (!context || sessionStorage.getItem(contextKey) !== context) return false
+    const saved = sessionStorage.getItem(contextKey)
+    if (!saved || !isOpaqueId(saved)) return false
     sessionStorage.removeItem(destinationKey)
   } catch { return false }
   const next = destination
@@ -93,24 +89,35 @@ export function invitationFetch(path: string, options: RequestInit = {}) {
 }
 
 async function request(path: string, options: RequestInit = {}): Promise<Response> {
+  const sentContext = invitationContext()
   const response = await invitationFetch(`${INVITATION_API}${path}`, options)
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as { error?: string }
-    if (path === '/current' && problem.error === 'invitation_unavailable') rememberContext()
+    if (path === '/current' && problem.error === 'invitation_unavailable' && sentContext === invitationContext()) rememberContext()
     throw new RsvpError(problem.error ?? 'temporarily_unavailable')
   }
   return response
 }
 
+function queueExchange(establish: () => Promise<void>) {
+  const next = (exchange?.catch(() => {}) ?? Promise.resolve()).then(establish)
+    .finally(() => { if (exchange === next) exchange = undefined })
+  exchange = next
+  return next
+}
+
 export async function enterShortCode(code: string, widget: HTMLElement): Promise<InvitationView | null> {
+  const version = entryVersion
   const config = await (await request('/code/challenge')).json() as
     { mode: 'demo'; proof: string } | { mode: 'turnstile'; siteKey: string }
   const challenge = config.mode === 'demo' ? config.proof : await giftChallenge(config, widget, 'invite_code')
-  const response = await request('/code/session', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, challenge }),
+  if (version !== entryVersion) return null
+  await queueExchange(async () => {
+    const response = await request('/code/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, challenge }),
+    })
+    rememberContext(((await response.json()) as { context: string }).context)
   })
-  rememberContext(((await response.json()) as { context: string }).context)
-  exchange = undefined
   return loadInvitation()
 }
 
@@ -125,14 +132,15 @@ async function exchangeToken(token: string): Promise<void> {
 
 export async function loadInvitation(): Promise<InvitationView | null> {
   if (entryToken !== undefined) {
-    exchange = exchangeToken(entryToken).catch(error => {
+    const token = entryToken
+    entryToken = undefined
+    await queueExchange(() => exchangeToken(token).catch(error => {
       rememberContext()
       throw error
-    }).finally(() => { exchange = undefined })
-    entryToken = undefined
+    }))
   }
   await exchange
-  if (!context) return null
+  if (!invitationContext()) return null
   return (await request('/current')).json() as Promise<InvitationView>
 }
 
@@ -149,7 +157,7 @@ export async function changeGuest(id: string, change: GuestChange): Promise<void
 }
 
 export async function leaveInvitation(): Promise<void> {
-  const close = context ? request('/session', { method: 'DELETE', keepalive: true }) : undefined
+  const close = invitationContext() ? request('/session', { method: 'DELETE', keepalive: true }) : undefined
   rememberContext()
   await close
 }

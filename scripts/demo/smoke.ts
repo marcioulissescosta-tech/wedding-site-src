@@ -240,7 +240,7 @@ export async function smoke(root: string, headed: boolean) {
       await expect(audit.getByLabel('Origem do registro')).toBeVisible()
     })
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
-      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/mural']) {
+      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/rsvp', '/mural']) {
         await page.goto(origin + route)
         await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       }
@@ -270,6 +270,30 @@ export async function smoke(root: string, headed: boolean) {
       await otherTab.goto(origin + '/evento')
       await expect(otherTab.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       await otherTab.close()
+    })
+    await step('papelaria autorizada e jornada Meu Convite → RSVP → Meu Convite', async () => {
+      await page.goto(origin)
+      await page.getByRole('navigation').getByRole('link', { name: 'Meu Convite', exact: true }).click()
+      const card = page.locator('.invitation-card')
+      await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await expect(card.locator('time')).toBeVisible()
+      await expect(card).toContainText('Salão cenográfico fictício')
+      await expect(card).toContainText('Referência fictícia sem endereço real')
+      await expect(page.getByRole('radio')).toHaveCount(0)
+      await page.getByRole('link', { name: 'Confirme sua presença' }).click()
+      await expect(page).toHaveURL(origin + '/rsvp')
+      await expect(page.getByRole('radio').first()).toBeVisible()
+      await page.getByRole('link', { name: 'Voltar ao Meu Convite' }).click()
+      await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
+      const deepLink = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await deepLink.goto(origin + '/rsvp')
+        await expect(deepLink).toHaveURL(origin + '/convite?destino=%2Frsvp')
+        await deepLink.getByLabel('Código do convite').fill(links[0].shortCode)
+        await deepLink.getByRole('button', { name: 'Acessar convite' }).click()
+        await expect(deepLink).toHaveURL(origin + '/rsvp')
+        await expect(deepLink.getByRole('heading', { name: links[0].name })).toBeVisible()
+      } finally { await deepLink.close() }
     })
     await step('evento autorizado, mapa local e responsividade de 320 a 1280 px', async () => {
       await page.goto(origin + '/evento')
@@ -314,6 +338,11 @@ export async function smoke(root: string, headed: boolean) {
       const published = await api<ContentState>(first, event)
       await api(first, event + '/unpublish', 'POST', { revision: published.revision }, 204)
       try {
+        await page.goto(origin + '/convite')
+        const card = page.locator('.invitation-card')
+        await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
+        await expect(card.locator('time')).toHaveCount(0)
+        await expect(card).not.toContainText('Salão cenográfico fictício')
         assert.deepEqual(await readCountdown(), { status: 204, timing: null })
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
         await expect(timer).toHaveCount(0)
@@ -329,6 +358,8 @@ export async function smoke(root: string, headed: boolean) {
         await idle.goto(links[0].url)
         const idleTimer = idle.getByRole('contentinfo').getByRole('timer')
         await expect(idleTimer).toBeVisible()
+        const idleCard = idle.locator('.invitation-card')
+        await expect(idleCard).toBeVisible()
         const context = await idle.evaluate(() => sessionStorage.getItem('rsvp-session-context'))
         assert(context)
         const runtime = createFixtureRuntime(state)
@@ -340,6 +371,9 @@ export async function smoke(root: string, headed: boolean) {
         await idle.clock.fastForward(15_000)
         assert.equal((await denied).status(), 404)
         await expect(idleTimer).toHaveCount(0)
+        await idle.clock.fastForward(15_000)
+        await expect(idleCard).toHaveCount(0)
+        await expect(idle.getByLabel('Código do convite')).toBeVisible()
       } finally { await idle.close() }
     })
     await step('Playlist e Dress-code independentes, restritos e carregados sob demanda', async () => {
@@ -397,12 +431,16 @@ export async function smoke(root: string, headed: boolean) {
       await page.goto(origin)
       await page.goto(links[2].url)
       await expect(page.getByRole('heading', { name: links[2].name })).toBeVisible()
+      await expect(page.getByText('Obrigado por confirmar a presença')).toBeVisible()
+      await expect(page.locator('.invitation-card time')).toHaveCount(0)
+      await page.getByRole('link', { name: 'Consultar confirmação', exact: true }).click()
       await expect(page.getByRole('radio')).toHaveCount(0)
       await expect(page.getByLabel('Nome completo do acompanhante 2')).toBeDisabled()
       await expect(page.getByText('Acompanhante Fictício Confirmado', { exact: true })).toBeVisible()
       await page.goto(origin)
       await page.goto(links[0].url)
       await expect(page.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await page.getByRole('link', { name: 'Confirme sua presença' }).click()
       await page.getByLabel('Nome completo do acompanhante 1').fill(companion)
       await page.getByRole('button', { name: 'Confirmar acompanhante 1' }).click()
       await expect(page.getByRole('listitem').filter({ hasText: companion })).toContainText('Confirmado')
@@ -412,6 +450,8 @@ export async function smoke(root: string, headed: boolean) {
         const entry = links.find(item => item.code === code)!
         await page.goto(origin)
         await page.goto(entry.url)
+        await expect(page.getByRole('heading', { name: entry.name })).toBeVisible()
+        await page.getByRole('link', { name: /Confirme sua presença|Consultar.*confirmação/ }).click()
         await expect(page.getByRole('heading', { name: entry.name })).toBeVisible()
       }
       await open('rsvp-zero')
@@ -682,9 +722,11 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(group.digest, links[0].digest)
       assert.equal(group.shortCode === links[0].shortCode, true)
       await publicPage.goto(group.url)
+      await publicPage.getByRole('link', { name: /Confirme sua presença|Consultar.*confirmação/ }).click()
       await expect(publicPage.getByRole('listitem').filter({ hasText: companion })).toContainText('Confirmado')
       const compacted = shortcuts(state, workers.site).find(entry => entry.code === 'rsvp-duas')!
       await publicPage.goto(compacted.url)
+      await publicPage.getByRole('link', { name: /Confirme sua presença|Consultar.*confirmação/ }).click()
       const survivor = publicPage.getByRole('listitem').filter({ hasText: 'Segundo Nome Fictício' })
       await expect(survivor).toContainText('Vaga 1')
       await expect(survivor).toContainText('Confirmado')
@@ -722,6 +764,7 @@ export async function smoke(root: string, headed: boolean) {
     await step('Pix substituído no navegador e suspensão isolada ao editar o valor', async () => {
       const publicPage = await (await demoContext(browser!, workers!)).newPage()
       await publicPage.goto(shortcuts(state, workers!.site)[0].url)
+      await publicPage.getByRole('link', { name: /Confirme sua presença|Consultar.*confirmação/ }).click()
       await expect(publicPage.getByRole('listitem').filter({ hasText: companion })).toContainText('Confirmado')
       const a = await adminPage(0)
       await publicPage.goto(workers!.site + '/presentes')
