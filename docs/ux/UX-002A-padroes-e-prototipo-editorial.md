@@ -208,3 +208,22 @@ Na simulação HTML v0.2, a ação **Enviar convite** abre painel contextual com
 **Pendente de decisão explícita:** optar por A ou B e definir canal de envio (copiar mensagem, WhatsApp, email, integração), possibilidade de contato do convidado e registro de envio, sem presumir que existam telefones/e-mails no D1. A ação “Enviar convite” **não significa que uma mensagem foi enviada** sem confirmação real do serviço. Permitir o envio a “Não irá” pode ser indesejado: definir política de repetição/confirmação antes da implementação.
 
 **Estado da revisão:** código funcional, SDD, autenticação, RSVP e Cloudflare inalterados. O protótipo HTML da conversa contém dados sintéticos; alteração documentada para avaliação do usuário, não aceite final de UX-002.
+
+
+## 10. Decisão de UX aprovada — envio individualizado com acesso compartilhado do grupo
+
+**Decisão do usuário:** aprovada a **Opção A**: na visão **RSVP e participantes**, cada linha de pessoa disponibiliza a ação **Enviar convite**, gerando **mensagem personalizada destinada àquela pessoa**, mas usando **o link de convite compartilhado do respectivo grupo**. Nenhuma credencial individual por convidado será criada. Esta decisão aprova o **modelo de interação e de acesso**, não a versão final de layout, o canal de envio, nem a implementação.
+
+### Regras vinculantes para o UX-002B e futura formalização no SDD
+
+1. **Identidade e grupo:** a linha exibe nome do convidado, grupo do convite, tipo (Nominal/Acompanhante), status (Pendente/Confirmado/Não irá) e ação contextual **Enviar convite**. Os dados e o grupo são obtidos da fonte autorizada, sem inferência pelo nome.
+2. **Mensagem:** gerar texto endereçado à pessoa selecionada (nome correto) e associado ao grupo. O texto contém **somente a credencial/link autorizado para aquele grupo**, jamais credencial de outro grupo. Quem abre o link ainda acessa o grupo segundo a autorização atual.
+3. **Fluxo de ação:** clicar em **Enviar convite** abre prévia de mensagem com destinatário, nome do grupo e canal de compartilhamento selecionável. Oferecer pelo menos **Copiar mensagem**, com retorno “Copiado”; não mostrar “Enviado” sem confirmação verdadeira de envio. O botão não efetua comunicação externa automaticamente.
+4. **Credencial:** a arquitetura atual apresenta link/código de grupo quando é emitido/rotacionado, mas é preciso verificar se o segredo pode ser recuperado com segurança numa visita posterior. **Não** implementar leitura inversa de hash, reexposição irrestrita do segredo ou rotação automática só para copiar uma mensagem. Se o link não estiver acessível de modo seguro, informar indisponibilidade e oferecer **fluxo explícito e auditado de reemissão/rotação do grupo**, com aviso de que o link antigo deixará de funcionar; respeitar permissões e expiração do convite.
+5. **Privacidade:** não pressupor que há email/telefone cadastrado. Não incluir identificadores pessoais em URL ou logs indevidos; preservar Authentik/Access, D1/session/RSVP e auditoria. A personalização não altera permissões ou associa a credencial a uma identidade individual.
+6. **Status individual:** diferenciar convites ainda pendentes, confirmados e “Não irá”; a ação de reenviar para alguém que recusou precisa de confirmação contextual para prevenir contato indevido, a definir na revisão do fluxo.
+7. **Canal:** permanece **em aberto** a escolha final entre copiar texto, abrir WhatsApp, email e/ou integração efetiva. Não presumir automação, armazenamento de números, entrega ou leitura.
+8. **Protótipo:** simular abertura do painel “Enviar convite para [nome]”, mensagem personalizada e aviso claro “Link compartilhado com o grupo”. Em protótipo sem credencial real, mostrar token **fictício, não utilizável**, nunca gerar URL com aparência de link real nem sugerir envio efetivo. Considerar estado de link indisponível e confirmação de reemissão.
+9. **Gate:** converter as regras aprovadas em critérios de aceite explícitos no SDD **somente após aprovação dos protótipos completos**. Qualquer mudança na política de emissão/rotatividade deverá ser formalmente aprovada no SDD antes de código.
+
+**Estado:** Opção A aprovada; UX-002B permanece em revisão. Nenhum merge, deploy, alteração de API, UI produtiva ou SDD foi autorizado por esta decisão.
