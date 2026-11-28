@@ -13,7 +13,7 @@ npm.cmd run demo:start
 
 O terminal informa as URLs em `127.0.0.1`. O Chromium abre o roteiro com links e códigos fictícios, o site e duas janelas administrativas. Use um link ou digite o código na página **Meu convite** para acessar evento, hospedagem e presentes. O mapa, o Pix, a IA e o desafio de código são simulações. Em outro terminal, use `npm.cmd run demo:status` para verificar e `npm.cmd run demo:stop` para encerrar preservando as alterações.
 
-[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md) · [Acesso por convite](docs/acesso-convites.md) · [Meu Convite e acompanhantes](docs/rsvp-lista-acompanhantes.md) · [Administração de convites](docs/admin-convites-ux.md) · [Páginas do painel](docs/admin-paginas.md)
+[Guia da demonstração](docs/homologacao-local.md) · [Checklist para Luzia e Marcio](docs/homologacao-checklist.md) · [Acesso por convite](docs/acesso-convites.md) · [Meu Convite e acompanhantes](docs/rsvp-lista-acompanhantes.md) · [Administração de convites](docs/admin-convites-ux.md) · [Páginas do painel](docs/admin-paginas.md) · [Mural de votos](docs/mural.md)
 
 ## Executar no Windows
 
@@ -92,7 +92,7 @@ npm.cmd run dev:admin
 
 `dev:admin` compila os bundles separados em `admin/dist`, inicia o Worker em `127.0.0.1:5174` e abre um Chromium isolado. O processo auxiliar gera uma chave RSA efêmera, publica só o JWKS no loopback e injeta o JWT sintético apenas nas requisições desse contexto de navegador para o Worker. Feche o Chromium para encerrar a sessão local. A opção `npm.cmd run dev:admin -- --smoke` valida o painel em modo headless e termina automaticamente. Uma aba comum sem JWT recebe `403`.
 
-O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica as migrations `0001` a `0008` ou só as pendentes. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
+O painel usa o mesmo D1 local do site público. Para usar um link fictício emitido pelo painel, inicie `npm.cmd run dev` em outro terminal e abra o link no navegador de teste. `db:migrate` aplica as migrations `0001` a `0009` ou só as pendentes. Use `npm.cmd run build:admin` para compilar isoladamente e `npm.cmd run test:admin` para testar API, assinaturas, dados e UI. Os testes do painel usam um banco descartável independente.
 
 O runbook descreve os bindings de Access, o contrato administrativo, a ordem da migration e as verificações que ainda exigem autorização em produção. [Runbook administrativo](docs/admin-access.md)
 

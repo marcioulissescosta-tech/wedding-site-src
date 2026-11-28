@@ -7,7 +7,7 @@ const pages = [
   { path: '/conteudo', label: 'Conteúdo do site', requests: [/^\/events$/, /^\/content(?:\/|$)/] },
   { path: '/convidados', label: 'Convidados', requests: [/^\/events$/, /^\/invitations$/] },
   { path: '/presentes', label: 'Presentes', requests: [/^\/events$/, /^\/gifts(?:\/|$)/] },
-  { path: '/mural', label: 'Mural', requests: [/^\/gifts\/messages$/] },
+  { path: '/mural', label: 'Mural', requests: [/^\/events$/, /^\/gifts\/messages$/] },
   { path: '/galeria', label: 'Galeria', requests: [/^\/events$/, /^\/gallery(?:\/|$)/] },
 ]
 

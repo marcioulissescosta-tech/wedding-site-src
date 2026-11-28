@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { runtime } from './helpers'
+import { fixture, runtime } from './helpers'
 import { messageFixtures } from './messages-fixtures'
 
 test('filters protected messages and moderates with confirmation using touch or keyboard', async ({ page, hasTouch }, info) => {
@@ -17,6 +17,18 @@ test('filters protected messages and moderates with confirmation using touch or 
   const row = section.getByRole('listitem').filter({ hasText: body })
   const filter = section.getByLabel('Filtrar mensagens')
   await expect(row.getByText(body)).toBeVisible()
+  const settings = page.getByRole('region', { name: 'Configuração do mural' })
+  await settings.getByLabel('Evento do mural').selectOption(fixture(info.project.name).eventId)
+  const layout = settings.getByLabel('Layout do mural')
+  await expect(layout.locator('option')).toHaveText(['Cards', 'Balões', 'Quotes'])
+  await layout.selectOption('COMIC_BUBBLES')
+  await activate(settings.getByRole('button', { name: 'Salvar rascunho' }))
+  await activate(settings.getByRole('button', { name: 'Pré-visualizar rascunho' }))
+  await expect(settings.getByRole('list', { name: 'Recados publicados' })).toHaveAttribute('data-layout', 'COMIC_BUBBLES')
+  await expect(settings.getByText('Layout publicado Cards.')).toBeVisible()
+  await activate(settings.getByRole('button', { name: 'Publicar layout', exact: true }))
+  await activate(page.getByRole('dialog', { name: 'Publicar layout do mural?' }).getByRole('button', { name: 'Confirmar' }))
+  await expect(settings.getByText('Layout publicado Balões.')).toBeVisible()
   await expect(section.getByText(privateBody)).toHaveCount(0)
   await filter.selectOption('PRIVATE')
   await expect(section.getByText(privateBody)).toBeVisible()

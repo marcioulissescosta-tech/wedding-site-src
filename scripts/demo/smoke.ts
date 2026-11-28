@@ -59,7 +59,7 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 8)
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 9)
     assert.deepEqual(await db.prepare('SELECT title,version,suggested_cents AS cents FROM gifts WHERE id = ?').bind(demoGift('breakfast')).first(),
       { title: manual, version: 2, cents: 9900 })
     assert.equal(await db.prepare('SELECT id FROM gift_item_pix WHERE gift_id = ?').bind(demoGift('breakfast')).first(), null)
@@ -106,7 +106,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0008 preserva edições e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 0007–0009 preserva edições e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -186,14 +186,14 @@ export async function smoke(root: string, headed: boolean) {
       await expect(audit.getByLabel('Origem do registro')).toBeVisible()
     })
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
-      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria']) {
+      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/mural']) {
         await page.goto(origin + route)
         await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       }
       await page.getByLabel('Código do convite').fill(` ${links[0].shortCode.replace('-', '').toLowerCase()} `)
       await page.getByRole('button', { name: 'Acessar convite' }).click()
-      await expect(page).toHaveURL(origin + '/galeria')
-      await expect(page.getByRole('button', { name: /Abrir álbum Álbum fictício público/ })).toBeVisible()
+      await expect(page).toHaveURL(origin + '/mural')
+      await expect(page.getByRole('heading', { name: 'Mural de votos' })).toBeVisible()
       assert.equal(new URL(page.url()).hash, '')
       const otherTab = await page.context().newPage()
       await otherTab.goto(links[1].url)
@@ -349,15 +349,32 @@ export async function smoke(root: string, headed: boolean) {
       receipt = await page.getByLabel('comprovante privado', { exact: true }).inputValue()
       assert.equal(receipt.length, 64)
     })
-    await step('moderação, publicação e retirada de consentimento', async () => {
+    await step('moderação, layout, curtidas e retirada de consentimento no Mural', async () => {
       await first.getByRole('link', { name: 'Mural', exact: true }).click()
       await expect(first.getByRole('heading', { level: 1, name: 'Mural' })).toBeVisible()
       const list = await api<{ items: AdminMessage[] }>(first, '/api/admin/gifts/messages?queue=1')
       const item = list.items.find(row => row.body === message)!
       assert(item)
       await api(first, '/api/admin/gifts/messages/' + item.id + '/moderation', 'POST', { action: 'APPROVE', version: item.version }, 204)
-      await page.goto(origin + '/presentes')
-      await expect(page.getByText(message)).toBeVisible()
+      const layoutRoute = '/api/admin/gifts/messages/presentation/' + MAIN_EVENT
+      await api(first, layoutRoute, 'PATCH', { version: 0, layout: 'QUOTES' }, 204)
+      await api(first, layoutRoute + '/publish', 'POST', { version: 1 }, 204)
+      await page.goto(origin + '/mural')
+      await expect(page.locator('[data-layout=QUOTES]')).toBeVisible()
+      const recado = page.getByRole('listitem').filter({ hasText: message })
+      await expect(recado).toBeVisible()
+      await recado.getByRole('button', { name: 'Curtir recado' }).click()
+      await expect(recado.getByRole('button', { name: 'Desfazer curtida' })).toHaveAttribute('aria-pressed', 'true')
+      const sameGroup = await page.context().newPage()
+      await sameGroup.goto(links[0].url)
+      await expect(sameGroup.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await sameGroup.goto(origin + '/mural')
+      const shared = sameGroup.getByRole('listitem').filter({ hasText: message })
+      await shared.getByRole('button', { name: 'Desfazer curtida' }).click()
+      await expect(shared.getByRole('button', { name: 'Curtir recado' })).toHaveAttribute('aria-pressed', 'false')
+      await page.reload()
+      await expect(recado.getByRole('button', { name: 'Curtir recado' })).toBeVisible()
+      await sameGroup.close()
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       await anonymous.goto(origin + '/privacidade')
       await anonymous.getByText('Retirar autorização de publicação', { exact: true }).click()
@@ -437,6 +454,8 @@ export async function smoke(root: string, headed: boolean) {
       await expect(publicPage.getByLabel('Nome completo do acompanhante 2')).toBeEnabled()
       const a = await adminPage(0)
       const b = await adminPage(1)
+      const presentation = await api<{publishedLayout: string}>(a, '/api/admin/gifts/messages/presentation/' + MAIN_EVENT)
+      assert.equal(presentation.publishedLayout, 'QUOTES')
       const updated = await api<AdminInvitation>(a, '/api/admin/invitations/' + editedInvitation)
       assert.equal(updated.groupName, editedGroup)
       assert.equal(updated.maxAttendees, 4)

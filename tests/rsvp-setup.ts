@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../scripts/rsvp-fixtures'
-import { seedGift } from '../scripts/gifts-fixtures'
+import { seedGift, seedGiftMessage } from '../scripts/gifts-fixtures'
 import { seedGallery } from '../scripts/gallery-fixtures'
 import { seedSiteContent, syntheticStory } from '../scripts/site-content-fixtures'
 
@@ -57,7 +57,16 @@ export default async function setup() {
       android: await browserGroup('Android'),
       ios: await browserGroup('iOS'),
     }
-    process.env.RSVP_TEST_FIXTURES = JSON.stringify(fixtures)
+    const muralGroups: Record<string, Awaited<ReturnType<typeof seedGroup>>> = {}
+    const muralEvent = await seedGroup(db, 'Mural para navegadores')
+    const muralGift = await seedGift(db, muralEvent.eventId, 'Presente fictício para mural')
+    const message = await seedGiftMessage(db, muralGift.id, 'Recado fictício <b>em texto</b>.', true)
+    const publishedAt = Date.now()
+    await db.prepare("UPDATE gift_messages SET moderation_status='APPROVED', moderated_at=?, published_at=?, moderated_by=? WHERE id=?")
+      .bind(publishedAt, publishedAt, 'a'.repeat(64), message).run()
+    for (const browser of ['chromium', 'edge', 'firefox', 'webkit', 'android', 'ios'])
+      muralGroups['mural-' + browser] = await seedGroup(db, 'Mural ' + browser, { eventId: muralEvent.eventId })
+    process.env.RSVP_TEST_FIXTURES = JSON.stringify({ ...fixtures, ...muralGroups })
     const gifts = {
       active: await seedGift(db, fixtures.active.eventId, 'Presente fictício com Pix', { pix: true }),
       closed: await seedGift(db, fixtures.giftClosed.eventId, 'Presente fictício após prazo'),

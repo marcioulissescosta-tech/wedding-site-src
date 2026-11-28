@@ -8,7 +8,7 @@ O HANDOFF-014 implementa RF-010 e CA-084 da SPEC-004 no commit 116ac68aecbcc4cc6
 | Conteúdo do site | /conteudo | CMS e publicação |
 | Convidados | /convidados | Grupos, emissão de convites, participantes, RSVP, prazo, CSV e auditoria sob demanda |
 | Presentes | /presentes | Catálogo, imagens, Pix individual, Recado para os Noivos e auditoria de presentes |
-| Mural | /mural | Mensagens, moderação e consentimento |
+| Mural | /mural | Mensagens, moderação, consentimento e configuração de layout por evento |
 | Galeria | /galeria | Álbuns, fotografias e publicação |
 | Sair | /cdn-cgi/access/logout | Encerramento pelo Cloudflare Access |
 

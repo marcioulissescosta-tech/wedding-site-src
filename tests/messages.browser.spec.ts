@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { GIFT_AI_API } from '../shared/messages'
+import { GIFT_AI_API, MURAL_API, muralLabels } from '../shared/messages'
+import { fixture } from './rsvp-fixtures'
 import { giftFixture } from './gift-fixtures'
 import { openFixture } from './rsvp-fixtures'
 
@@ -50,11 +51,63 @@ test('reviews or discards suggestions, falls back to writing, and explicitly sub
   const receipt = await page.getByLabel('comprovante privado', { exact: true }).inputValue()
   expect(receipt.length).toBe(64)
   expect(page.url().includes(receipt)).toBe(false)
+  await expect(page.getByRole('region', { name: 'Mural de votos' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ir ao mural de votos' })).toHaveCount(0)
+  await page.goto('/mural')
   const mural = page.getByRole('region', { name: 'Mural de votos' })
   await expect(mural.getByText('Votos fictícios revisados e enviados explicitamente.')).toHaveCount(0)
-  await activate(mural.getByText('Retirar autorização de publicação', { exact: true }))
-  await mural.getByLabel('Comprovante privado', { exact: true }).fill(receipt)
-  await activate(mural.getByRole('button', { name: 'Retirar autorização', exact: true }))
-  await expect(mural.getByText(/Pedido processado/)).toBeVisible()
-  await expect(mural.getByLabel('Comprovante privado', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Mensagem de votos (opcional)')).toHaveCount(0)
+  await page.goto('/privacidade')
+  await activate(page.getByText('Retirar autorização de publicação', { exact: true }))
+  await page.getByLabel('Comprovante privado', { exact: true }).fill(receipt)
+  await activate(page.getByRole('button', { name: 'Retirar autorização', exact: true }))
+  await expect(page.getByText(/Pedido processado/)).toBeVisible()
+  await expect(page.getByLabel('Comprovante privado', { exact: true })).toHaveValue('')
+})
+
+test('returns to the private wall and supports hearts, retry and the three layouts', async ({ page, hasTouch }, info) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.goto('/mural')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fmural$/)
+  const group = fixture('mural-' + info.project.name)
+  await page.goto('/convite#' + group.token)
+  await expect(page).toHaveURL(/\/mural$/)
+  const region = page.getByRole('region', { name: 'Mural de votos' })
+  const list = region.getByRole('list', { name: 'Recados publicados' })
+  await expect(list).toHaveAttribute('data-layout', 'CARDS')
+  await expect(list.getByText('Recado fictício <b>em texto</b>.', { exact: true })).toBeVisible()
+  await expect(list.locator('blockquote b')).toHaveCount(0)
+  const heart = list.getByRole('button', { name: 'Curtir recado' })
+  if (hasTouch) await heart.tap()
+  else { await heart.focus(); await page.keyboard.press('Enter') }
+  const undo = list.getByRole('button', { name: 'Desfazer curtida' })
+  await expect(undo).toHaveAttribute('aria-pressed', 'true')
+  if (!hasTouch) await expect(undo).toBeFocused()
+  await page.reload()
+  await expect(undo).toHaveAttribute('aria-pressed', 'true')
+  const failure = (route: import('@playwright/test').Route) => route.fulfill({ status: 503, json: {} })
+  await page.route('**' + MURAL_API + '/*/like', failure)
+  await undo.click()
+  await expect(region.getByRole('alert')).toContainText('atualizar a curtida')
+  await expect(undo).toHaveAttribute('aria-pressed', 'true')
+  await page.unroute('**' + MURAL_API + '/*/like', failure)
+  await undo.click()
+  await expect(heart).toHaveAttribute('aria-pressed', 'false')
+
+  for (const layout of Object.keys(muralLabels)) {
+    await page.route('**' + MURAL_API + '?*', async route => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), layout } })
+    })
+    await page.reload()
+    await expect(list).toHaveAttribute('data-layout', layout)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.unroute('**' + MURAL_API + '?*')
+  }
+  await page.route('**' + MURAL_API + '?*', failure)
+  await page.reload()
+  await expect(region.getByRole('alert')).toContainText('mural está indisponível')
+  await page.unroute('**' + MURAL_API + '?*', failure)
+  await region.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(list).toBeVisible()
 })

@@ -9,7 +9,7 @@ import { GIFTS_API, INVITED_GIFTS_API } from '../../shared/gifts'
 import { publicGiftApi, type GiftPublicEnv } from '../gifts/public'
 import { GIFT_AI_API, MURAL_API, REVOKE_API, REVOKE_PROTECTION_API } from '../../shared/messages'
 import { giftProtection } from '../gifts/abuse'
-import { mural, revokeMessage } from '../gifts/messages'
+import { mural, reactToMural, revokeMessage } from '../gifts/messages'
 import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../gifts/ai'
 import type { MessageGenerationService } from '../gifts/message-generation'
 import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
@@ -38,12 +38,13 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     if (pathname.startsWith(`${GALLERY_API}/`) || pathname.startsWith(`${INVITED_GALLERY_API}/`)) return privateResponse(await publicGallery(request, url, env))
     if (pathname === REVOKE_API) return revokeMessage(request, url, env)
     if (pathname === REVOKE_PROTECTION_API && request.method === 'GET' && !url.search) return json(giftProtection(url, env))
+    if (pathname === MURAL_API) return privateResponse(await mural(request, url, env))
+    if (pathname.startsWith(MURAL_API + '/')) return privateResponse(await reactToMural(request, url, env))
     if (pathname === GIFT_AI_API || pathname.startsWith(`${GIFTS_API}/`) || pathname.startsWith(`${INVITED_GIFTS_API}/`)) {
       try {
         const eventId = await sessionEvent(request, url, env.DB, Date.now())
         if (!eventId) return privateResponse(problem(404, 'invitation_unavailable'))
         if (pathname === GIFT_AI_API) return privateResponse(await suggestGiftMessage(request, url, env, eventId, fake))
-        if (pathname === MURAL_API) return privateResponse(await mural(request, url, env, eventId))
         if (pathname === `${GIFTS_API}/protection` && request.method === 'GET' && !url.search) return privateResponse(protectionResponse(request, url, env, fake))
         return privateResponse(await publicGiftApi(request, url, env, eventId))
       } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }

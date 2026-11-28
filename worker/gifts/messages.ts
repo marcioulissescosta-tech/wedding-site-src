@@ -1,7 +1,10 @@
-import { isMessageReceipt, type MuralEntry } from '../../shared/messages'
+import { MURAL_API, isMessageReceipt, type MuralEntry, type MuralLayout } from '../../shared/messages'
+import { isOpaqueId } from '../../shared/rsvp'
 import { json, problem } from '../public/responses'
+import { readSession } from '../public/rsvp/api'
+import { authorizedSession } from '../public/rsvp/repository'
 import { tokenHash } from '../public/rsvp/security'
-import { exactFields, readJson } from '../public/rsvp/validation'
+import { emptyBody, exactFields, readJson } from '../public/rsvp/validation'
 import { checkGiftAbuse } from './abuse'
 import type { GiftPublicEnv } from './public'
 import { loopback, publicGift, retainedEvent } from './storage'
@@ -9,21 +12,85 @@ import { loopback, publicGift, retainedEvent } from './storage'
 export const messageRelations = `FROM gift_messages m JOIN gift_contributions c ON c.id = m.gift_contribution_id
   JOIN gifts g ON g.id = c.gift_id JOIN events e ON e.id = g.event_id`
 
-export async function mural(request: Request, url: URL, env: GiftPublicEnv, eventId: string) {
+export const eligibleMural = `${publicGift}
+  AND length(trim(m.body, char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0
+  AND m.moderation_status = 'APPROVED' AND m.publication_consent_at IS NOT NULL
+  AND m.consent_revoked_at IS NULL AND m.published_at BETWEEN m.publication_consent_at AND ?1`
+export const muralProjection = `m.id, m.body, upper(substr(c.sender_name, 1, 1)) || '.' AS author,
+  (SELECT count(*) FROM mural_reactions r WHERE r.message_id = m.id) AS likes`
+const scoped = `${messageRelations} JOIN auth a ON a.event_id = g.event_id WHERE ${eligibleMural.replaceAll('?1', '?3')}`
+const auth = `WITH auth AS (${authorizedSession})`
+const unavailable = () => problem(404, 'invitation_unavailable')
+const enabled = (url: URL, env: GiftPublicEnv) => loopback(url) || (url.protocol === 'https:'
+  && env.GIFT_PUBLIC_ORIGIN === url.origin && env.GIFT_MURAL_LIVE_ENABLED === 'true')
+
+export async function mural(request: Request, url: URL, env: GiftPublicEnv) {
   if (request.method !== 'GET') return problem(405, 'method_not_allowed', { Allow: 'GET' })
   const skip = url.searchParams.get('offset') ?? '0'
   if (!/^\d{1,5}$/.test(skip) || Number(skip) > 10000 || url.searchParams.size !== Number(url.searchParams.has('offset')))
     return problem(400, 'invalid_input')
-  if (!loopback(url) && (url.protocol !== 'https:' || env.GIFT_PUBLIC_ORIGIN !== url.origin || env.GIFT_MURAL_LIVE_ENABLED !== 'true'))
-    return json({ items: [], hasMore: false })
   try {
-    const { results } = await env.DB.prepare(`SELECT m.body, upper(substr(c.sender_name, 1, 1)) || '.' AS author
-      ${messageRelations} WHERE ${publicGift} AND g.event_id = ?3 AND m.moderation_status = 'APPROVED'
-      AND m.publication_consent_at IS NOT NULL AND m.consent_revoked_at IS NULL
-      AND m.published_at >= m.publication_consent_at AND m.published_at <= ?1
-      ORDER BY m.published_at DESC, m.id LIMIT 25 OFFSET ?2`)
-      .bind(Date.now(), Number(skip), eventId).all<MuralEntry>()
-    return json({ items: results.slice(0, 24), hasMore: results.length > 24 }, 200, { 'X-Robots-Tag': 'noindex, nofollow, noarchive' })
+    const session = await readSession(request, url)
+    if (!session) return unavailable()
+    const now = Date.now()
+    const { results } = await env.DB.prepare(`${auth}, page AS (
+      SELECT ${muralProjection}, EXISTS (SELECT 1 FROM mural_reactions r
+        WHERE r.message_id = m.id AND r.invitation_id = a.id) AS likedByInvitation, m.published_at
+      ${scoped} AND ?5 = 1 ORDER BY m.published_at DESC, m.id LIMIT 25 OFFSET ?4
+      ) SELECT page.id, page.body, page.author, page.likes, page.likedByInvitation,
+        CASE WHEN ?5 = 1 THEN coalesce(s.published_layout, 'CARDS') ELSE 'CARDS' END AS layout
+      FROM auth a LEFT JOIN mural_presentation s ON s.event_id = a.event_id AND ?5 = 1 LEFT JOIN page ON 1 = 1
+      ORDER BY page.published_at DESC, page.id`)
+      .bind(session.context, session.hash, now, Number(skip), Number(enabled(url, env)))
+      .all<Omit<MuralEntry, 'likedByInvitation'> & { layout: MuralLayout; likedByInvitation: number }>()
+    if (!results.length) return unavailable()
+    const items = results[0].id ? results.slice(0, 24).map(({ id, body, author, likes, likedByInvitation }) =>
+      ({ id, body, author, likes, likedByInvitation: Boolean(likedByInvitation) })) : []
+    return json({ layout: results[0].layout, items, hasMore: results.length > 24 })
+  } catch { return problem(503, 'temporarily_unavailable') }
+}
+
+export async function reactToMural(request: Request, url: URL, env: GiftPublicEnv) {
+  const [id, action, ...extra] = url.pathname.slice(MURAL_API.length + 1).split('/')
+  if (!isOpaqueId(id) || action !== 'like' || extra.length || !enabled(url, env)) return unavailable()
+  if (request.method !== 'POST' && request.method !== 'DELETE') return problem(405, 'method_not_allowed', { Allow: 'POST, DELETE' })
+  if (request.headers.get('origin') !== url.origin) return problem(403, 'request_denied')
+  if (url.search || !await emptyBody(request)) return problem(400, 'invalid_input')
+  try {
+    const session = await readSession(request, url)
+    if (!session) return unavailable()
+    const { DB: db } = env
+    const now = Date.now()
+    const eligible = `SELECT a.id AS invitation_id, g.event_id, m.id AS message_id ${scoped} AND m.id = ?4`
+    const key = [session.context, session.hash, now, id] as const
+    const target = await db.prepare(`${auth} ${eligible}`).bind(...key).first<{ invitation_id: string }>()
+    if (!target) return unavailable()
+    if (!loopback(url)) {
+      if (!env.GIFT_RATE_LIMIT) return problem(503, 'temporarily_unavailable')
+      const limited = await env.GIFT_RATE_LIMIT.limit({ key: await tokenHash('mural\n' + target.invitation_id) })
+      if (!limited.success) return problem(429, 'rate_limited')
+    }
+    const limit = await db.prepare(`INSERT INTO mural_reaction_limits(invitation_id, window_start, hits) VALUES (?1, ?2, 1)
+      ON CONFLICT(invitation_id) DO UPDATE SET hits = CASE WHEN window_start < excluded.window_start THEN 1 ELSE hits + 1 END,
+      window_start = max(window_start, excluded.window_start)
+      WHERE window_start < excluded.window_start OR hits < 60 RETURNING hits`)
+      .bind(target.invitation_id, Math.floor(now / 60_000)).first()
+    if (!limit) return problem(429, 'rate_limited')
+    const mutation = request.method === 'POST'
+      ? `${auth}, eligible AS (${eligible}) INSERT INTO mural_reactions(event_id,message_id,invitation_id,created_at)
+        SELECT event_id,message_id,invitation_id,?3 FROM eligible WHERE 1 ON CONFLICT(message_id,invitation_id) DO NOTHING`
+      : `${auth} DELETE FROM mural_reactions WHERE (invitation_id,event_id,message_id) IN (${eligible})`
+    // Revalidate eligibility and invitation in the transaction, including no-op mutations.
+    const current = [session.context, session.hash, Date.now(), id] as const
+    const [, state] = await db.batch<{ likes: number; likedByInvitation: number }>([
+      db.prepare(mutation).bind(...current),
+      db.prepare(`${auth}, eligible AS (${eligible})
+        SELECT (SELECT count(*) FROM mural_reactions r WHERE r.message_id = x.message_id) AS likes,
+          EXISTS (SELECT 1 FROM mural_reactions r WHERE r.message_id = x.message_id AND r.invitation_id = x.invitation_id) AS likedByInvitation
+        FROM eligible x`).bind(...current),
+    ])
+    const row = state.results[0]
+    return row ? json({ likes: row.likes, likedByInvitation: Boolean(row.likedByInvitation) }) : unavailable()
   } catch { return problem(503, 'temporarily_unavailable') }
 }
 

@@ -5,7 +5,7 @@ import type { MessageInput } from '../../shared/messages'
 import { invitationContext, invitationFetch } from '../rsvp/client'
 import { giftChallenge } from './challenge'
 import { fetchGift } from './client'
-import { GiftMural, MessageComposer } from './Messages'
+import { MessageComposer } from './Messages'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messages: Record<string, string> = {
@@ -131,7 +131,7 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
     {saved && !adding ? <>
       <p role="status"><strong>{saved.message ? 'Declaração e mensagem registradas.' : 'Declaração registrada.'}</strong> O recebimento do Pix não foi confirmado.</p>
       {saved.receipt && <>
-        <p>Guarde o comprovante em local privado. Ele permite <a href="#retirar-autorizacao">retirar a autorização no mural</a>.</p>
+        <p>Copie e guarde o comprovante em local privado antes de sair desta tela. Use-o para <a href="/privacidade#retirar-autorizacao">retirar a autorização no mural</a>.</p>
         <CopyValue id="gift-receipt" label="comprovante privado" value={saved.receipt} />
       </>}
       {!saved.message && <button className="rsvp-button" onClick={() => setAdding(true)}>Adicionar mensagem a esta declaração</button>}
@@ -244,5 +244,5 @@ function GiftCatalog() {
 }
 
 export function GiftsPanel() {
-  return <div className="gift-stack"><p><a href="#mural">Ir ao mural de votos</a></p><GiftCatalog /><GiftMural /></div>
+  return <div className="gift-stack"><GiftCatalog /></div>
 }

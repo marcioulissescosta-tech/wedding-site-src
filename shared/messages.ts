@@ -14,7 +14,13 @@ export type MessageTone = keyof typeof messageTones
 export const messageStates = ['PRIVATE', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'UNPUBLISHED'] as const
 export type MessageState = typeof messageStates[number]
 export interface MessageInput { body: string; consent: boolean; mode: 'MANUAL' | 'AI_ASSISTED' }
-export interface MuralEntry { body: string; author: string }
+export const muralLabels = { CARDS: 'Cards', COMIC_BUBBLES: 'Balões', QUOTES: 'Quotes' } as const
+export type MuralLayout = keyof typeof muralLabels
+export const isMuralLayout = (value: unknown): value is MuralLayout => typeof value === 'string' && Object.hasOwn(muralLabels, value)
+export interface MuralReaction { likes: number; likedByInvitation: boolean }
+export interface MuralEntry extends MuralReaction { id: string; body: string; author: string }
+export interface MuralPage { items: MuralEntry[]; hasMore: boolean; layout: MuralLayout }
+export interface MuralPresentation { draftLayout: MuralLayout; publishedLayout: MuralLayout; version: number; publishedAt: number | null }
 export interface AdminMessage extends MessageInput {
   id: string
   title: string

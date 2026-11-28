@@ -4,6 +4,7 @@ import { SiteLink } from './SiteLayout'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
+import { Mural } from './Mural'
 import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
 import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
@@ -190,6 +191,7 @@ export const pages = {
   '/hospedagem': LodgingPage,
   '/galeria': GalleryPage,
   '/presentes': GiftsPage,
+  '/mural': () => <Page title="Mural"><Mural /></Page>,
   '/privacidade': PrivacyPage,
   '/convite': InvitationPage,
 } satisfies Record<PublicPath, () => ReactNode>

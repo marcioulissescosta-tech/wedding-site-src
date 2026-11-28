@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { GiftProtection } from '../../shared/gifts'
-import { GIFT_AI_API, MESSAGE_LIMIT, MURAL_API, REVOKE_API, REVOKE_PROTECTION_API, isMessageReceipt, messageTones, type MessageInput, type MessageTone, type MuralEntry } from '../../shared/messages'
+import { GIFT_AI_API, MESSAGE_LIMIT, REVOKE_API, REVOKE_PROTECTION_API, isMessageReceipt, messageTones, type MessageInput, type MessageTone } from '../../shared/messages'
 import { giftChallenge } from './challenge'
 import { fetchGift } from './client'
 
@@ -73,53 +73,7 @@ export function MessageComposer({ value, onChange, giftId, protection, setGenera
   </div>
 }
 
-export function GiftMural() {
-  const [offset, setOffset] = useState(0)
-  const [list, setList] = useState<{ items: MuralEntry[]; hasMore: boolean }>()
-  const [failed, setFailed] = useState(false)
-  const [revision, reload] = useState(0)
-  useEffect(() => {
-    let active = true
-    let latest = 0
-    const refresh = () => {
-      const sequence = ++latest
-      void fetchGift<{ items: MuralEntry[]; hasMore: boolean }>(`${MURAL_API}?offset=${offset}`).then(
-        items => { if (active && latest === sequence) { setList(items); setFailed(false) } },
-        () => { if (active && latest === sequence) { setList(undefined); setFailed(true) } })
-    }
-    const reset = () => { setList(undefined); refresh() }
-    const timer = window.setInterval(refresh, 15_000)
-    window.addEventListener('pageshow', reset)
-    window.addEventListener('pagehide', clear)
-    document.addEventListener('visibilitychange', onVisibility)
-    function clear() { latest++; setList(undefined) }
-    function onVisibility() { if (document.hidden) clear(); else reset() }
-    refresh()
-    return () => {
-      active = false
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('pageshow', reset)
-      window.removeEventListener('pagehide', clear)
-    }
-  }, [offset, revision])
-
-  return <section id="mural" className="content-panel gift-form" aria-labelledby="mural-title">
-    <h2 id="mural-title">Mural de votos</h2>
-    {failed ? <p role="status">O mural está indisponível no momento.</p>
-      : !list ? <p role="status">Carregando mural…</p>
-        : !list.items.length ? <p>Nenhuma mensagem publicada nesta página.</p>
-          : <ul className="mural-list">{list.items.map(({ body, author }, index) =>
-            <li key={index}><blockquote className="message-body">{body}</blockquote><p>{author}</p></li>)}</ul>}
-    {(offset > 0 || list?.hasMore) && <div className="gift-pagination">
-      <button type="button" className="rsvp-button" disabled={!offset} onClick={() => { setList(undefined); setOffset(offset - 24) }}>Anterior no mural</button>
-      <button type="button" className="rsvp-button" disabled={!list?.hasMore || offset + 24 > 10000} onClick={() => { setList(undefined); setOffset(offset + 24) }}>Próxima no mural</button>
-    </div>}
-    <Revocation changed={() => { setList(undefined); reload(value => value + 1) }} />
-  </section>
-}
-
-export function Revocation({ changed }: { changed?: () => void }) {
+export function Revocation() {
   const [receipt, setReceipt] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -137,7 +91,6 @@ export function Revocation({ changed }: { changed?: () => void }) {
       await fetchGift(REVOKE_API, { receipt: value, challenge })
       setReceipt('')
       setFeedback('Pedido processado. Se o comprovante correspondia a uma autorização, ela foi retirada.')
-      changed?.()
     } catch { setFeedback('A retirada está indisponível no momento. Guarde o comprovante para tentar novamente.') }
     finally { setBusy(false) }
   }

@@ -37,7 +37,7 @@ function AdminPage({ path }: { path: AdminPagePath }) {
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>()
   const [modal, setModal] = useState<Modal>()
   const busy = useRef(false)
-  const needsEvents = path !== '/resumo' && path !== '/mural'
+  const needsEvents = path !== '/resumo'
   const events = useQuery<EventOption[]>(needsEvents ? '/events' : undefined, revision)
 
   function runScoped(reviseScope: typeof revise): Run { return async (task, success) => {
@@ -63,7 +63,7 @@ function AdminPage({ path }: { path: AdminPagePath }) {
     {path === '/convidados' && <GuestsPage events={events} inviteRevision={inviteRevision} runInvitation={runInvitation}
       showLink={showLink} {...operations} />}
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
-    {path === '/mural' && <MessagesAdmin {...operations} />}
+    {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} />}
     {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} />}
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>

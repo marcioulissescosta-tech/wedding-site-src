@@ -29,7 +29,7 @@ test('allows only the home and technical entry and privacy pages anonymously', a
     expect(response.headers()['content-type']).toContain('text/html')
   }
   const auth = await sessionHeaders(fixture('active').token)
-  for (const path of ['/nossa-historia', '/evento', '/hospedagem', '/presentes', '/galeria']) {
+  for (const path of ['/nossa-historia', '/evento', '/hospedagem', '/presentes', '/galeria', '/mural']) {
     const blocked = await request.get(path + '?ignored=https://external.invalid', { maxRedirects: 0 })
     expect(blocked.status()).toBe(302)
     expect(blocked.headers().location).toBe('/convite?destino=' + encodeURIComponent(path))
@@ -53,7 +53,7 @@ test('denies future pages, endpoints and media even when present in static asset
     ASSETS: { async fetch() { assetReads++; return new Response('PRIVATE TEST ASSET') } },
     DB: { prepare() { throw new Error('unexpected D1 read') }, async batch() { throw new Error('unexpected D1 batch') } },
   }
-  for (const pathname of ['/nova-historia', '/nova-historia.html', '/api/futuro', '/visual/foto-privada.webp', '/assets/index-aBcD1234.js', '/site-assets/foto-aBcD1234.webp', '/index.html', '/mural']) {
+  for (const pathname of ['/nova-historia', '/nova-historia.html', '/api/futuro', '/visual/foto-privada.webp', '/assets/index-aBcD1234.js', '/site-assets/foto-aBcD1234.webp', '/index.html', '/mural.html']) {
     const response = await worker.fetch(new Request('http://127.0.0.1:4173' + pathname), env)
     expect(response.status).toBe(404)
     expect((await request.get(pathname)).status()).toBe(404)
