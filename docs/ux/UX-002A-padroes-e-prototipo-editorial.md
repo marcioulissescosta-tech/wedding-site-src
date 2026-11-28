@@ -344,3 +344,37 @@ Protótipo independente **Convidados/Galeria v0.3** atualizado com navegação p
 - No editor final, confirmar navegação com alterações não salvas e retorno de foco, estados de API e comportamento de rascunho/publicação para presentes existentes.
 
 **Limites de aprovação:** este feedback aprova a **direção da jornada e posição dos controles**, não aprova a aparência final, APIs de reordenação, mudanças em Pix ou autorização de código. A implementação real permanece bloqueada até protótipos completos e revisão do SDD. Sem PR/merge/deploy.
+
+
+## 14. UX-002C v0.3 — Recados aos noivos: conteúdo e moderação no centro
+
+**Feedback explícito do usuário:** substituir definitivamente a terminologia administrativa **“Declarações”** por **“Recados”** ou preferencialmente **“Recados aos noivos”** nas áreas e componentes editoriais. A antiga seção “Declarações e relatórios” estava centrada no registro/identificação de contribuição, mas a principal tarefa do administrador é **ler e moderar o recado deixado pela pessoa**.
+
+**Regra de conteúdo e hierarquia visual aprovada:** apresentar nesta ordem:
+1. **Recado**: texto completo, em destaque, ocupando a maior largura; não começar por pessoa, presente nem metadados.
+2. **Identificação da pessoa**: remetente associado ao registro, sem presumir identidade verificada quando for texto livre.
+3. **Data** do registro.
+4. **Presente** associado.
+5. **Ações de moderação** em coluna/rodapé contextual adjacente: Publicar, Rejeitar, Despublicar e Revisar conforme permissões e estado.
+
+**Modelo proposto:**
+```text
+Administração > Presentes > [Catálogo de presentes] [Recados aos noivos]
+Recados aos noivos
+[Buscar recado, pessoa ou presente...]
+[Fila de moderação] [Todos] [Pendentes] [Aprovados] [Rejeitados] [Privados] [Despublicados]
+
+RECADO                                 IDENTIFICAÇÃO  DATA        PRESENTE       AÇÕES
+“Que esta nova etapa seja ...”         Ana S.         14/10/26    Jantar...      [Publicar] [Rejeitar] [Revisar]
+Aguardando moderação
+“Desejamos muitas felicidades ...”     Bruno O.       15/10/26    Passeio...     [Despublicar] [Revisar]
+Aprovado
+```
+
+**Comportamento de moderação vinculado ao domínio existente:** o usuário pode moderar na tela Recados aos noivos, mas isso deve agir **sobre o mesmo objeto de mensagem e o mesmo estado** que a atual moderação do Mural, não em um segundo conjunto de dados nem em um registro de pagamento. O modelo vigente em `shared/messages.ts` usa `PRIVATE`, `PENDING_REVIEW`, `APPROVED`, `REJECTED` e `UNPUBLISHED`, com consentimento e possibilidade de revogação. Só permitir aprovação de conteúdo `PENDING_REVIEW` com consentimento válido e sem retirada; o conteúdo `PRIVATE` nunca deve ser publicado por decisão unilateral. Aprovar ou despublicar exige confirmação e auditoria no produto real. Ações visualmente disponíveis dependem do estado.
+
+**Diferenciar semântica:** `GiftContributionRow` em `shared/gifts.ts` descreve a **declaração de contribuição** e não necessariamente contém o texto do recado; `AdminMessage` em `shared/messages.ts` descreve a **mensagem moderável**, com `body`, `sender`, `createdAt`, `status` e `consent`. **Não renomear o dado contábil de contribuição na API nem criar uma relação implícita.** Se for necessário mostrar o presente associado ao recado na mesma listagem, verificar qual relacionamento ou endpoint já existe e especificar qualquer extensão no SDD. No protótipo, esses campos são **dados sintéticos associados apenas para demonstrar layout**.
+
+**Navegação ainda a harmonizar:** a moderação continua também visível no protótipo de Mural para preservar as jornadas pré-existentes. Antes de finalizar a arquitetura da informação, decidir se a moderação de mensagens deve ficar **exclusivamente** em Presentes > Recados aos noivos, ser um único painel compartilhado alcançável por dois caminhos ou permanecer em Mural. Não criar dois processos divergentes.
+
+**Alteração entregue no HTML local v0.3:** subárea renomeada, painel prioriza texto, identificação, data, presente e ações; filtros de status horizontais com contagem; botões para moderação condicional na lista, com confirmação simulada. A base local de mensagens é compartilhada entre Recados e Mural; nenhuma ação real é executada. O HTML passou em `node --check`, **sem validação visual automatizada**. Prototipagem ainda em revisão, sem alteração de SDD, código produtivo, PR, merge ou deploy.
