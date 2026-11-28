@@ -94,3 +94,102 @@ Esta primeira iteração é uma **auditoria heurística de código e arquitetura
 **Agora:** revisar e aprovar/ajustar este diagnóstico inicial; confirmar prioridades e escopo das jornadas. **Depois:** UX-002 deverá produzir protótipos/wireframes e proposta objetiva de IA/design system, para aprovação antes de abrir handoff de código.
 
 **Restrições desta branch:** documento exclusivamente. **Sem alteração em SRC funcional, sem PR/merge/deploy, sem Cloudflare remota e sem mudança do SDD.** Qualquer mudança em limites de negócio, APIs ou esquema requer decisão explícita no SDD e teste de regressão.
+
+
+## 8. Decisão de processo — Contrato de Experiência antes do SDD e do Codex (28/11/2026)
+
+**Contexto do usuário:** a aceitação formal de requisitos funcionais não impediu que componentes fossem desenvolvidos literalmente, porém sem um modelo explícito de navegabilidade, posição dos elementos, edição de dados e ações. A solução é tornar **o desenho de interação uma entrada obrigatória para especificação e desenvolvimento**; requisitos de backend e testes automatizados continuam necessários, mas não substituem essa camada.
+
+**Ordem obrigatória dos próximos ciclos:**
+
+```text
+Auditoria UX-001 + mapa de jornadas
+    ↓
+UX-002A: padrões de navegação, layout, formulários e ações
+    ↓
+UX-002B: wireframes de cada tela + fluxos de estados + protótipos navegáveis
+    ↓
+Avaliação do usuário, walkthrough e revisões dos protótipos
+    ↓ APROVAÇÃO EXPLÍCITA DO MODELO
+Registro das decisões de UX no SDD (fluxos + critérios + imagens/links versionados)
+    ↓ APROVAÇÃO DO SDD ATUALIZADO
+HANDOFF do Codex referenciando versão exata do SDD e protótipos aprovados
+    ↓
+Implementação fiel (com revisão visual periódica e aceite em desktop/mobile)
+    ↓
+Homologação UX + regressão técnica → aprovação de merge / deploy separada
+```
+
+**Regra de bloqueio:** **não autorizar mudanças funcionais de UI via Codex sem protótipos e especificação de comportamento aprovados** para as jornadas afetadas. Não autorizar aprovação de UI baseada somente em typecheck, lint e Playwright funcional. Se houver incompatibilidade entre código, SDD e protótipo, **interromper a mudança e solicitar decisão**, sem improvisar layout ou comportamento. O protótipo é fonte de referência visual/interacional e o SDD é fonte formal dos critérios; o handoff deve referenciar **ambos por commit/versão imutável**. Ajustes cosméticos sem impacto de jornada podem seguir processo reduzido definido previamente.
+
+### 8.1 Padrão obrigatório de navegabilidade (documentar e prototipar)
+
+- **Mapa de navegação** separado para convidados e administração, com hierarquia de áreas, subáreas e objetos. Rotas, nomes, títulos, contexto atual, ação de voltar, menu ativo e breadcrumbs quando aplicáveis. Evitar áreas importantes escondidas em dropdown genérico sem indicação da estrutura.
+- **Tarefas orientadas ao objeto:** consulta/lista → detalhe → ação; fluxos de múltiplas etapas devem indicar progresso, possibilidade de voltar, preservação e validação dos dados. O usuário deve saber **onde está, o que está fazendo, o que mudou e qual próximo passo**.
+- **Transição de contexto:** comportamento ao mudar evento, seção, aba, filtro ou página com alterações pendentes; confirmação de descarte, retorno do foco, preservação/restauração de posição e filtros, paginação e URLs compartilháveis quando não contiverem informação sensível.
+- **Convidados:** priorizar menu compacto, orientação progressiva e uma tarefa de cada vez em dispositivos móveis. **Admin:** navegação persistente por função, subnavegação contextual e produtividade em desktop sem tornar tarefas inviáveis no celular.
+- **Estados completos de página:** inicial, carregando, vazio, erro, sem permissão, dados desatualizados, em edição, salvo, publicado, despublicado, aprovação pendente e sucesso. Não depender somente de toast transitório.
+
+### 8.2 Padrão obrigatório de disposição dos elementos
+
+Para **cada tipo de página**, apresentar modelo de layout em desktop, tablet e mobile, descrevendo:
+
+1. Cabeçalho/identidade e menu principal; título e contexto atual (por exemplo, evento e seção); área de notificações e status.
+2. **Barra de ações de página** posicionada de maneira consistente (por padrão, junto ao título ou imediatamente acima da lista). Diferenciar **ação primária**, ações secundárias e ações perigosas; não repetir controles sem necessidade.
+3. **Ferramentas da lista** (busca, filtros, totalizadores, seleção, paginação) agrupadas acima da coleção; conteúdo em linhas ou cards conforme tarefa, não em formulários abertos para todos os registros.
+4. **Detalhe/edição** apresentado somente após solicitação (drawer, modal ou página de detalhe, a decidir por caso) com rótulo, ajuda, validação e ações estáveis. Não usar `fieldset`/accordion como estratégia genérica para catálogos grandes.
+5. **Informações secundárias** (ajuda, auditoria, opções avançadas) em regiões progressivas ou subáreas, sem competir com a tarefa primária.
+6. Densidade responsiva, tamanhos mínimos de alvo de toque, ordem de tabulação, foco, rolagem, cabeçalhos fixos apenas se não ocultarem conteúdo, estados vazios e hierarquia tipográfica; contraste e zoom devem ser testados na interface renderizada.
+
+**Posicionamento não pode ser deixado implícito:** cada wireframe deve indicar onde ficam navegação, filtros, lista, CTA principal, edição, cancelar/salvar, confirmação, mensagens e mudanças de status.
+
+### 8.3 Padrão obrigatório de CRUD e edição de dados
+
+- **Modo leitura versus modo edição** visivelmente distintos. Em listas volumosas, por padrão **somente a linha resumida**; editar um item por vez ou lote explicitamente escolhido.
+- Novo item: `Adicionar` abre formulário contextual; campos obrigatórios, formato, ajuda, validação inline, erro associado ao campo e foco previsível.
+- `Salvar rascunho` persiste dados sem publicar. `Pré-visualizar` mostra exatamente o que será exposto, com versão e origem. `Aprovar/Publicar` deve ser ação separada, com indicação clara do alcance. `Despublicar`, `Retirar` e `Excluir` têm resultados distintos e avisos específicos.
+- **Mudanças não salvas**: indicador persistente, ação explícita de cancelar/descartar, confirmação ao navegar; em caso de conflito otimista, comparar e recuperar sem sobrescrever silenciosamente.
+- **Escala:** busca/filtros, ordenação, paginação/virtualização e/ou importação onde especificados, com confirmação de lote e preservação de IDs. No caso Playlist, o limite atual **8×8** é incompatível com centenas de músicas; alteração de limite é **decisão funcional e de contrato D1/API** a ser aprovada em SDD, não mera correção CSS.
+- Preservar a trilha de auditoria, validações de backend, segredos, consentimento, aprovação e segregação de acesso. Não representar uma operação incompleta como concluída.
+
+### 8.4 Padrão obrigatório de ações: posição e comportamento
+
+| Ação | Posição padrão proposta | Comportamento mínimo a prototipar |
+|---|---|---|
+| Criar/adicionar | Barra de ações da área/lista, posição consistente, destaque primário | Abre editor com contexto, sem expor todos os campos da lista |
+| Buscar/filtrar | Imediatamente acima da coleção | Atualiza resultados, contagem e estado vazio; preservar filtro ao voltar |
+| Editar | Menu contextual da linha/detalhe, alvo inequívoco | Abre edição do registro correto e mantém contexto |
+| Salvar | Rodapé do editor, posição fixa visualmente quando útil e acessível | Validar, persistir, indicar sucesso/erro; sem publicar automaticamente |
+| Cancelar | Próximo de Salvar | Descartar somente mediante confirmação quando houver alterações |
+| Pré-visualizar | Barra editorial contextual | Mostrar snapshot/revisão específica, sem publicação |
+| Publicar/aprovar | Barra editorial contextual, ação distinta de Salvar | Exigir confirmação explícita e indicar público afetado |
+| Despublicar/rejeitar/retirar/excluir | Área de ações secundárias/perigosas do objeto | Estilo perigoso, confirmação proporcional e explicação das consequências |
+| Reordenar | Ao lado do item e/ou modo de ordenação dedicado | Teclado e toque; deixar claro se ordem é rascunho e quando será publicada |
+| Voltar/fechar | Cabeçalho do detalhe/editor | Retornar à origem mantendo filtros/foco/rolagem; proteger mudanças não salvas |
+| Tentar novamente | Dentro do estado de falha, junto ao objeto | Retry idempotente e feedback, sem duplicar transações |
+
+**Essas posições são a proposta inicial para UX-002, não uma decisão visual final.** Caso algum domínio necessite exceção, documentar a razão e obter aprovação no protótipo. Definir também ordem dos botões (Salvar/Cancelar), ícones + rótulos, estados desabilitados, loading, teclas Escape/Enter, confirmação e permissões.
+
+### 8.5 Entregáveis obrigatórios do UX-002
+
+- **Mapa navegável do site público e da administração** (sitemap/arquitetura de informação) com nome e agrupamento das áreas.
+- **Biblioteca de padrões de interface** documentando layouts de página, cabeçalhos, subnavegação, listas/tabelas, paginação, formulários, editores, drawers/modais, ações primárias/segundárias/perigosas, estados, feedback e acessibilidade.
+- **Wireframes de baixa fidelidade** para todas as nove rotas públicas e seis entradas administrativas, incluindo estados principais (lista, vazio, erro e edição). Em páginas complexas, subfluxos e componentes merecem wireframes específicos.
+- **Protótipos navegáveis de fidelidade suficiente para avaliar comportamento** das jornadas críticas: Playlist com >100 itens fictícios, Dress-code, grupo/convite e RSVP, presentes e PIX, galeria e upload, moderação, retirada. Precisam demonstrar **interação e estados**, não somente imagens bonitas.
+- **Comparativo antes/depois** das telas problemáticas, com comportamento de navegação, posição dos elementos e razão da decisão.
+- **Matriz tela → componente → ação → estado → resultado → teste**. Cada ação deve ter localização, rótulo, permissão, validação, resultado esperado, fallback e efeito em publicação/auditoria.
+- **Versões desktop (mín. 1280px), tablet (aprox. 768px) e mobile (320–390px)** com diferenciações explícitas. Protótipos devem permitir avaliar com teclado e foco quando viável e devem ser complementados por checklist acessível.
+- **Revisão iterativa com o usuário**: apresentar os protótipos para inspeção e solicitações de ajuste. Alterações de UX voltam ao protótipo antes de mudar o SDD. Publicar registro de aprovação por tela/jornada e versão.
+- **Guia de implementação para Codex**, incluindo componentes reutilizáveis, estados, posicionamento, interações, critérios visuais e capturas/wireframes aprovados, e os aspectos intocáveis (autorização, consentimento, revision, privacidade, fluxo Pix).
+- **Testes de aceitação visuais e comportamentais**: screenshots em breakpoints acordados, verificações de estados, caminhada de tarefas completas, foco/teclado, sem regressão de CSS e de funcionalidades. Playwright é auxiliar; aceitação UX requer comparação visual e tarefa.
+
+### 8.6 Critérios de aceite e checkpoints do processo
+
+- **Gate A — UX-001 aceito:** inventário e problemas revistos; prioridades e fluxos críticos aprovados.
+- **Gate B — Protótipos aceitos (UX-002):** cada tela principal e jornada crítica tem modelos desktop/mobile; cada ação possui localização e comportamento; estados vazios/erro/progresso/confirmação; simulação navegável; divergências e exceções anotadas.
+- **Gate C — SDD aceito:** decisões do Gate B incorporadas em requisitos explícitos com links/imagens versionados e critérios verificáveis. Atualização passa por revisão formal no repositório de SDD.
+- **Gate D — Handoff Codex:** checklist exige referência imutável do SDD e protótipo aprovado, mapa de componentes, restrições de negócio e critérios de UI; Codex não decide por conta própria padrões visuais ou fluxos sem referência.
+- **Gate E — Revisão da implementação:** comparar visualmente tela por tela com protótipo; apresentar capturas e resultados de jornada com dados sintéticos; apontar qualquer desvio e corrigir antes do aceite técnico/merge; validar mobile e desktop.
+- **Gate F — Deploy:** autorização separada, com critérios operacionais e privacidade atendidos. Merge de código não implica deploy.
+
+**Situação desta adição:** registrada como **requisito de processo solicitado pelo usuário** e **proposta detalhada de padrões**; as escolhas específicas de layout, posição de botões e protótipos ainda requerem elaboração e validação no UX-002. Nenhum protótipo foi implicitamente aprovado por esta atualização.
