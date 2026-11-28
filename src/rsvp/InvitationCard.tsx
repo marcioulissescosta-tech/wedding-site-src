@@ -1,7 +1,6 @@
 import type { InvitationView } from '../../shared/rsvp'
-import { INVITED_CONTENT_API, type SiteContent } from '../../shared/siteContent'
+import type { EventDetails } from '../../shared/siteContent'
 import { SiteLink } from '../SiteLayout'
-import { useInvitationData } from '../SiteContentViews'
 import './invitation.css'
 
 export function hasNominalResponses(view: InvitationView) {
@@ -9,9 +8,7 @@ export function hasNominalResponses(view: InvitationView) {
   return nominal.length > 0 && nominal.every(person => person.status !== 'PENDING')
 }
 
-export function InvitationCard({ view, leave }: { view: InvitationView; leave: () => void }) {
-  const content = useInvitationData<SiteContent>(INVITED_CONTENT_API, true)
-  const details = content.status === 'allowed' ? content.data.event?.details : undefined
+export function InvitationCard({ view, leave, details }: { view: InvitationView; leave: () => void; details?: EventDetails }) {
   const answered = hasNominalResponses(view)
   const showThanks = view.readOnly || answered
   const action = view.readOnly ? 'Consultar confirmação' : answered ? 'Consultar ou alterar confirmação' : 'Confirme sua presença'
@@ -31,9 +28,9 @@ export function InvitationCard({ view, leave }: { view: InvitationView; leave: (
         {details && <div className="invitation-ceremony" role="group" aria-label="Data e local da celebração">
           <time dateTime={new Date(details.eventAt).toISOString()}>
             <span>{new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: details.timeZone }).format(details.eventAt)}</span>
-            <span>às {new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: details.timeZone }).format(details.eventAt)}</span>
           </time>
-          <p><strong>{details.venue}</strong><br />{details.address}</p>
+          <p>às {new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: details.timeZone }).format(details.eventAt)}<br />
+            {details.venue}<br />{details.address}</p>
         </div>}
         <div className="invitation-rule" aria-hidden="true" />
         <p className="invitation-formal">Esperamos vocês para compartilhar esse dia inesquecível.</p>

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { RSVP_STATUSES, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
 import { invitationEntry } from '../../shared/publicRoutes'
+import { INVITED_CONTENT_API, type EventDetails, type SiteContent } from '../../shared/siteContent'
+import { useInvitationData } from '../SiteContentViews'
 import { continueInvitation, pendingInvitationDestination, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
 import { CompanionList, NominalList, type RsvpMutation } from './RsvpGuests'
 import { hasNominalResponses, InvitationCard } from './InvitationCard'
 
 const filterLabels: Record<'all' | RsvpStatus, string> = {
-  all: 'Todos', PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Recusado',
+  all: 'Todos', PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Não irá',
 }
 
 const messages: Record<string, string> = {
@@ -26,6 +28,11 @@ const messages: Record<string, string> = {
 
 function errorCode(error: unknown) {
   return error instanceof RsvpError ? error.code : 'temporarily_unavailable'
+}
+
+function PublishedDetails({ children }: { children: (details?: EventDetails) => ReactNode }) {
+  const content = useInvitationData<SiteContent>(INVITED_CONTENT_API, true)
+  return children(content.status === 'allowed' ? content.data.event?.details ?? undefined : undefined)
 }
 
 export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
@@ -160,8 +167,19 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
     void leaveInvitation().catch(() => setError('temporarily_unavailable'))
   }
 
-  return <div className="rsvp-panel" ref={privatePanel}>
+  function reviewResponses() {
+    setFilter(view?.guests.some(guest => guest.type === 'REGISTERED' && guest.status === 'PENDING') ? 'PENDING' : 'all')
+    requestAnimationFrame(() => {
+      activeFilter.current?.scrollIntoView({ block: 'center' })
+      activeFilter.current?.focus({ preventScroll: true })
+    })
+  }
+
+  function renderPanel(details?: EventDetails) {
+    const month = details && new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: details.timeZone }).format(details.eventAt)
+    return <>
     <header className="invitation-heading">
+      <span className="invitation-identity">Luzia &amp; Marcio{month && ` · ${month}`}</span>
       <h1>{entry ? 'Meu Convite' : view?.readOnly ? 'Minhas confirmações' : 'Confirmar presença'}</h1>
       <p>{entry ? view ? 'Preparamos este convite com muito carinho para você e sua família.'
         : 'O convite especial que preparamos para receber você e sua família.'
@@ -185,7 +203,7 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
         <button className="rsvp-button" disabled={pending}>{pending ? 'Acessando…' : 'Acessar convite'}</button>
       </form>
     </div>}
-    {!loading && view && entry && <InvitationCard view={view} leave={leave} />}
+    {!loading && view && entry && <InvitationCard view={view} leave={leave} details={details} />}
     {!loading && view && !entry && <>
       <section className="rsvp-summary" aria-labelledby="rsvp-grupo">
         <div><h2 id="rsvp-grupo">{view.groupName}</h2>
@@ -193,10 +211,6 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
             {view.maxAdditionalGuests === 1 ? 'vaga de acompanhante' : 'vagas de acompanhantes'}</p>
         </div>
         <span className="rsvp-phase" data-closed={view.readOnly}>{view.readOnly ? 'Prazo encerrado' : hasNominalResponses(view) ? 'Convite finalizado' : 'Respostas abertas'}</span>
-        <dl className="rsvp-capacity">
-          <div><dt>Limite de presenças</dt><dd>{view.maxAttendees} · {view.remainingAttendees} {view.remainingAttendees === 1 ? 'disponível' : 'disponíveis'}</dd></div>
-          <div><dt>Vagas adicionais</dt><dd>{view.remainingAdditionalGuests} {view.remainingAdditionalGuests === 1 ? 'disponível' : 'disponíveis'}</dd></div>
-        </dl>
       </section>
       {view.readOnly && <p className="rsvp-deadline"><strong>Somente leitura.</strong> O prazo para confirmar presença terminou. Fale com os noivos para pedir uma alteração.</p>}
       <div className="rsvp-filters" role="group" aria-label="Filtrar participantes por resposta">
@@ -205,8 +219,14 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
           {filterLabels[status]} ({status === 'all' ? view.guests.length : view.guests.filter(guest => guest.status === status).length})
         </button>)}
       </div>
-      <NominalList view={view} pending={pending} mutate={mutate} filter={filter} onFilteredResponse={() => activeFilter.current?.focus()} />
-      <CompanionList view={view} pending={pending} mutate={mutate} filter={filter} />
+      <CompanionList view={view} pending={pending} mutate={mutate} filter={filter} onReview={reviewResponses} nominalRows={
+        <NominalList view={view} pending={pending} mutate={mutate} filter={filter} onFilteredResponse={() => activeFilter.current?.focus()} />
+      } />
     </>}
+    </>
+  }
+
+  return <div className="rsvp-panel" ref={privatePanel}>
+    {view && !loading ? <PublishedDetails>{renderPanel}</PublishedDetails> : renderPanel()}
   </div>
 }

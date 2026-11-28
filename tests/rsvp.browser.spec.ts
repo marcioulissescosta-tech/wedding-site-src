@@ -45,6 +45,11 @@ test('uses tri-state RSVP and progressive companion slots with keyboard or touch
   else { await openRsvp.focus(); await page.keyboard.press('Enter') }
   await expect(page).toHaveURL(/\/rsvp$/)
   await expect(page.getByRole('heading', { name: 'Confirmar presença', level: 1 })).toBeVisible()
+  for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 780 })
 
   const person = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Pessoa fictícia A', exact: true }) })
   const choice = person.getByRole('radiogroup', { name: 'Resposta de Pessoa fictícia A' })
@@ -58,8 +63,9 @@ test('uses tri-state RSVP and progressive companion slots with keyboard or touch
   await expect(page.getByRole('radiogroup', { name: 'Resposta de Pessoa fictícia C' }).getByRole('radio', { name: 'Recusado' })).toBeChecked()
   const filters = page.getByRole('group', { name: 'Filtrar participantes por resposta' })
   const pendingFilter = filters.getByRole('button', { name: 'Pendente (1)' })
-  await pendingFilter.click()
+  await page.getByRole('button', { name: 'Revisar respostas' }).click()
   await expect(pendingFilter).toHaveAttribute('aria-pressed', 'true')
+  await expect(pendingFilter).toBeFocused()
   await expect(page.getByRole('radiogroup', { name: 'Resposta de Pessoa fictícia B' })).toHaveCount(0)
   if (hasTouch) await choice.getByText('Confirmado', { exact: true }).tap()
   else { await pending.focus(); await page.keyboard.press('ArrowRight') }
@@ -86,6 +92,11 @@ test('uses tri-state RSVP and progressive companion slots with keyboard or touch
   const input = page.getByLabel('Nome completo do acompanhante 1', { exact: true })
   const second = page.getByLabel('Nome completo do acompanhante 2', { exact: true })
   const add = page.getByRole('button', { name: 'Confirmar acompanhante 1' })
+  const openSlots = page.getByRole('button', { name: /Adicionar acompanhante/ })
+  await expect(input).toHaveCount(0)
+  if (hasTouch) await openSlots.tap()
+  else { await openSlots.focus(); await page.keyboard.press('Enter') }
+  await expect(openSlots).toHaveAttribute('aria-expanded', 'true')
   await expect(input).toBeEnabled()
   await expect(second).toBeDisabled()
   await input.fill('Monônimo')
@@ -130,7 +141,7 @@ test('uses tri-state RSVP and progressive companion slots with keyboard or touch
   expect((await revalidated).status()).toBe(200)
   await expect(choice.getByRole('radio', { name: 'Recusado' })).toBeChecked()
   await otherTab.close()
-  await page.getByRole('link', { name: 'Voltar ao Meu Convite' }).click()
+  await page.getByRole('link', { name: 'Voltar ao convite', exact: true }).click()
   await page.getByRole('button', { name: 'Sair do convite' }).click()
   await expect(page.getByLabel('Código do convite')).toBeVisible()
   await page.reload()
@@ -153,8 +164,9 @@ test('keeps closed invitations read-only and recovers from an unusable link', as
     .getByText('Pendente', { exact: true })).toBeVisible()
   await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
   await expect(page.getByText('Registro anterior — pendente')).toBeVisible()
-  await expect(page.getByLabel('Nome completo do acompanhante 2')).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Confirmar acompanhante 2' })).toBeDisabled()
+  await expect(page.getByLabel('Nome completo do acompanhante 2')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Adicionar acompanhante/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Revisar respostas' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Remover/ })).toHaveCount(0)
 })
 
