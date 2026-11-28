@@ -108,5 +108,7 @@ test('keeps the empty gallery usable without showing photos', async ({ page }) =
   await page.goto('/galeria')
   const main = page.getByRole('main')
   await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
-  await expect(main.locator('img, form, input, button, iframe')).toHaveCount(0)
+  await expect(main.locator('img, iframe')).toHaveCount(0)
+  await expect(main.getByRole('button', { name: /^Abrir álbum/ })).toHaveCount(0)
+  await expect(main.getByRole('button', { name: 'Enviar fotos', exact: true })).toBeDisabled()
 })

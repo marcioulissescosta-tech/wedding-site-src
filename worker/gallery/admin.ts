@@ -9,6 +9,7 @@ import { json, problem, sensitiveHeaders } from '../public/responses'
 import { exactFields, readJson } from '../public/rsvp/validation'
 import type { GalleryEnv } from './public'
 import { GalleryRepository } from './repository'
+import { adminGuestPhotos } from './guest-moderation'
 
 const missing = () => problem(404, 'not_found')
 const invalid = () => problem(400, 'invalid_input')
@@ -47,6 +48,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
   const parts = url.pathname.slice(ADMIN_GALLERY_API.length + 1).split('/')
   const [group, id, action] = parts
   if (parts.length > 3) return missing()
+  if (group === 'submissions') return adminGuestPhotos(request, url, env, actor, parts)
   const method = request.method
   const repo = new GalleryRepository(env.DB, actor, Date.now())
   try {
@@ -86,6 +88,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
       if (!/^\d+$/.test(raw) || !integer(version, 1)) return invalid()
       const item = await repo.photo(id)
       if (!item) return missing()
+      if (await repo.isGuestItem(id)) return conflict()
       if (item.version !== version) { await repo.imageConflict(item); return conflict() }
       if (!env.GALLERY_MEDIA) return unavailable()
       const image = await normalizedPng(request, { bytes: GALLERY_IMAGE_BYTES, side: GALLERY_IMAGE_SIDE, ratio: GALLERY_IMAGE_RATIO })
@@ -108,6 +111,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     if (group === 'albums' && parts.length === 1 && method === 'POST') {
       const input = albumInput(fields)
       if (!input || !eventId(fields.eventId) || !exactFields(fields, ['eventId', ...albumFields])) return invalid()
+      if (input.title.toLowerCase() === 'fotos enviadas') return conflict()
       const record = crypto.randomUUID()
       return await repo.createAlbum(record, fields.eventId, input) ? json({ id: record }, 201) : conflict()
     }
@@ -115,6 +119,11 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     const type = group === 'albums' ? 'album' : 'item'
     const target = type === 'album' ? await repo.album(id) : await repo.photo(id)
     if (!target) return missing()
+    if (type === 'item' && await repo.isGuestItem(id)) return conflict()
+    if ('system' in target && target.system && (method === 'DELETE' || action === 'items' || !action
+      || (action === 'visibility' && fields.visibility === 'PUBLIC')
+      || (action === 'visibility' && fields.visibility === 'PRIVATE' && target.published)
+      || (action === 'publication' && fields.published === true && target.visibility !== 'INVITED'))) return conflict()
     if (action === 'items' && method === 'POST' && 'description' in target) {
       const input = itemInput(fields)
       if (!input || !exactFields(fields, itemFields)) return invalid()
@@ -126,6 +135,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     if (parts.length === 2 && method === 'PATCH') {
       if ('description' in target) {
         const input = albumInput(fields)
+        if (input?.title.toLowerCase() === 'fotos enviadas' && input.title !== target.title) return conflict()
         return input && exactFields(fields, ['version', ...albumFields]) ? changed(await repo.editAlbum(target, version, input)) : invalid()
       }
       const input = itemInput(fields)

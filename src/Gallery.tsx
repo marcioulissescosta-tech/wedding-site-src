@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryView } from '../shared/gallery'
 import { invitationFetch } from './rsvp/client'
+import { GuestPhotoUpload } from './GuestPhotos'
 
 const size = 12
 type Page = { items: GalleryAlbum[]; hasMore: boolean }
@@ -66,6 +67,7 @@ export function Gallery() {
   const [mode, setMode] = useState<Mode>({ offset: 0 })
   const [data, setData] = useState<Page | GalleryView>()
   const [error, setError] = useState(false)
+  const [ready, setReady] = useState(false)
   const [opened, open] = useState<string>()
   const [carousel, setCarousel] = useState(0)
   const opener = useRef<HTMLButtonElement | null>(null)
@@ -87,7 +89,7 @@ export function Gallery() {
           }
           if (!response.ok) throw new Error()
           const result = await response.json() as Page | GalleryView
-          if (active && !request.signal.aborted) { setData(result); setError(false) }
+          if (active && !request.signal.aborted) { setData(result); setReady(true); setError(false) }
         } catch {
           if (active && !request.signal.aborted) { setData(undefined); open(undefined); setError(true) }
         }
@@ -124,6 +126,7 @@ export function Gallery() {
   const selected = photos.find(item => item.id === opened)
   return <div className="gift-stack gallery-page">
     <p>As fotos desta galeria são reservadas a convidados do evento.</p>
+    {!error && ready && <GuestPhotoUpload />}
     {mode.album && <button className="rsvp-button" onClick={() => navigate({ offset: 0 })}>Voltar aos álbuns</button>}
     {error ? <p role="alert">A galeria está indisponível no momento.</p> : !data && <p role="status">Carregando galeria…</p>}
     {albums && <section className="content-panel">

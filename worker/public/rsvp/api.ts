@@ -55,6 +55,12 @@ export async function readSession(request: Request, url: URL): Promise<(Session 
   if (saved) return { context: saved.context, hash: await tokenHash(saved.credential), scope: saved.scope }
 }
 
+// Derive a receipt from the unpersisted cookie secret. D1's session hash is deliberately insufficient.
+export async function sessionReceipt(request: Request, url: URL, purpose: string, operation: string) {
+  const saved = sessionCredential(request, url)
+  if (saved) return inviteHmac(saved.credential, purpose, operation)
+}
+
 export async function hasPageSession(request: Request, url: URL, db: RsvpDatabase, now: number) {
   const header = request.headers.get('cookie')
   if (!header || header.length > 16_384 || !sessionTransport(url)) return false

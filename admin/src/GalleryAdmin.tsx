@@ -6,6 +6,7 @@ import { ADMIN_GALLERY_API, GALLERY_IMAGE_BYTES, GALLERY_IMAGE_RATIO, GALLERY_IM
 import { request } from './api'
 import { dateLabel, pageSize, Pagination, QueryFeedback, useQuery } from './components'
 import type { Confirm, Run } from './forms'
+import { GuestPhotoQueue } from './GuestPhotoQueue'
 
 type Ops = { revision: number; pending: boolean; run: Run; confirm: Confirm }
 type Record = AlbumAdmin | PhotoAdmin
@@ -104,6 +105,7 @@ function Controls({ target, path, ops, album, first, last, archived }: {
   const id = useId()
   const audience = album ? effectiveVisibility(album.visibility, target.visibility) : target.visibility
   const displayed = target.published && (!album || album.published)
+  const system = 'system' in target && Boolean(target.system)
 
   const update = (suffix: string, body: object, method = 'POST') => ops.run(async () => {
     await request(path + suffix, method, { version: target.version, ...body })
@@ -121,20 +123,21 @@ function Controls({ target, path, ops, album, first, last, archived }: {
     }}><fieldset disabled={ops.pending}>
       <div className="field"><label htmlFor={id}>Visibilidade</label>
         <select id={id} value={level} onChange={event => setLevel(event.target.value as Record['visibility'])}>
-          {galleryVisibilities.map(option => <option key={option} value={option}>{visibilityLabels[option]}</option>)}
+          {galleryVisibilities.filter(option => !system || option !== 'PUBLIC').map(option =>
+            <option key={option} disabled={system && target.published && option === 'PRIVATE'} value={option}>{visibilityLabels[option]}</option>)}
         </select></div>
       {album && <p>Permissão combinada com o álbum {visibilityLabels[effectiveVisibility(album.visibility, level)]}.</p>}
       <button disabled={level === target.visibility}>Salvar visibilidade</button>
     </fieldset></form>
     <div className="actions">
-      <button disabled={ops.pending || ('mediaId' in target && !target.mediaId)}
+      <button disabled={ops.pending || ('mediaId' in target && !target.mediaId) || (system && !target.published && target.visibility !== 'INVITED')}
         onClick={() => ops.confirm(target.published ? 'Ocultar da galeria?' : 'Publicar na galeria?',
           'O acesso seguirá a visibilidade do álbum e da fotografia.', async () => { await update('/publication', { published: !target.published }) })}>
         {target.published ? 'Ocultar' : 'Publicar'}</button>
       <button disabled={ops.pending || first} onClick={() => void update('/move', { direction: 'up' })}>Subir</button>
       <button disabled={ops.pending || last} onClick={() => void update('/move', { direction: 'down' })}>Descer</button>
-      <button disabled={ops.pending} onClick={() => ops.confirm('Arquivar registro?', 'O conteúdo será retirado da galeria e seus arquivos serão retirados de circulação.',
-        async () => { await update('', {}, 'DELETE') })}>Arquivar</button>
+      {!system && <button disabled={ops.pending} onClick={() => ops.confirm('Arquivar registro?', 'O conteúdo será retirado da galeria e seus arquivos serão retirados de circulação.',
+        async () => { await update('', {}, 'DELETE') })}>Arquivar</button>}
     </div>
   </div>
 }
@@ -265,12 +268,14 @@ export function GalleryAdmin({ events, ...ops }: Ops & { events: EventOption[] }
       {selectedAlbum && <QueryFeedback {...album} />}
       {album.data && <section className="panel" aria-label="Editar álbum">
         <h3>{album.data.title}</h3>
-        <MetadataForm key={key(album.data)} type="album" path={`/gallery/albums/${album.data.id}`} target={album.data} ops={ops} />
+        {album.data.system ? <p>Álbum exclusivo dos envios. Revise cada foto na fila de moderação.</p>
+          : <MetadataForm key={key(album.data)} type="album" path={`/gallery/albums/${album.data.id}`} target={album.data} ops={ops} />}
         <Controls key={'controls-' + key(album.data)} path={`/gallery/albums/${album.data.id}`} target={album.data} ops={ops}
           first={position === 0 && offset === 0} last={position === (albums.data?.items.length ?? 0) - 1 && !albums.data?.hasMore} archived={() => selectAlbum('')} />
-        <Photos key={album.data.id} album={album.data} ops={ops} />
+        {!album.data.system && <Photos key={album.data.id} album={album.data} ops={ops} />}
       </section>}
       <Settings event={event} ops={ops} />
+      <GuestPhotoQueue key={event} event={event} ops={ops} />
     </>}
     <button disabled={ops.pending} onClick={() => void ops.run(async () => {
       const result = await (await request('/gallery/media/cleanup', 'POST', {})).json() as { pending: number }
