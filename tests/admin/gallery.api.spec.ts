@@ -10,6 +10,7 @@ import { publicGallery } from '../../worker/gallery/public'
 import adminWorker from '../../worker/admin/index'
 import type { GiftBucket, GiftDatabase } from '../../worker/gifts/storage'
 import { call, fixture, runtime } from './helpers'
+import type { GuestPhotoReview } from '../../shared/guestPhotos'
 
 const albumInfo = { title: 'Álbum administrativo fictício', description: 'Descrição de teste', sortOrder: 0 }
 const photoInfo = { title: 'Foto administrativa fictícia', label: 'Rótulo de teste', caption: 'Legenda fictícia', alt: 'Pixels fictícios', sortOrder: 5 }
@@ -24,6 +25,69 @@ function uploadRequest(id: string, version: number, body: Uint8Array<ArrayBuffer
       [ACCESS_ASSERTION_HEADER]: credentials.valid, ...headers },
   })
 }
+
+test('moderates guest submissions explicitly and protects the reserved album and legacy writes', async () => {
+  const state = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await state.getD1Database('DB')
+    const bucket = await fixtureGiftBucket(state, 'GALLERY_MEDIA')
+    const { eventId, invitationId, token } = fixture('gallery')
+    const [album, photo, media, batch, op] = Array.from({ length: 5 }, () => crypto.randomUUID())
+    const image = Uint8Array.from(testPng()).buffer
+    const key = `gallery/${media}.png`
+    const now = Date.now()
+    await bucket.put(key, image)
+    await db.batch([
+      db.prepare("INSERT INTO gallery_albums(id,event_id,title,description,visibility,published,created_at,updated_at,system_kind) VALUES (?,?,'Fotos Enviadas','',1,1,?,?,'guest_uploads')")
+        .bind(album, eventId, now, now),
+      db.prepare("INSERT INTO gallery_media(id,event_id,object_key,bytes,width,height,created_at) VALUES (?,?,?,?,1,1,?)").bind(media,eventId,key,image.byteLength,now),
+      db.prepare("INSERT INTO gallery_items(id,event_id,album_id,title,label,caption,alt,created_at,updated_at) VALUES (?,?,?,'Foto enviada','','','Foto enviada por convidado',?,?)")
+        .bind(photo,eventId,album,now,now),
+      db.prepare('UPDATE gallery_items SET media_id=? WHERE id=?').bind(media,photo),
+      db.prepare(`INSERT INTO guest_photo_submissions(id,event_id,invitation_id,album_id,media_id,batch_id,operation_id,receipt_hash,
+        consent_version,consent_at,source_bytes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,lower(hex(randomblob(32))),'gallery-v1',?,1,?,?)`)
+        .bind(photo,eventId,invitationId,album,media,batch,op,now,now,now),
+    ])
+    const route = '/gallery/submissions/' + photo
+    const { credentials } = runtime()
+    const guestOrigin = 'http://127.0.0.1'
+    const session = await sessionHeaders(token, guestOrigin, req => invitationApi(req, new URL(req.url), db))
+    const read = () => {
+      const url = new URL(GALLERY_API + '/media/' + media, guestOrigin)
+      return publicGallery(new Request(url, { headers: session }), url, { DB: db, GALLERY_MEDIA: bucket })
+    }
+    expect((await read()).status).toBe(404)
+    expect((await call('/gallery/media/' + media, { jwt: null })).status).toBe(403)
+    expect((await call('/gallery/media/' + media)).status).toBe(200)
+    expect((await call('/gallery/submissions', { jwt: null })).status).toBe(403)
+    const waiting = await (await call('/gallery/submissions?status=PENDING_REVIEW&eventId=' + eventId + '&limit=1')).json() as { items: GuestPhotoReview[] }
+    expect(waiting.items[0]).toMatchObject({ id: photo, published: false, albumPublished: true, status: 'PENDING_REVIEW', version: 1 })
+    expect(waiting.items[0]).not.toHaveProperty('invitationId')
+    expect((await post(`items/${photo}/publication`, { version: 1, published: true })).status).toBe(409)
+    expect((await patch('albums/' + album, { ...albumInfo, version: 1 })).status).toBe(409)
+    expect((await call('/gallery/albums/' + album, { method: 'DELETE', body: { version: 1 } })).status).toBe(409)
+    const approve = { version: 1, action: 'APPROVE', title: 'Figura fictícia', alt: 'Pixels de teste', caption: 'Legenda de ensaio', visibility: 'INVITED' }
+    expect((await call(route, { method: 'PATCH', jwt: null, body: approve })).status).toBe(403)
+    const race = await Promise.all([credentials.valid, credentials.second].map(jwt => call(route, { method: 'PATCH', jwt, body: approve })))
+    expect(race.map(response => response.status).sort()).toEqual([204, 409])
+    expect((await read()).status).toBe(200)
+    expect((await patch('submissions/' + photo, { version: 2, action: 'UNPUBLISH' })).status).toBe(204)
+    expect((await read()).status).toBe(404)
+    expect((await patch('submissions/' + photo, { ...approve, version: 3, visibility: 'PRIVATE' })).status).toBe(204)
+    expect((await read()).status).toBe(404)
+    expect((await patch('submissions/' + photo, { version: 4, action: 'DELETE' })).status).toBe(204)
+    expect(await bucket.head(key)).toBeNull()
+    expect((await read()).status).toBe(404)
+    expect((await patch('submissions/' + photo, { ...approve, version: 5 })).status).toBe(409)
+    const audit = await (await call('/gallery/submissions/audit?eventId=' + eventId)).json() as { items: { action: string; result: string; actor: string }[] }
+    expect(audit.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'APPROVE', result: 'SUCCESS' }),
+      expect.objectContaining({ action: 'APPROVE', result: 'REJECTED' }),
+      expect.objectContaining({ action: 'DELETE', result: 'SUCCESS' }),
+    ]))
+    expect(new Set(audit.items.map(row => row.actor)).size).toBe(2)
+  } finally { await state.dispose() }
+})
 
 test('manages gallery metadata, ordering, layouts and protected media without a rebuild', async () => {
   const eventId = fixture('gallery').eventId

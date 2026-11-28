@@ -248,6 +248,9 @@
 .message-suggestions > summary { cursor: pointer; padding-block: .5rem; }
 .message-suggestions > button { margin: .25rem .375rem .25rem 0; }
 .gallery-page { overflow-wrap: anywhere; }
+.guest-photo-files { display: grid; gap: .75rem; padding: 0; margin: 0; list-style: none; }
+.guest-photo-preview { max-width: min(100%, 8rem); max-height: 8rem; object-fit: contain; }
+.guest-photo-upload input[type=file] { width: 100%; min-width: 0; }
 .gallery-albums, .gallery-photos { display: grid; gap: 1rem; list-style: none; padding: 0; }
 .gallery-albums { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .gallery-grid, .gallery-mosaic { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }

@@ -9,7 +9,7 @@ export interface GiftAbuseBindings {
   GIFT_PUBLIC_ORIGIN?: string
 }
 
-type GiftAction = 'gift_sender' | 'gift_submit' | 'gift_ai' | 'gift_revoke'
+type GiftAction = 'gift_sender' | 'gift_submit' | 'gift_ai' | 'gift_revoke' | 'gallery_batch' | 'gallery_withdraw'
 
 export function giftProtection(url: URL, env: GiftAbuseBindings): GiftProtection {
   if (loopback(url)) return { mode: 'local' }

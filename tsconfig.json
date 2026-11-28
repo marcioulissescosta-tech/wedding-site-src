@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "admin/src", "shared", "scripts", "tests", "vite*.config.ts", "playwright*.config.ts"]
+  "include": ["src", "admin/src", "shared", "scripts", "tests", "worker/wasm.d.ts", "vite*.config.ts", "playwright*.config.ts"]
 }

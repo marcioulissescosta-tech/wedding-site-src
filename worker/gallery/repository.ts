@@ -8,7 +8,7 @@ function visibility<T extends { visibility: number; published: number }>(item: T
   return { ...fields, visibility: galleryVisibilities[rank], published: Boolean(published) }
 }
 const fields = `r.id, r.title, r.event_id AS eventId, r.visibility, r.published, r.version, r.sort_order AS sortOrder`
-const albumFields = `${fields}, r.description`
+const albumFields = `${fields}, r.description, r.system_kind AS system`
 const itemFields = `${fields}, r.album_id AS albumId, r.media_id AS mediaId, r.label, r.caption, r.alt`
 type Stored<T> = Omit<T, 'visibility' | 'published'> & { visibility: number; published: number }
 type Asset = { id: string; eventId: string; key: string }
@@ -23,6 +23,10 @@ export class GalleryRepository {
   constructor(private readonly db: GiftDatabase, private readonly actor: string, private readonly now: number) {}
 
   private bind(query: string, ...values: Value[]) { return this.db.prepare(query).bind(...values) }
+
+  async isGuestItem(id: string) {
+    return Boolean(await this.bind('SELECT 1 FROM guest_photo_submissions WHERE id=?1', id).first())
+  }
 
   private audit(event: string, action: string, id: string, forced?: 'FAILED' | 'REJECTED') {
     const result = forced ? `'${forced}'` : "CASE WHEN changes() > 0 THEN 'SUCCESS' ELSE 'REJECTED' END"

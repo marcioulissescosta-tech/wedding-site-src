@@ -9,6 +9,8 @@ import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gi
 import { eventExtraPath, type ContentState } from '../../shared/siteContent.ts'
 import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdown.ts'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
+import { GUEST_WITHDRAW, type GuestPhotoReview } from '../../shared/guestPhotos.ts'
+import type { AlbumAdmin } from '../../shared/gallery.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
 import { seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
@@ -45,6 +47,7 @@ async function verifyUpgrade(root: string) {
   const now = Date.now()
   const manual = 'Presente preservado da homologação'
   const savedEditorial = JSON.stringify({ notice: 'Aviso fictício legado', instructions: '', venue: '', address: '', map: false })
+  const oldAlbum = crypto.randomUUID()
   try {
     const db = await original.getD1Database('DB')
     assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 7)
@@ -61,6 +64,8 @@ async function verifyUpgrade(root: string) {
       db.prepare(`INSERT INTO site_content_audit(id,event_id,section,action,actor_ref,requested_version,occurred_at,result)
         VALUES (7,?,'event','PUBLISH',?,2,?,'SUCCESS')`).bind(MAIN_EVENT, 'a'.repeat(64), now),
       db.prepare('INSERT INTO site_content_selection(id,event_id,version,updated_at) VALUES (1,?,3,?)').bind(MAIN_EVENT, now),
+      db.prepare("INSERT INTO gallery_albums(id,event_id,title,description,visibility,published,created_at,updated_at) VALUES (?,?,'Álbum legado fictício','',2,1,?,?)")
+        .bind(oldAlbum, MAIN_EVENT, now, now),
     ])
   } finally { await original.dispose() }
   assert.equal(await prepareDemo(state), false)
@@ -68,12 +73,14 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 10)
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 11)
     assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
       { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
     assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
       { section: 'event', action: 'PUBLISH', actor: 'a'.repeat(64), revision: 2 })
     assert.deepEqual(await db.prepare('SELECT event_id AS event,version FROM site_content_selection WHERE id=1').first(), { event: MAIN_EVENT, version: 3 })
+    assert.deepEqual(await db.prepare('SELECT title,visibility,published,system_kind AS kind FROM gallery_albums WHERE id=?').bind(oldAlbum).first(),
+      { title: 'Álbum legado fictício', visibility: 2, published: 1, kind: null })
     assert.deepEqual(await db.prepare('SELECT title,version,suggested_cents AS cents FROM gifts WHERE id = ?').bind(demoGift('breakfast')).first(),
       { title: manual, version: 2, cents: 9900 })
     assert.equal(await db.prepare('SELECT id FROM gift_item_pix WHERE gift_id = ?').bind(demoGift('breakfast')).first(), null)
@@ -120,7 +127,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0010 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 0007–0011 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -424,6 +431,57 @@ export async function smoke(root: string, headed: boolean) {
       await page.goto(origin + '/galeria')
       await page.getByRole('button', { name: /Abrir álbum Álbum fictício para convidados/ }).click()
       await expect(page.getByRole('img', { name: 'Círculo colorido sobre fundo abstrato' }).first()).toBeVisible()
+    })
+    await step('envio colaborativo, moderação privada e retirada por comprovante', async () => {
+      await page.goto(origin + '/galeria')
+      const uploader = page.getByRole('region', { name: 'Enviar fotos' })
+      const consent = uploader.getByRole('checkbox')
+      await uploader.getByLabel('Selecionar fotos').setInputFiles({
+        name: 'imagem-ficticia.png', mimeType: 'image/png', buffer: Buffer.from(abstractImage(1)),
+      })
+      await expect(consent).not.toBeChecked()
+      await consent.check()
+      await uploader.getByRole('button', { name: 'Enviar fotos', exact: true }).click()
+      const proof = await uploader.getByLabel('Comprovante da foto 1').inputValue()
+      assert.match(proof, /^[a-f0-9]{64}$/)
+      await expect(page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' })).toHaveCount(0)
+      await first.goto(workers!.admin.origin + '/galeria')
+      await first.getByLabel('Evento da galeria').selectOption(MAIN_EVENT)
+      const queue = first.getByRole('region', { name: 'Fila de Fotos Enviadas' })
+      const submissions = '/api/admin/gallery/submissions'
+      const { items } = await api<{ items: GuestPhotoReview[] }>(first, submissions + '?eventId=' + MAIN_EVENT)
+      assert.equal(items.length, 1)
+      const pending = items[0]
+      assert.equal(pending.published, false)
+      await queue.getByText(/Foto enviada · Aguardando análise/).click()
+      const preview = queue.getByRole('img', { name: 'Foto enviada por convidado' })
+      await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+      await queue.getByLabel('Título da foto enviada').fill('Figura colaborativa fictícia')
+      await queue.getByLabel('Texto alternativo da foto enviada').fill('Formas geométricas de teste')
+      await queue.getByRole('button', { name: 'Aprovar e publicar' }).click()
+      await first.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click()
+      await expect(queue.getByText('Nenhum envio neste filtro.')).toBeVisible()
+      const albums = await api<{ items: AlbumAdmin[] }>(second, '/api/admin/gallery/albums?eventId=' + MAIN_EVENT)
+      const album = albums.items.find(row => row.system === 'guest_uploads')!
+      await api(second, `/api/admin/gallery/albums/${album.id}/visibility`, 'POST', { version: album.version, visibility: 'INVITED' }, 204)
+      await api(second, `/api/admin/gallery/albums/${album.id}/publication`, 'POST', { version: album.version + 1, published: true }, 204)
+      await page.reload()
+      await page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' }).click()
+      await expect(page.getByRole('img', { name: 'Formas geométricas de teste' })).toBeVisible()
+      const anonymous = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await anonymous.goto(origin + '/privacidade')
+        await anonymous.getByText('Retirar autorização de uma foto', { exact: true }).click()
+        await anonymous.getByLabel('Comprovante privado da foto').fill(proof)
+        await anonymous.getByRole('button', { name: 'Solicitar retirada da foto' }).click()
+        await expect(anonymous.getByText(/Pedido processado.*foto/)).toBeVisible()
+        await api(anonymous, GUEST_WITHDRAW, 'POST', { receipt: proof, challenge: null })
+      } finally { await anonymous.close() }
+      await page.reload()
+      await expect(page.getByRole('img', { name: 'Formas geométricas de teste' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' })).toHaveCount(0)
+      await api(second, '/api/admin/gallery/media/cleanup', 'POST', {})
+      await api(second, '/api/admin/gallery/media/' + pending.mediaId, 'GET', undefined, 404)
     })
     await step('dois QR por presente, ausência de fallback, IA fake e declaração', async () => {
       const anonymous = await (await demoContext(browser!, workers!)).newPage()

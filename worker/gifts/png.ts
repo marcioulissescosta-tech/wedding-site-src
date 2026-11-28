@@ -7,7 +7,7 @@ const crcTable = Array.from({ length: 256 }, (_, byte) => {
   return entry >>> 0
 })
 
-function checksum(bytes: Uint8Array) {
+export function checksum(bytes: Uint8Array) {
   let crc = 0xffffffff
   for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255]
   return (crc ^ 0xffffffff) >>> 0

@@ -31,6 +31,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | Com mais de 24 recados publicados, avançar no Mural após publicar ou retirar um recado e conferir a continuidade, inclusive ao recarregar e voltar | NÃO TESTADO | | |
 | Conferir o contador fictício no rodapé após autenticação, sua ausência em janela anônima e seu desaparecimento ao sair do convite ou retirar a publicação de Evento | NÃO TESTADO | | |
 | Criar, reordenar e publicar Playlist e Dress-code separadamente e conferir a leitura sob demanda em Evento | NÃO TESTADO | | |
+| Enviar imagens fictícias com consentimento, moderar, publicar e retirar por comprovante sem sessão | NÃO TESTADO | | |
 | Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
 | Expandir grupos, conferir Ativo e Finalizado, editar e excluir participantes por linha e incluir pelo modal | NÃO TESTADO | | |
 | Definir expiração com data, hora e fuso, incluindo rotação de convite expirado e horário de verão | NÃO TESTADO | | |

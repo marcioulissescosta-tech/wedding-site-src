@@ -13,12 +13,15 @@ import { mural, reactToMural, revokeMessage } from '../gifts/messages'
 import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../gifts/ai'
 import type { MessageGenerationService } from '../gifts/message-generation'
 import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
+import { GUEST_UPLOADS, GUEST_WITHDRAW } from '../../shared/guestPhotos'
+import { guestGalleryUpload, type GuestGalleryEnv } from '../gallery/guest-upload'
+import { withdrawGuestPhoto } from '../gallery/guest-moderation'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
 import { CONTENT_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 
-interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings {
+interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings, GuestGalleryEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: GiftPublicEnv['DB'] & RsvpDatabase
 }
@@ -43,6 +46,10 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     }
     const extra = eventExtraSections.find(section => pathname === eventExtraPath(section))
     if (extra) return privateResponse(await publicEventExtra(request, url, env.DB, extra))
+    if (pathname === GUEST_UPLOADS || pathname.startsWith(GUEST_UPLOADS + '/')) return privateResponse(await guestGalleryUpload(request, url, env))
+    if (pathname === GUEST_WITHDRAW) return privateResponse(await withdrawGuestPhoto(request, url, env))
+    if (pathname === GUEST_WITHDRAW + '/protection' && request.method === 'GET' && !url.search)
+      return privateResponse(json(giftProtection(url, env)))
     if (pathname.startsWith(`${GALLERY_API}/`) || pathname.startsWith(`${INVITED_GALLERY_API}/`)) return privateResponse(await publicGallery(request, url, env))
     if (pathname === REVOKE_API) return revokeMessage(request, url, env)
     if (pathname === REVOKE_PROTECTION_API && request.method === 'GET' && !url.search) return json(giftProtection(url, env))
@@ -80,7 +87,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
         const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
         headers.set('Content-Security-Policy', page === '/presentes' ? `${policy}; ${challenge}; img-src 'self' blob:`
-          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/galeria' ? `${policy}; img-src 'self' blob:` : policy)
+          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/galeria' ? `${policy}; ${challenge}; img-src 'self' blob:` : policy)
       }
       return privateResponse(new Response(asset.body, { status: asset.status, headers }))
     }

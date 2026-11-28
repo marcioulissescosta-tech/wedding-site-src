@@ -10,6 +10,7 @@ import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationDat
 import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
+import { GuestPhotoWithdrawal } from './GuestPhotos'
 
 const highlights = [
   { href: '/nossa-historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
@@ -173,6 +174,7 @@ function PrivacyPage() {
         <h2 id="encerramento">Encerramento e retenção</h2>
         <p>O site será desativado logo após o casamento. Os dados pessoais sob controle do projeto serão excluídos em até três meses de calendário após a data efetiva do evento, observadas as obrigações legais aplicáveis.</p>
         <Revocation />
+        <GuestPhotoWithdrawal />
       </section>
     </Page>
   )

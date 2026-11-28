@@ -1,4 +1,4 @@
-import { INVITATION_API } from './rsvp'
+import { INVITATION_API } from './rsvp.ts'
 
 export const GALLERY_API = '/api/gallery'
 export const INVITED_GALLERY_API = `${INVITATION_API}/gallery`
@@ -21,5 +21,5 @@ export interface GalleryPhoto { id: string; mediaId: string; title: string; labe
 export interface GalleryPresentation { layout: GalleryLayout; displayLabels: boolean }
 export interface GalleryView extends GalleryPresentation { album: GalleryAlbum; items: GalleryPhoto[]; hasMore: boolean }
 export interface GalleryControls { eventId: string; visibility: GalleryVisibility; published: boolean; version: number; sortOrder: number }
-export type AlbumAdmin = GalleryAlbum & GalleryControls
+export type AlbumAdmin = GalleryAlbum & GalleryControls & { system?: 'guest_uploads' | null }
 export type PhotoAdmin = Omit<GalleryPhoto, 'mediaId' | 'width' | 'height'> & GalleryControls & { albumId: string; mediaId: string | null }

@@ -27,6 +27,8 @@ Se o Chromium estiver ausente, instale-o uma vez com `npx.cmd playwright install
 
 Para homologar Playlist e Dress-code, abra **Evento** com convite válido e confirme os dois blocos recolhidos. No painel **Conteúdo do site**, publique um dos rascunhos fictícios e confirme que apenas o bloco correspondente mostra itens ao abrir. Publique o outro, despublique o primeiro e volte ao site. Se a base persistente for anterior ao HANDOFF-019, crie os rascunhos pelo editor. [Roteiro e contratos](playlist-dress-code.md).
 
+Para a galeria colaborativa, use apenas ilustrações fictícias. Envie uma foto com o convite Aurora, guarde o comprovante e confira a fila em **Administração → Galeria**. Revise a prévia privada, informe título e texto alternativo e aprove. O álbum **Fotos Enviadas** deve ser publicado com visibilidade **Convidados** separadamente. Em janela anônima, use o comprovante em **Privacidade** e confirme que a foto deixou de aparecer. [Roteiro e contratos](galeria-colaborativa.md).
+
 ## Presentes, Pix e mensagens
 
 1. Abra **Café da manhã fictício** e **Passeio no jardim fictício**. Confira os valores de R$ 90,00 e R$ 115,00 e o aviso **SIMULAÇÃO — NÃO REALIZAR PAGAMENTO**. Experimente copiar o texto de cada simulação. Os QR contêm texto fictício com valores distintos. Em **Presente fictício sem Pix individual**, confira a mensagem de indisponibilidade, mesmo com o histórico de Pix global daquele evento.
