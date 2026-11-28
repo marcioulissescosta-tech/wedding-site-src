@@ -310,3 +310,37 @@ Protótipo independente **Convidados/Galeria v0.3** atualizado com navegação p
 - Conferir a experiência em telas estreitas e desktop; registrar observações antes da aprovação e antes de atualizar o SDD.
 
 **Governança:** apenas a branch documental `ux-002-prototipos-admin` é alterada. Não há autorização para implementar UI produtiva, mudar SDD, criar PR/merge/deploy ou acessar Cloudflare. Convidados/Galeria e Playlist/Dress-code permanecem em revisão visual.
+
+
+## 13. UX-002C v0.2 — Cadastro único do presente, Pix, imagem e ordenação visual
+
+**Feedback do usuário registrado:** o protótipo v0.1 da área Presentes duplicava o botão **+ Novo presente** e dividia desnecessariamente criação/edição do presente e configuração Pix em duas subáreas. A ordenação manual por número também não é aceitável para o fluxo desejado. Estas decisões substituem as propostas contraditórias da seção 12 acima.
+
+### Padrões funcionais de interface aceitos como direção
+
+- **Um único CTA “+ Novo presente”**, localizado no cabeçalho **interno** da lista “Catálogo de presentes”; **não** repetir no cabeçalho da página.
+- **Uma jornada única de cadastro e edição**: ao abrir o drawer do presente, apresentar na mesma tela **(1) Dados do presente**: nome, descrição, valor; **(2) Imagem representativa**: upload/alt; **(3) Configuração Pix**: material criado pelo banco e QR Code; **(4) Posicionamento no catálogo**. As seções visuais podem ser progressivas, mas não exigem trocar de menu para concluir o cadastro.
+- **Cadastro parcial**: dados básicos são suficientes para **salvar rascunho**, mesmo sem imagem ou dados Pix. Na edição posterior, o mesmo editor permite completar qualquer seção. **Salvar rascunho nunca publica presente nem Pix.** Antes de publicação, validar requisitos do produto e informar pendências sem confundir com falha de salvamento.
+- **Aprovação Pix mantida**: dados gerados no banco podem ser informados no mesmo editor, mas a proposta precisa obedecer ao fluxo vigente de validação/aprovação por segunda identidade, revisão de valor/recebedor e auditoria. O UX não elimina o maker-checker e não habilita pagamento automaticamente. Alteração do valor pode suspender Pix vigente.
+- **Ordenação sem valores numéricos expostos ao administrador**: na criação, oferecer `Posicionar: Antes de / Depois de` + `Presente de referência` (e opção inicial/final ou primeiro item quando aplicável); o sistema calcula a posição. No catálogo, oferecer **arrastar e soltar** para ordenar visualmente, além de mecanismo acessível por teclado/toque (ex.: comandos “Mover antes/depois”, que ainda precisam de wireframe). Reordenação deve preservar todas as posições, ser determinística, versionada/auditável e tratar conflitos, não depender de o usuário memorizar números. Ao filtrar ou pesquisar, o protótipo restringe o drag para evitar ambiguidade de destino.
+- **Pix no catálogo**: a subárea independente “Configuração Pix” **não é mais uma etapa de cadastro**. O estado Pix pode ser exibido como coluna/badge e gerenciado no editor de cada presente. “Declarações e relatórios” continua subárea própria.
+- **Prototipagem**: UX-002C v0.2 incorpora um editor integrado, upload **somente local** de arquivo com prévia, campos Pix **fictícios**, posicionamento antes/depois e drag de linhas para reordenar. **Nenhum dado bancário real deve ser digitado** nesse HTML independente; não há transmissão, aprovação real, persistência ou publicação.
+
+### Jornada de teste
+
+1. Entrar em Presentes > Catálogo e identificar **apenas um botão Novo presente**, no cabeçalho da lista.
+2. Criar um presente fictício: nome, descrição, valor; deixar **imagem e Pix vazios**; posicionar **antes/depois de um presente existente**; salvar.
+3. Localizar o presente criado; abrir **Editar**; escolher imagem fictícia, preencher texto alternativo, informar proposta Pix fictícia e arquivo de QR; salvar sem publicar. Verificar status “proposta pendente”, não “Pix aprovado”.
+4. Arrastar um presente para antes de outro na lista sem mudar manualmente um campo “Ordem”. Verificar resultado na lista e avisos de reordenação.
+5. Alterar valor de um presente já com Pix ativo e avaliar aviso de suspensão/reaprovação; aprovar Pix não deve acontecer no mesmo clique.
+6. Verificar aparência e alternativa de ordenação acessível em mobile (a definir na versão seguinte).
+
+### Lacunas a resolver antes do SDD/Codex
+
+- O backend atual guarda `sortOrder` e recebe ordenação numérica no formulário; definir API de **reordenação atômica**, escopo por evento e estratégia de concorrência/renumeração, sem desrespeitar IDs, integridade e auditoria.
+- Dados Pix reais exigem verificações atuais (EMV/link e QR verificável, vínculo exato com valor/recebedor, aprovação por segundo administrador). Não aceitar QR arbitrário sem validação nem prometer “gerar Pix” no site: a geração informada pelo usuário ocorre no **banco**.
+- Analisar contrato de rascunho parcial versus critérios de publicação, imagem e Pix. Não modificar validações financeiras nem regras do Worker por decisão visual implícita.
+- Imagem e QR no HTML são prévias locais; implementar upload seguro, formato/tamanho, correção de erros e persistência somente após SDD.
+- No editor final, confirmar navegação com alterações não salvas e retorno de foco, estados de API e comportamento de rascunho/publicação para presentes existentes.
+
+**Limites de aprovação:** este feedback aprova a **direção da jornada e posição dos controles**, não aprova a aparência final, APIs de reordenação, mudanças em Pix ou autorização de código. A implementação real permanece bloqueada até protótipos completos e revisão do SDD. Sem PR/merge/deploy.
