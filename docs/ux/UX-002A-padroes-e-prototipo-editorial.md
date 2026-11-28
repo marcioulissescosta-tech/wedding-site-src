@@ -170,3 +170,41 @@ Ao editar/adicionar:
 5. Anotar falhas de uso, dúvidas e alterações solicitadas; só depois incorporar novos contratos ao SDD. O protótipo **não prova** acessibilidade, fidelidade visual real, conformidade jurídica ou compatibilidade com dados reais.
 
 **Próximos blocos:** detalhar RSVP/participantes e geração segura de convites; fluxo completo de foto, publicação, retirada e álbuns; Presentes/PIX; Mural; interfaces públicas. Aprovação e implementação continuam em gates distintos.
+
+
+## 9. UX-002B v0.2 — RSVP por participante, sem duplicar gestão de grupos
+
+**Feedback expresso do usuário:** as abas **Grupos e convites** e **RSVP e participantes** estavam redundantes. A distinção por propósito abaixo passa a nortear a revisão dos protótipos; **não é autorização de desenvolvimento nem mudança do SDD**.
+
+| Aba | Unidade principal | Finalidade | Interações |
+|---|---|---|---|
+| **Grupos e convites** | Grupo/convite | Identificar grupos com respostas incompletas, expedir ou compartilhar convites, criar/editar grupos, revisar vagas e manter informações coletivas. | Busca e filtro por grupo/estado, painel do grupo, criar/editar convite, acesso aos participantes contextualmente. Mantém a abordagem da versão anterior. |
+| **RSVP e participantes** | Pessoa individual | Acompanhar todas as pessoas vinculadas aos convites, independentemente do status do grupo, permitindo visualizar cada resposta e abordar indivíduos. | **Tabela individual** com **Nome do convidado**, **Grupo do convite**, **Tipo (Nominal / Acompanhante)**, **Estado (Pendente / Confirmado / Não irá)** e **Ações: Enviar convite**. Busca por pessoa ou grupo, filtro por status, paginação e contadores individuais. |
+
+### Wireframe orientador — RSVP e participantes
+
+```text
+ADMIN / Convidados  >  [Grupos e convites] [RSVP e participantes] [Auditoria]
+--------------------------------------------------------------------------------
+RSVP individual — participantes
+[Participantes: N] [Confirmados: N] [Pendentes: N] [Não irão: N]
+[Buscar nome ou grupo...]           [Todos os estados v]
+--------------------------------------------------------------------------------
+Nome do convidado | Grupo do convite | Tipo         | Estado       | Ações
+Ana Silva         | Família Costa    | Nominal      | Pendente     | Enviar convite
+Bruno Oliveira    | Amigos faculdade | Acompanhante | Confirmado   | Enviar convite
+Clara Almeida     | Padrinhos        | Nominal      | Não irá      | Enviar convite
+--------------------------------------------------------------------------------
+Exibindo 1–8 de N                                      [Anterior] [Próxima]
+```
+
+Na simulação HTML v0.2, a ação **Enviar convite** abre painel contextual com destinatário, grupo, tipo, estado e **mensagem personalizada copiável**, sem envio externo. Esse comportamento é provisório, visando testar posição/descoberta da ação sem criar credenciais falsas.
+
+**Decisão funcional a especificar antes do Codex:** a arquitetura vigente utiliza **credencial e link associados ao grupo do convite** (ver `shared/admin.ts`, `IssuedInvitation` e o modal em `admin/src/AdminApp.tsx`: “Compartilhe o link ou o código somente com o grupo”). Não há emissão nem armazenamento de credenciais individuais nesta implementação. Distinguir:
+
+- **Opção A — Envio individualizado de comunicação, acesso compartilhado de grupo:** mensagem endereçada a uma pessoa, contendo o **link válido do grupo** (obtido de modo autorizado), sem nova credencial por pessoa. Mais alinhada ao modelo vigente, mas implica que o destinatário pode acessar o grupo segundo as permissões atuais. Considerar segurança de reexposição/rotação de credenciais; o protótipo **não produz link válido**.
+- **Opção B — Link/credencial exclusiva por participante:** demanda atualização da arquitetura de convite, vínculo de credenciais, autorização, modelo de companheiros, revogação, expiração, auditoria e testes de privacidade; não se deve implementá-la implicitamente só porque o botão diz “Enviar convite individualmente”.
+
+**Pendente de decisão explícita:** optar por A ou B e definir canal de envio (copiar mensagem, WhatsApp, email, integração), possibilidade de contato do convidado e registro de envio, sem presumir que existam telefones/e-mails no D1. A ação “Enviar convite” **não significa que uma mensagem foi enviada** sem confirmação real do serviço. Permitir o envio a “Não irá” pode ser indesejado: definir política de repetição/confirmação antes da implementação.
+
+**Estado da revisão:** código funcional, SDD, autenticação, RSVP e Cloudflare inalterados. O protótipo HTML da conversa contém dados sintéticos; alteração documentada para avaliação do usuário, não aceite final de UX-002.
