@@ -76,3 +76,74 @@ As páginas auxiliares exibem hierarquia de conteúdo de demonstração e convit
 - Aprovação de UX/protótipo → registro no SDD → aprovação do SDD → Codex, sem inversão.
 
 **Sem alteração de SDD, código funcional, PR, merge ou deploy.**
+
+
+## UX-002D v0.2 — Consolidação após revisão de modelos visuais pelo casal (28/11/2026)
+
+**Origem:** feedback explícito do usuário acompanhado de referências visuais de sites de casamento, mosaico e convites impressos. **Direção aprovada para o protótipo**, sujeita a homologação visual da versão v0.2; não autoriza implementação nem modificação imediata do SDD. O fluxo de estados do convite foi aceito expressamente.
+
+### Matriz de decisões por página
+
+| Página | Direção de UX aceita | Alteração em relação a v0.1 |
+|---|---|---|
+| Início | Hero **fotográfico** em tela ampla, com texto tipográfico sobre foto e CTA claro; imagem de fundo **administrável em Conteúdo do site** | Prévia e ajuste de enquadramento para desktop/mobile, opção de trocar imagem e fluxo separado de salvar rascunho/publicar |
+| Nossa história | **Manter composição v0.1** | Somente refinamento de integração visual |
+| O evento | **Manter disposição v0.1** | Adicionar **Hospedagem** como mais um card/área da página; texto, links e transporte permanecem editáveis |
+| Hospedagem | **Remover como página independente** | Descontinuar navegação `/hospedagem` quando o SDD for atualizado; planejar redirect/compatibilidade de links existentes; conteúdo editorial não se perde |
+| Galeria | **Fotos prioritárias em mosaico; metáfora de álbum físico** | Página de livro, nome do álbum em letra cursiva, mosaico de fotos “coladas”, rolagem vertical para ver mais fotos do mesmo álbum, navegação por setas, nomes discretos e gesto horizontal para virar página/álbum |
+| Enviar fotos | **Separar completamente da galeria** | Nova página privada `/enviar-fotos` como candidata de rota canônica; formulário, consentimento, limite de lote e comprovantes por foto permanecem necessários |
+| Presentes | **Manter disposição v0.1** | Contratos Pix/recado preservados |
+| Mural | **Manter disposição v0.1** | Moderação e consentimento permanecem contratos de backend |
+| Privacidade | **Manter e prosseguir** | Incluir também retirada de autorização de recado; conservar acesso anônimo às retiradas |
+| Meu Convite | **Convite virtual como papelaria de casamento**, inspirado por referência floral fornecida | Convite estilizado com nome do grupo, data/horário/local quando cadastrados; RSVP em **segunda página** `/convite/presenca` (rota candidata); nome da página/menu permanece **Meu Convite**, nunca “Meu grupo” |
+
+### Contrato aprovado da jornada Meu Convite → RSVP
+
+**1. Exibir convite:** após acesso autorizado por link/código de **grupo**, apresentar convite decorativo semelhante a impresso em papel especial, com nome correto do grupo, nomes dos noivos, data, horário, local/endereço **do evento configurado**, sem inventar dados que estejam vazios. Deve suportar foto/florais apropriados a mobile e desktop. Não tornar dados de convite privados visíveis sem autorização real.
+
+**2. Convite não finalizado e prazo aberto:** exibir CTA único **“Confirme sua presença”**, levando a página distinta de RSVP técnico, que mantém o desenho de lista de participantes nominais e acompanhantes da v0.1, status e edição conforme vagas autorizadas.
+
+**3. Convite finalizado, prazo ainda aberto:** exibir mensagem de acolhimento **“Obrigado por confirmar a presença”** e ação secundária **“Ver ou alterar confirmações”**. Alterações obedecem às regras existentes de prazo e auditoria; a ação não significa confirmação de todos os convidados, pois respostas são individuais.
+
+**4. Prazo encerrado:** exibir **“Obrigado por confirmar a presença”** e ação **“Ver confirmações”**, levando à mesma visão técnica em **somente leitura**, com aviso do prazo encerrado. Não liberar mutações pelo layout nem por endpoint; fechamento sem finalização prévia requer cuidado de redação e validação na homologação.
+
+**5. Retorno:** da página RSVP técnica, disponibilizar **“Voltar ao Meu Convite”** sem perder sessão; diferenciação de layout entre o convite acolhedor e formulário funcional.
+
+**6. Segurança:** `/convite` atual é ponto de entrada anônimo; a renderização do conteúdo do grupo exige sessão de convite válida. A nova rota técnica proposta deve ser protegida com o mesmo mecanismo. Antes de alterar roteamento em código, decidir preservação de destino após login e acessibilidade por URLs diretas.
+
+### Galeria — parâmetros a preservar
+
+- O **livro** é metáfora de apresentação, não divisão de dados. Cada página representa um álbum autorizado; não vazar álbuns privados. Imagens aprovadas apenas.
+- Fotos dominam área; nome do álbum manuscrito no topo, abas discretas opcionais; **mosaico responsivo** com diferentes proporções; sem esticar foto original. O scroll vertical carrega mais do mesmo álbum.
+- Troca de álbum por **setas**, seletor nominal e **swipe**, sem converter scroll vertical acidental em troca; respeitar `prefers-reduced-motion`, foco, teclado e controles acessíveis. Não depender apenas da animação 3D.
+- Evitar pré-carregar todas as fotos, usar carregamento progressivo de thumbnails, preservando performance e memória no mobile. A implementação final deve aplicar as regras de visibilidade e publicação do álbum existentes.
+- A nova rota de **Envio de fotos** deve continuar acessível somente por convite, com máximo 10 por lote, 15.000.000 bytes/original, 50 por convite, consentimento, moderação e **comprovante individual por foto**. Retirada em Privacidade.
+- **Imagens do protótipo v0.2 são recortes das referências anexadas pelo usuário**, apenas ilustrativos para composição; não reutilizar como acervo de produção sem licenciamento/autorização e substituição por fotos próprias.
+
+### Gestão da foto de capa em Conteúdo do site
+
+UX exige editor dedicado à **foto de hero** com seleção, prévia fiel no contexto real da home, ajuste de enquadramento/crop para breakpoints, texto alternativo ou indicação decorativa, sinalização “alterações locais/rascunho salvo/versão publicada” e controle explícito de publicação. Imagem precisa ser armazenada e entregue com segurança, versionada e sujeita às políticas de privacidade/visibilidade. O UX-002D v0.2 inclui **um HTML demonstrativo administrativo** somente para avaliação. Upload e aprovação real de mídia requerem SDD e backend futuros.
+
+### Arquivos demonstrativos UX-002D v0.2
+
+O ZIP `Prototipo-UX-002-publico-v02.zip` foi produzido na conversa e contém:
+- `Prototipo-Publico-UX-002D-v02.html`: páginas públicas, convite floral e RSVP separável, galeria em livro, envio independente, outras jornadas.
+- `Prototipo-Admin-Capa-Home-v01.html`: demonstração isolada do editor administrativo da foto de fundo, incluindo enquadramento e prévia.
+- `assets/`: ilustrações derivadas das imagens de referência do usuário, somente para testar layout.
+- `LEIA-ME.txt`: instruções para abrir offline.
+
+**As duas peças são protótipos HTML locais sem integração Cloudflare, D1, R2, pagamentos, dados reais, publicação, autenticação ou envio de conteúdo**. A navegação interna usa identificadores `#` para simular páginas; rotas propostas `/enviar-fotos` e `/convite/presenca` precisam ser decididas formalmente antes de codificar.
+
+### Cenários de aceite desta rodada
+
+1. Home: visualizar hero desktop e mobile; editar imagem no mock administrativo, alterar recorte, salvar rascunho e publicar **apenas simuladamente**.
+2. Evento: confirmar que hospedagem virou **card interno** e não há item Hospedagem no menu.
+3. Meu Convite: simular acesso; observar convite floral com nome de grupo e informações do evento, e testar estados “aberto”, “finalizado” e “prazo encerrado”.
+4. RSVP: entrar por CTA e voltar ao convite; confirmar que edição está indisponível após prazo e que status são individuais.
+5. Galeria: verificar álbum “Cerimônia”, rolar para carregar mais fotos, virar para “Família” com botão/aba/gesto; avaliar se a metáfora visual funciona em mobile.
+6. Envio: validar que formulário aparece somente na página separada, consentimento e comprovante **por foto**.
+7. Percorrer Presentes, Mural, História e Privacidade para garantir continuidade e clareza de nomenclatura.
+
+**Validação executada:** verificação `node --check` do JavaScript embutido nos dois HTMLs e `unzip -t` do pacote. Tentativas de abrir o HTML via `file://` e servidor local usando Playwright/Chromium retornaram **`ERR_BLOCKED_BY_ADMINISTRATOR`**; portanto **não houve teste automatizado em navegador nem homologação visual real**. Tarefas de desenho e regras legais/persistência continuam em aberto.
+
+**Governança:** esta atualização é documental, na branch UX-002. O SDD, `main`, Workers, D1/R2 e deploy permanecem inalterados. Nenhum PR, merge ou implementação funcional está autorizado.
