@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { eventExtraPath, eventExtraSections, sectionNames, type ContentBySection, type EventExtraSection } from '../shared/siteContent'
+import { INVITATION_CONTEXT_CHANGE, invitationFetch } from './rsvp/client'
+
+type Document = ContentBySection[EventExtraSection]
+
+export function EventExtraContent({ section, content }: { section: EventExtraSection; content: Document }) {
+  if (!content.sections.length) return <p>{section === 'playlist' ? 'Ainda não há músicas publicadas.' : 'Ainda não há orientações publicadas.'}</p>
+  return <div className="event-extra-content">{content.sections.map(group => <section key={group.id}>
+    <h3>{group.title}</h3>
+    {'tracks' in group ? group.tracks.length ? <ol>{group.tracks.map(track => <li key={track.id}>
+      <strong>{track.title}</strong> · {track.artist}
+    </li>)}</ol> : <p>Nenhuma música nesta seção.</p> : <>
+      {group.note && <p className="editorial-text">{group.note}</p>}
+      {group.colors.length ? <ol>{group.colors.map(color => <li key={color.id}>
+        <strong>{color.name}</strong>{color.note && <p className="editorial-text">{color.note}</p>}
+      </li>)}</ol> : <p>Nenhuma cor nesta seção.</p>}
+    </>}
+  </section>)}</div>
+}
+
+type Result = { kind: 'loading' | 'absent' | 'denied' | 'error' } | { kind: 'loaded'; content: Document }
+
+function OpenExtra({ section }: { section: EventExtraSection }) {
+  const [result, show] = useState<Result>({ kind: 'loading' })
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    let pending: AbortController | undefined
+    let timer: number | undefined
+    function clear() {
+      pending?.abort()
+      window.clearTimeout(timer)
+      show({ kind: 'loading' })
+    }
+    function load() {
+      clear()
+      if (document.hidden) return
+      const request = new AbortController()
+      pending = request
+      timer = window.setTimeout(load, 15_000)
+      void invitationFetch(eventExtraPath(section), { signal: request.signal }).then(async response => {
+        const next: Result = response.status === 204 ? { kind: 'absent' } : response.status === 404 ? { kind: 'denied' }
+          : response.ok ? { kind: 'loaded', content: await response.json() as Document } : { kind: 'error' }
+        if (!request.signal.aborted) show(next)
+      }).catch(() => { if (!request.signal.aborted) show({ kind: 'error' }) })
+    }
+    window.addEventListener('pagehide', clear)
+    window.addEventListener('pageshow', load)
+    window.addEventListener('focus', load)
+    window.addEventListener(INVITATION_CONTEXT_CHANGE, load)
+    document.addEventListener('visibilitychange', load)
+    load()
+    return () => {
+      pending?.abort()
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', clear)
+      window.removeEventListener('pageshow', load)
+      window.removeEventListener('focus', load)
+      window.removeEventListener(INVITATION_CONTEXT_CHANGE, load)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [section, attempt])
+  if (result.kind === 'loaded') return <EventExtraContent section={section} content={result.content} />
+  if (result.kind === 'loading') return <p role="status">Carregando conteúdo…</p>
+  if (result.kind === 'absent') return <p>Conteúdo ainda não publicado.</p>
+  if (result.kind === 'denied') return <p>Conteúdo indisponível para esta sessão.</p>
+  return <div><p role="alert">Não foi possível carregar este conteúdo.</p>
+    <button type="button" className="rsvp-button" onClick={() => retry(value => value + 1)}>Tentar novamente</button></div>
+}
+
+function EventExtra({ section }: { section: EventExtraSection }) {
+  const [open, setOpen] = useState(false)
+  return <details className="content-panel event-extra" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary tabIndex={0}>{sectionNames[section]}</summary>
+    {open && <OpenExtra section={section} />}
+  </details>
+}
+
+export function EventExtras() {
+  return <>{eventExtraSections.map(section => <EventExtra key={section} section={section} />)}</>
+}

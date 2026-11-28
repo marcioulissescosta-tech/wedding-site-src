@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
 import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
-import type { ContentState } from '../../shared/siteContent.ts'
+import { eventExtraPath, type ContentState } from '../../shared/siteContent.ts'
 import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdown.ts'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
 import type { AdminMessage } from '../../shared/messages.ts'
@@ -44,6 +44,7 @@ async function verifyUpgrade(root: string) {
   const original = createFixtureRuntime(state)
   const now = Date.now()
   const manual = 'Presente preservado da homologação'
+  const savedEditorial = JSON.stringify({ notice: 'Aviso fictício legado', instructions: '', venue: '', address: '', map: false })
   try {
     const db = await original.getD1Database('DB')
     assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 7)
@@ -55,6 +56,11 @@ async function verifyUpgrade(root: string) {
         VALUES (?,?,'LEGADO FICTICIO','TESTE',1,1,3,?)`).bind(MAIN_EVENT, '!'.repeat(36), now),
       db.prepare(`INSERT INTO gift_pix_proposals(event_id,id,base_version,key_hash,receiver,city,published,proposer,created_at)
         VALUES (?,?,3,?,'LEGADO FICTICIO','TESTE',1,?,?)`).bind(MAIN_EVENT, crypto.randomUUID(), '0'.repeat(64), '1'.repeat(64), now),
+      db.prepare(`INSERT INTO site_content(event_id,section,draft_json,public_json,approved_by,approved_at,public_revision,created_at,updated_at,version)
+        VALUES (?,'event',?,?,?,?,2,?,?,4)`).bind(MAIN_EVENT, savedEditorial, savedEditorial, 'a'.repeat(64), now, now, now),
+      db.prepare(`INSERT INTO site_content_audit(id,event_id,section,action,actor_ref,requested_version,occurred_at,result)
+        VALUES (7,?,'event','PUBLISH',?,2,?,'SUCCESS')`).bind(MAIN_EVENT, 'a'.repeat(64), now),
+      db.prepare('INSERT INTO site_content_selection(id,event_id,version,updated_at) VALUES (1,?,3,?)').bind(MAIN_EVENT, now),
     ])
   } finally { await original.dispose() }
   assert.equal(await prepareDemo(state), false)
@@ -62,7 +68,12 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 9)
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 10)
+    assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
+      { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
+    assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
+      { section: 'event', action: 'PUBLISH', actor: 'a'.repeat(64), revision: 2 })
+    assert.deepEqual(await db.prepare('SELECT event_id AS event,version FROM site_content_selection WHERE id=1').first(), { event: MAIN_EVENT, version: 3 })
     assert.deepEqual(await db.prepare('SELECT title,version,suggested_cents AS cents FROM gifts WHERE id = ?').bind(demoGift('breakfast')).first(),
       { title: manual, version: 2, cents: 9900 })
     assert.equal(await db.prepare('SELECT id FROM gift_item_pix WHERE gift_id = ?').bind(demoGift('breakfast')).first(), null)
@@ -109,7 +120,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0009 preserva edições e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 0007–0010 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -289,6 +300,46 @@ export async function smoke(root: string, headed: boolean) {
         assert.equal((await denied).status(), 404)
         await expect(idleTimer).toHaveCount(0)
       } finally { await idle.close() }
+    })
+    await step('Playlist e Dress-code independentes, restritos e carregados sob demanda', async () => {
+      const routes = ['/playlist', '/dress-code'].map(part => `/api/admin/content/${MAIN_EVENT}${part}`)
+      const current = await Promise.all(routes.map(route => api<ContentState>(first, route)))
+      const network: string[] = []
+      const track = eventExtraPath('playlist')
+      const color = eventExtraPath('dress-code')
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname
+        if (path === track || path === color) network.push(path)
+      })
+      await page.goto(origin + '/evento')
+      const playlist = page.locator('details').filter({ hasText: 'Playlist da festa' })
+      const dress = page.locator('details').filter({ hasText: 'Dress-code' })
+      await expect(playlist).toBeVisible()
+      await expect(dress).toBeVisible()
+      assert.equal(network.length, 0)
+      await api(first, routes[0] + '/preview?revision=' + current[0].revision)
+      await api(first, routes[0] + '/publish', 'POST', { revision: current[0].revision, approve: true }, 204)
+      await playlist.locator('summary').click()
+      await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toBeVisible()
+      assert(!network.includes(color))
+      await dress.locator('summary').click()
+      await expect(dress.getByText('Conteúdo ainda não publicado.')).toBeVisible()
+      await api(second, routes[1] + '/publish', 'POST', { revision: current[1].revision, approve: true }, 204)
+      await dress.locator('summary').click()
+      await expect(dress.getByText('Conteúdo ainda não publicado.')).toHaveCount(0)
+      await dress.locator('summary').click()
+      await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await api(first, routes[0] + '/unpublish', 'POST', { revision: current[0].revision + 1 }, 204)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
+      await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await expect(page.getByRole('timer')).toBeVisible()
+      const anonymous = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await anonymous.goto(origin)
+        await api(anonymous, track, 'GET', undefined, 404)
+        await api(anonymous, color, 'GET', undefined, 404)
+      } finally { await anonymous.close() }
     })
     await step('convites recusados, RSVP somente leitura e acompanhante confirmado de imediato', async () => {
       for (const code of ['revogado', 'expirado', 'evento-encerrado', 'rsvp-rotacionado']) {

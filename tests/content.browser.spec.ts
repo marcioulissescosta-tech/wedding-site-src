@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { INVITED_CONTENT_API } from '../shared/siteContent'
+import { expect, test, type Locator } from '@playwright/test'
+import { INVITED_CONTENT_API, eventExtraPath } from '../shared/siteContent'
 import { syntheticStory } from '../scripts/site-content-fixtures'
 import { openFixture } from './rsvp-fixtures'
 
@@ -31,4 +31,53 @@ test('renders the published story and pending facts, then presents ordered FAQ a
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+})
+
+test('loads only the opened event catalog, then clears and rechecks it on reopen', async ({ page, hasTouch }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await openFixture(page)
+  const activate = async (control: Locator) => {
+    if (hasTouch) await control.tap()
+    else { await control.focus(); await page.keyboard.press('Enter') }
+  }
+  const reads: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith(INVITED_CONTENT_API + '/')) reads.push(path)
+  })
+  let status = 503
+  const music = eventExtraPath('playlist')
+  await page.route('**' + music, route => status === 200 ? route.continue() : route.fulfill({ status }))
+  const response = await page.goto('/evento')
+  expect(await response!.text()).not.toContain('Primeira faixa fictícia')
+  const playlist = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Playlist da festa$/ }) })
+  const dress = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Dress-code$/ }) })
+  await expect(playlist).toBeVisible()
+  await expect(dress).not.toHaveAttribute('open', '')
+  await expect(playlist).not.toHaveAttribute('open', '')
+  expect(reads).toEqual([])
+  await activate(playlist.locator('summary'))
+  await expect(playlist.getByRole('alert')).toBeVisible()
+  expect(reads).not.toContain(eventExtraPath('dress-code'))
+  status = 200
+  await activate(playlist.getByRole('button', { name: 'Tentar novamente' }))
+  await expect(playlist.getByRole('listitem')).toHaveText([
+    'Primeira faixa fictícia · Intérprete sintético', 'Segunda faixa fictícia · Outro intérprete sintético',
+  ])
+  await activate(dress.locator('summary'))
+  await expect(dress.getByText('Observação ilustrativa.')).toBeVisible()
+  await expect(dress.locator('li strong')).toHaveText(['Azul fictício', 'Verde fictício'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  status = 204
+  await activate(playlist.locator('summary'))
+  await expect(playlist.getByRole('listitem')).toHaveCount(0)
+  await activate(playlist.locator('summary'))
+  await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
+  await expect(dress.getByText('Azul fictício')).toBeVisible()
+  await page.route('**' + eventExtraPath('dress-code'), route => route.fulfill({ json: { sections: [] } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(dress.getByText('Ainda não há orientações publicadas.')).toBeVisible()
+  await page.reload()
+  await expect(playlist).not.toHaveAttribute('open', '')
+  await expect(dress).not.toHaveAttribute('open', '')
 })

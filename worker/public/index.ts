@@ -14,8 +14,8 @@ import { protectionResponse, suggestGiftMessage, type GiftAiBindings } from '../
 import type { MessageGenerationService } from '../gifts/message-generation'
 import { GALLERY_API, INVITED_GALLERY_API } from '../../shared/gallery'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
-import { CONTENT_API, INVITED_CONTENT_API } from '../../shared/siteContent'
-import { publicContent, publicCountdown, type ContentBindings } from '../content/public'
+import { CONTENT_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
+import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 
 interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings {
@@ -41,6 +41,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       const response = await publicContent(request, url, env.DB, env, invited)
       return invited ? privateResponse(response) : response
     }
+    const extra = eventExtraSections.find(section => pathname === eventExtraPath(section))
+    if (extra) return privateResponse(await publicEventExtra(request, url, env.DB, extra))
     if (pathname.startsWith(`${GALLERY_API}/`) || pathname.startsWith(`${INVITED_GALLERY_API}/`)) return privateResponse(await publicGallery(request, url, env))
     if (pathname === REVOKE_API) return revokeMessage(request, url, env)
     if (pathname === REVOKE_PROTECTION_API && request.method === 'GET' && !url.search) return json(giftProtection(url, env))

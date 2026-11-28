@@ -14,12 +14,12 @@ export default {
     if (request.method === 'GET' && url.pathname === '/api/demo/status') {
       try {
         const [db, gifts, gallery] = await Promise.all([
-          env.DB.prepare("SELECT count(*) AS total FROM d1_migrations WHERE name GLOB '000[1-9]_*.sql'").first<{ total: number }>(),
+          env.DB.prepare("SELECT count(*) AS total FROM d1_migrations WHERE name GLOB '000[1-9]_*.sql' OR name GLOB '0010_*.sql'").first<{ total: number }>(),
           env.GIFT_MEDIA?.get(PROBE_KEY), env.GALLERY_MEDIA?.get(PROBE_KEY),
         ])
         const values = await Promise.all([gifts, gallery].map(object => object ? new Response(object.body).text() : ''))
         const state = { migrations: db?.total ?? 0, giftsR2: values[0] === 'demo', galleryR2: values[1] === 'demo', fakeAI: Boolean(fake) }
-        return json(state, state.migrations === 9 && state.giftsR2 && state.galleryR2 ? 200 : 503)
+        return json(state, state.migrations === 10 && state.giftsR2 && state.galleryR2 ? 200 : 503)
       } catch { return problem(503, 'demo_storage_unavailable') }
     }
     if (request.method === 'GET' && url.pathname === '/api/demo/mapa') {
