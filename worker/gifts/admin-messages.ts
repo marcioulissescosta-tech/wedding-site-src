@@ -4,6 +4,7 @@ import { integer, pagination } from '../admin/inputs'
 import { json, problem, sensitiveHeaders } from '../public/responses'
 import { exactFields, readJson } from '../public/rsvp/validation'
 import { messageRelations } from './messages'
+import { adminMuralPresentation } from './mural-presentation'
 import { publicGift, retainedEvent, type GiftDatabase } from './storage'
 
 const transitions = {
@@ -18,6 +19,7 @@ export async function adminMessages(request: Request, url: URL, db: GiftDatabase
   const notFound = () => problem(404, 'not_found')
   const invalid = () => problem(400, 'invalid_input')
   try {
+    if (path.startsWith('/presentation/')) return await adminMuralPresentation(request, url, db, actor, path)
     if (request.method === 'GET') {
       if (path !== '' && path !== '/audit') return notFound()
       const page = pagination(url.searchParams, path === '' ? ['status', 'queue'] : [])

@@ -5,6 +5,7 @@ export const publicRoutes = {
   '/hospedagem': 'Hospedagem',
   '/galeria': 'Galeria',
   '/presentes': 'Presentes',
+  '/mural': 'Mural',
   '/privacidade': 'Privacidade',
   '/convite': 'Meu convite',
 } as const

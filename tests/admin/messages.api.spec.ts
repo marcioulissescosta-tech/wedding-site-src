@@ -10,6 +10,46 @@ import { sessionHeaders } from '../rsvp-fixtures'
 import { call, fixture, runtime } from './helpers'
 import { messageFixtures } from './messages-fixtures'
 
+test('protects preview and publishes layout by event with optimistic versions and audit', async () => {
+  const group = fixture('messages')
+  const outside = fixture('contentOther')
+  const base = '/gifts/messages/presentation/' + group.eventId
+  const save = (layout: string, version: number) => call(base, { method: 'PATCH', body: { layout, version } })
+  expect((await call(base + '/preview', { jwt: null })).status).toBe(403)
+  expect((await call(base + '/preview', { jwt: runtime().credentials.outside })).status).toBe(403)
+  expect(await (await call(base)).json()).toEqual({ draftLayout: 'CARDS', publishedLayout: 'CARDS', version: 0, publishedAt: null })
+  expect((await save('TIMELINE', 0)).status).toBe(400)
+  expect((await call(base, { method: 'PATCH', origin: 'https://outside.invalid', body: { layout: 'QUOTES', version: 0 } })).status).toBe(403)
+  const twoSaves = await Promise.all([save('QUOTES', 0), save('QUOTES', 0)])
+  expect(twoSaves.map(response => response.status).sort()).toEqual([204, 409])
+  expect((await (await call(base + '/preview')).json()).settings).toMatchObject({ draftLayout: 'QUOTES', publishedLayout: 'CARDS', version: 1 })
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const origin = 'http://127.0.0.1:4321'
+    const url = new URL(MURAL_API, origin)
+    const authFor = (token: string) => sessionHeaders(token, origin, req => invitationApi(req, new URL(req.url), db))
+    const auth = await authFor(group.token)
+    const read = async (headers = auth) => (await mural(new Request(url, { headers }), url, { DB: db })).json()
+    const initial = await read()
+    expect(initial.layout).toBe('CARDS')
+    expect((await call(base + '/publish', { method: 'POST', body: { version: 2 } })).status).toBe(409)
+    expect((await call(base + '/publish', { method: 'POST', body: { version: 1 } })).status).toBe(204)
+    expect(await read()).toEqual({ ...initial, layout: 'QUOTES' })
+    expect((await read(await authFor(outside.token))).layout).toBe('CARDS')
+    expect((await save('COMIC_BUBBLES', 2)).status).toBe(204)
+    expect((await read()).layout).toBe('QUOTES')
+    expect((await call(base + '/publish', { method: 'POST', body: { version: 3 } })).status).toBe(204)
+    expect(await read()).toEqual({ ...initial, layout: 'COMIC_BUBBLES' })
+    const { results } = await db.prepare('SELECT action,layout,version FROM mural_presentation_audit WHERE event_id=? ORDER BY id')
+      .bind(group.eventId).all()
+    expect(results).toEqual([
+      { action: 'SAVE_DRAFT', layout: 'QUOTES', version: 1 }, { action: 'PUBLISH', layout: 'QUOTES', version: 2 },
+      { action: 'SAVE_DRAFT', layout: 'COMIC_BUBBLES', version: 3 }, { action: 'PUBLISH', layout: 'COMIC_BUBBLES', version: 4 },
+    ])
+  } finally { await local.dispose() }
+})
+
 test('gates moderation on Access and valid consent and immediately enforces the backend wall', async () => {
   const base = '/gifts/messages'
   expect((await call(base, { jwt: null })).status).toBe(403)
@@ -34,7 +74,7 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     }
     const readWall = async () => {
       const url = new URL(MURAL_API, origin)
-      const response = await mural(new Request(url), url, { DB: db }, group.eventId)
+      const response = await mural(new Request(url, { headers: auth }), url, { DB: db })
       expect(response.headers.get('cache-control')).toBe('no-store')
       return ((await response.json()) as { items: { body: string; author: string }[] }).items
     }
@@ -55,9 +95,9 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     expect((await moderate(message.id, 'APPROVE', 1, 'https://other.example.invalid')).status).toBe(403)
     const race = await Promise.all([moderate(message.id, 'APPROVE', 1), moderate(message.id, 'APPROVE', 1)])
     expect(race.map(response => response.status).sort()).toEqual([204, 409])
-    expect(await readWall()).toEqual([{ body: message.body, author: 'P.' }])
+    expect(await readWall()).toEqual([{ id: message.id, body: message.body, author: 'P.', likes: 0, likedByInvitation: false }])
     const deniedLive = new URL(MURAL_API, 'https://test.example.invalid')
-    expect(await (await mural(new Request(deniedLive), deniedLive, { DB: db }, group.eventId)).json()).toEqual({ items: [], hasMore: false })
+    expect((await mural(new Request(deniedLive), deniedLive, { DB: db })).status).toBe(404)
     const revoke = async (receipt: string) => {
       const { request, url } = post(REVOKE_API, { receipt, challenge: null })
       return revokeMessage(request, url, { DB: db })

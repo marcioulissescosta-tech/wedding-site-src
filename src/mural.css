@@ -1,0 +1,55 @@
+.mural-entries {
+  display: grid;
+  gap: 1.1rem;
+  list-style: none;
+  margin-block: 1rem;
+  padding: 0;
+}
+.mural-entries[data-layout="CARDS"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+.mural-entry {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #d6c7b7;
+  border-radius: .55rem;
+  background: #fffaf3;
+  color: #39291f;
+  overflow-wrap: anywhere;
+}
+.mural-entry figure { margin: 0; }
+.mural-entry blockquote { margin: 0; white-space: pre-wrap; }
+.mural-entry figcaption { margin-top: .55rem; font-size: .9rem; }
+.mural-entries[data-layout="COMIC_BUBBLES"] .mural-entry {
+  position: relative;
+  border-radius: 1.35rem;
+  background: #f7ebe1;
+  margin-inline: .45rem;
+}
+.mural-entries[data-layout="COMIC_BUBBLES"] .mural-entry::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: .95rem;
+  inset-block-end: -.36rem;
+  width: .65rem;
+  height: .65rem;
+  background: inherit;
+  border-inline-end: 1px solid #d6c7b7;
+  border-block-end: 1px solid #d6c7b7;
+  transform: rotate(45deg);
+}
+.mural-entries[data-layout="QUOTES"] .mural-entry { border-radius: 0; border: 0; border-inline-start: .2rem solid #80543f; }
+.mural-entries[data-layout="QUOTES"] blockquote { font: 1.2rem/1.55 Georgia, serif; }
+.mural-reaction { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; margin-top: .65rem; font-size: .9rem; }
+.mural-reaction button {
+  min-width: 44px;
+  min-height: 44px;
+  color: #793827;
+  background: #fffaf3;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 1.25rem;
+}
+.mural-reaction button[aria-pressed="true"] { background: #793827; color: #fffaf3; }
+.mural-reaction button:focus-visible { outline: 3px solid #39291f; outline-offset: 2px; }
+.mural-reaction button[aria-disabled="true"] { cursor: progress; }

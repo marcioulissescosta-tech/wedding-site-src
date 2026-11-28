@@ -16,6 +16,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | CA-085 · Abrir História, Evento, Hospedagem, Presentes e Galeria sem sessão e conferir retorno após entrada. Verificar a página Privacidade | NÃO TESTADO | | |
 | Digitar código com e sem hífen, abrir link em outra aba e testar logout isolado | NÃO TESTADO | | |
 | Usar menu, FAQ e ampliação de foto por toque e teclado | NÃO TESTADO | | |
+| CA-088–092 · Abrir **Mural** pelo menu. Conferir envio exclusivo em Presentes, bloqueio anônimo, consentimento, inicial, curtida compartilhada e três layouts publicados | NÃO TESTADO | | |
 | CA-086 · Verificar PUBLIC legado e INVITED com dois grupos do mesmo evento. Confirmar bloqueio anônimo, de outro evento e de mídia conhecida | NÃO TESTADO | | |
 | Alternar os três estados nominais por teclado ou toque e conferir após recarregar | NÃO TESTADO | | |
 | Confirmar acompanhantes imediatamente e observar 0, 1 e 2 vagas, foco e compactação após remoção | NÃO TESTADO | | |
@@ -27,6 +28,7 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 | CA-080 · Alterar valor de um presente e conferir suspensão isolada. Editar a descrição e conferir que a aprovação permanece | NÃO TESTADO | | |
 | Escrever votos, editar ou descartar IA fake e continuar após a cota | NÃO TESTADO | | |
 | Conferir privacidade por padrão, consentir, aprovar e retirar do mural | NÃO TESTADO | | |
+| Com mais de 24 recados publicados, avançar no Mural após publicar ou retirar um recado e conferir a continuidade, inclusive ao recarregar e voltar | NÃO TESTADO | | |
 | Emitir e copiar link e código pelo painel, depois rotacionar e revogar ambos | NÃO TESTADO | | |
 | Expandir grupos, conferir Ativo e Finalizado, editar e excluir participantes por linha e incluir pelo modal | NÃO TESTADO | | |
 | Definir expiração com data, hora e fuso, incluindo rotação de convite expirado e horário de verão | NÃO TESTADO | | |

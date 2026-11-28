@@ -242,8 +242,6 @@
 .message-suggestions { min-width: 0; }
 .message-suggestions > summary { cursor: pointer; padding-block: .5rem; }
 .message-suggestions > button { margin: .25rem .375rem .25rem 0; }
-.mural-list { padding: 0; list-style: none; display: grid; gap: .75rem; }
-.mural-list li + li { border-top: 1px solid currentColor; padding-top: .75rem; }
 .gallery-page { overflow-wrap: anywhere; }
 .gallery-albums, .gallery-photos { display: grid; gap: 1rem; list-style: none; padding: 0; }
 .gallery-albums { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }

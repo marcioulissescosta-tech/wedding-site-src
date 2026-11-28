@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { Page } from '../../shared/admin'
+import type { EventOption, Page } from '../../shared/admin'
 import { messageStates, type AdminMessage } from '../../shared/messages'
 import { request } from './api'
 import { dateLabel, pageSize, Pagination, QueryFeedback, useQuery } from './components'
 import type { Confirm, Run } from './forms'
+import { MuralPresentationAdmin } from './MuralPresentationAdmin'
 
 const statusNames: Record<AdminMessage['status'], string> = {
   PRIVATE: 'Privada', PENDING_REVIEW: 'Aguardando moderação', APPROVED: 'Aprovada', REJECTED: 'Rejeitada', UNPUBLISHED: 'Despublicada',
@@ -32,12 +33,12 @@ function MessageCard({ item, pending, run, confirm }: { item: AdminMessage; pend
   </li>
 }
 
-export function MessagesAdmin({ revision, ...ops }: { revision: number; pending: boolean; run: Run; confirm: Confirm }) {
+export function MessagesAdmin({ events, revision, ...ops }: { events: EventOption[]; revision: number; pending: boolean; run: Run; confirm: Confirm }) {
   const [filter, select] = useState('queue')
   const [offset, move] = useState(0)
   const query = filter === 'queue' ? '&queue=1' : filter ? `&status=${filter}` : ''
   const messages = useQuery<Page<AdminMessage>>(`/gifts/messages?limit=${pageSize}&offset=${offset}${query}`, revision)
-  return <section className="panel" id="mensagens-admin" aria-labelledby="messages-admin-title">
+  return <><MuralPresentationAdmin events={events} revision={revision} {...ops} /><section className="panel" id="mensagens-admin" aria-labelledby="messages-admin-title">
     <h2 id="messages-admin-title">Mensagens de votos</h2>
     <div className="field">
       <label htmlFor="messages-admin-filter">Filtrar mensagens</label>
@@ -53,5 +54,5 @@ export function MessagesAdmin({ revision, ...ops }: { revision: number; pending:
         : <p>Nenhuma mensagem neste filtro.</p>}
       <Pagination offset={offset} hasMore={messages.data.hasMore} move={move} />
     </>}
-  </section>
+  </section></>
 }

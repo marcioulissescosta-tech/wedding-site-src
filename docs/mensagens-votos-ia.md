@@ -1,6 +1,6 @@
 # Mensagens de votos, consentimento e IA
 
-O mural e as sugestões de IA exigem sessão válida do evento. A página pública **Privacidade** permite retirar consentimento mediante comprovante e desafio. [Regras de acesso](acesso-convites.md).
+O mural e as sugestões de IA exigem sessão válida do evento. A listagem fica em **Mural**, e o envio continua no detalhe do presente. A página pública **Privacidade** permite retirar consentimento mediante comprovante e desafio. [Regras de acesso](acesso-convites.md) · [Mural, curtidas e layouts](mural.md)
 
 O HANDOFF-006 implementa RF-018 e RF-019, alinhados às DEC-014 a DEC-017 do SDD `82525faa53451912e3e64caeb6dbb3a21e9e9f3d`. A opção de consentimento inicia desmarcada. Uma contribuição pode ter uma mensagem de até 500 caracteres. A confirmação humana envia o texto final e a opção de consentimento ao D1. A sugestão permanece no navegador até essa confirmação.
 
@@ -35,7 +35,7 @@ Execute as suítes em sequência. Cada uma provisiona um D1 local descartável. 
 | `POST /api/gifts/:id/contributions` e `POST /api/invitations/gifts/:id/contributions` | Mantêm o contrato anterior. Para anexar texto no mesmo envio, recebem também `receipt` e `message` com `body`, `consent` e `mode`. Use `message: null` com comprovante para habilitar anexo posterior. A resposta inclui `messageSaved: true` quando há mensagem persistida. |
 | `POST /api/gifts/:id/message` e `POST /api/invitations/gifts/:id/message` | Anexam uma mensagem a uma declaração existente pelo mesmo `operationId`. O fluxo livre exige o comprovante original. O vinculado também revalida sessão e participante; um registro legado vinculado pode receber o primeiro comprovante na transação. |
 | `POST /api/gifts/messages/revoke` | Recebe `receipt` e `challenge`. Comprovantes bem formados recebem a mesma resposta genérica, inclusive em revogação repetida. A mutação remove a visibilidade e registra auditoria na mesma transação. |
-| `GET /api/gifts/mural?offset=0` | Entrega até 24 itens com texto e inicial. A consulta filtra por evento ativo, presente publicado, consentimento válido e decisão aprovada. A resposta usa `no-store`. |
+| `GET /api/gifts/mural` e `GET /api/gifts/mural?cursor=…` | Entrega até 24 itens com ID opaco, texto, inicial e estado das curtidas, além do layout publicado e de `nextCursor`. A consulta filtra por evento ativo, presente publicado, consentimento válido e decisão aprovada. A resposta usa `private, no-store`. |
 | `POST /api/ai/gift-message` | Recebe apenas `giftId`, `tone` e `challenge`. O servidor verifica se o presente está publicado e encaminha apenas tom e contexto genérico de casamento. A resposta é texto sugerido, separado do envio. |
 | `GET /api/admin/gifts/messages`, `GET /api/admin/gifts/messages/audit` e `POST /api/admin/gifts/messages/:id/moderation` | Usam Worker administrativo, Access e paginação. A fila filtra mensagens elegíveis e decisões usam versão otimista. Auditoria registra alvo, ação, ator, data e resultado. |
 
