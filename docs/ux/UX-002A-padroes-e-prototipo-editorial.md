@@ -1,0 +1,119 @@
+# UX-002A — Padrões de interação e protótipo editorial navegável (versão 0.1)
+
+**Status: proposta para avaliação, NÃO aprovada.** Base SRC `main` em `9cb39a9edd012d1b2e0ba9db0ce52ea570ff245d`. Fundamento: UX-001 na branch `ux-001-auditoria-jornadas`, commit `d323c5e0c0bd0f41b04fdf9ad3bd0bf999d38876`. **Não há mudança de código, SDD, API ou banco** nesta etapa.
+
+## Objetivo e demonstração
+
+Validar **navegabilidade, posição de elementos, hierarquia de ações e padrão de edição** na administração com dois catálogos diferentes: Playlist e Dress-code. Um protótipo HTML/CSS/JS **standalone** foi criado como artefato de revisão da conversa, com **120 músicas sintéticas**, 4 seções e 20 cores sintéticas. Não usa Workers, Access, D1 ou R2; os dados existem apenas na memória da página e são descartados ao fechar/recarregar. O protótipo **não está neste commit do GitHub**: deverá ser preservado/versionado no repositório junto com os demais protótipos **após avaliação inicial**, antes de passar ao SDD.
+
+**Decisões ainda abertas:** catálogo de centenas de músicas (limites atuais: 8 seções x 8 itens), semântica de importação em lote, padrão final de navegação lateral no mobile, editor contextual em drawer versus página, disposição das ações destrutivas, nome e agrupamento das subáreas. Não presumir aprovação implícita desses padrões.
+
+## 1. Mapa de navegação proposto — administração
+
+```text
+ADMIN
+├─ Resumo
+├─ Conteúdo do site
+│  ├─ Visão editorial / status por seção
+│  ├─ Páginas informativas: Início, História, Evento, Hospedagem, FAQ
+│  ├─ Playlist da festa  ← lista compacta / editor contextual / prévia / publicação
+│  └─ Dress-code         ← lista compacta / editor contextual / prévia / publicação
+├─ Convidados
+│  ├─ Grupos e convites
+│  ├─ Detalhes de grupo / participantes / RSVP
+│  └─ Criação, exportação e auditoria (a definir)
+├─ Presentes
+│  ├─ Catálogo
+│  ├─ Configuração PIX
+│  └─ Relatórios
+├─ Mural
+│  └─ Moderação
+└─ Galeria
+   ├─ Álbuns e fotos
+   ├─ Envios recebidos (moderação)
+   └─ Apresentação / configurações
+```
+
+**Público, a validar em UX-002B:** Início, Nosso convite (código/RSVP), O evento (detalhes/playlist/dress-code), Nossa história, Hospedagem, Presentes/PIX, Galeria (Ver/Enviar), Mural, Privacidade (retiradas). Manter restrição por convite em todas as rotas atuais e preservar a exceção pública de retirada.
+
+## 2. Wireframe descritivo — editor de catálogos em desktop
+
+```text
+┌────────────┬────────────────────────────────────────────────────────────┐
+│ Menu admin │ Breadcrumb: Administração / Conteúdo do site / Playlist   │
+│            │                                                            │
+│ Conteúdo ● │ TÍTULO DA PÁGINA                 [Prévia] [Publicar versão] │
+│ Convidados │ Evento selecionado  [Rascunho salvo] [Publicada: v3]       │
+│ Presentes  │ [Playlist] [Dress-code]                                   │
+│ Galeria    │ [4 seções]  [120 músicas]  [0 alterações não salvas]       │
+│            │                                                            │
+│            │ Músicas da playlist                    [+ Adicionar música]│
+│            │ [Buscar música/artista] [Filtrar seção]                    │
+│            │ #  Música                 Artista          Ações           │
+│            │ 1  Música fictícia 001    Artista 1        Editar ↑ ↓     │
+│            │ 2  Música fictícia 002    Artista 2        Editar ↑ ↓     │
+│            │ ... 12 linhas / página  [Anterior] [Próxima]              │
+│            │                                                            │
+│            │          [Despublicar] [Descartar] [Salvar rascunho]       │
+└────────────┴────────────────────────────────────────────────────────────┘
+
+Ao editar/adicionar:
+┌──────────────────── LISTA ──────────────────────┬──────────────────────┐
+│ A lista e os filtros permanecem ao fundo        │ EDITAR MÚSICA        │
+│                                                  │ Título               │
+│                                                  │ Artista              │
+│                                                  │ Seção                │
+│                                                  │ [Cancelar] [Aplicar] │
+└──────────────────────────────────────────────────┴──────────────────────┘
+```
+
+**Tablet:** menu adaptado ao espaço, lista com rolagem horizontal mínima quando necessário, barra de ação visível, drawer com largura limitada.
+
+**Mobile (320–390px):** navegação principal compacta, título e contexto acima da coleção, barra de ferramentas empilhada, ações rotuladas com alvos de toque adequados; drawer passa a ocupar a largura disponível. Não depender apenas de hover ou drag & drop. O protótipo contém CSS responsivo, mas a validação visual real ainda é pendente.
+
+## 3. Contrato de posição e comportamento — proposta inicial
+
+| Elemento/ação | Local padrão | Resultado no protótipo | Contrato de produto a especificar no SDD |
+|---|---|---|---|
+| Navegação | lateral desktop; topo compactado mobile | identifica área atual e contexto | gestão de foco, retorno e autorização |
+| Seleção da área | abas Playlist / Dress-code abaixo do cabeçalho | alterna catálogos, protege mudanças locais por confirmação | navegação por URL/subrota versus estado local |
+| Buscar e filtrar | acima da tabela | filtra por texto e seção, pagina resultados | persistência ao voltar; busca eficiente >100 itens |
+| Adicionar | extremo direito do cabeçalho da coleção | abre drawer com novo objeto | campos obrigatórios, cancelamento e erro de API |
+| Editar | ação rotulada na linha | drawer somente do item selecionado | controle de revisão e alterações concorrentes |
+| Ordenar | junto ao item | botões ↑/↓ movem dentro da seção | mover entre seções, teclado e inserção em qualquer posição |
+| Aplicar edição | rodapé do drawer | atualiza rascunho local, sem publicar | validação da UI e backend |
+| Salvar rascunho | rodapé da página/editor | persiste **na memória da simulação** | PATCH versionado, sinalização de revisão |
+| Pré-visualizar | topo, junto ao título | diálogo de visualização resumida da simulação | preview de revisão exata, não publicar |
+| Publicar | topo, ação primária separada | confirmação e mudança de contador de versão **somente simulada** | revisão atual + confirmação explícita, auditoria, autorização |
+| Despublicar | rodapé da área | confirmação e mudança de status **somente simulada** | sem apagar rascunho e sem tornar dados anônimos |
+| Descartar | próximo do salvar | confirmação de perda local | preservar último rascunho persistido |
+| Alterações pendentes | faixa de status e métricas | indicador visível, alerta de saída | distinguir alterações locais, draft e publicação efetiva |
+
+**Importante:** a posição de botões e o modo de edição ainda são hipóteses. O exemplo usa dialog para prévia e drawer para edição. No produto real, modais exigirão foco preso e restauração, Escape, descrição e bloqueios corretos; o HTML de protótipo **não garante conformidade completa com acessibilidade**.
+
+## 4. Estados a demonstrar no próximo ciclo
+
+- Catálogo vazio, 20, 100 e 300 itens; resultados de busca vazios; filtros e múltiplas páginas.
+- Edição de item, troca de seção, reordenação, descarte, rascunho salvo, publicação anterior intacta.
+- Preview, confirmar publicar, despublicar, conflito 409, falha de rede, sem autorização, perda de sessão.
+- Mudança de área com dados não salvos; volta à lista e foco correto; navegação por teclado e mobile.
+- Dress-code com notas longas e grupos muitos itens; locais de texto alternativo e informações adicionais.
+- Jornadas do administrador na Galeria, Convidados e Presentes, e depois as nove rotas públicas; esta versão demonstra **somente o editor editorial**.
+
+## 5. Roteiro de avaliação com o usuário (sem backend)
+
+1. Encontrar Playlist e buscar “Música fictícia 064”; observar clareza do filtro e paginação.
+2. Editar o artista, mudar a seção e perceber que existe alteração **não salva**.
+3. Aplicar, salvar o rascunho e visualizar a prévia; distinguir salvar de publicar.
+4. Publicar, confirmar a ação e reconhecer o estado publicado.
+5. Mudar para Dress-code, editar uma cor/observação e retornar sem perder contexto.
+6. Repetir os passos no celular; verificar legibilidade, acesso ao menu, rolagem e disposição dos botões.
+7. Registrar o que ficou confuso, controles ausentes, preferências de layout e correções antes da aprovação.
+
+## 6. Aprovação, implementação e próximos entregáveis
+
+**Gate UX-002A:** revisar o modelo de navegação e as regras de posição/edição. **Gate UX-002B:** apresentar wireframes navegáveis também para Convidados, Galeria, Presentes, Mural e jornadas públicas; comparar modelos desktop/mobile; revisar até haver aceitação explícita. Depois, versionar protótipos finais junto ao SDD, publicar decisões aprovadas e critérios de aceite. **Só então criar handoff de implementação** que referencie commits imutáveis e inclua evidências visuais obrigatórias.
+
+**Não alterar ou aprovar automaticamente limites de catálogo**: antes de implementar suporte a 100+ músicas, revisar validação server-side, payload, dados, conflitos, persistência, custo e migrações; o cenário de 120 músicas no protótipo é puramente ilustrativo e **excede o modelo vigente do SDD/SRC**.
+
+**Restrições:** branch só documental; nenhuma alteração no SDD, código do produto, `main`, PR, merge, deploy ou Cloudflare remota. Nenhuma tela está aprovada até avaliação do usuário.
