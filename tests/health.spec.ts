@@ -31,7 +31,7 @@ test('allows only the home and technical entry and privacy pages anonymously', a
     expect(response.headers()['content-type']).toContain('text/html')
   }
   const auth = await sessionHeaders(fixture('active').token)
-  for (const path of ['/historia', '/evento', '/presentes', '/galeria', '/mural']) {
+  for (const path of ['/historia', '/evento', '/presentes', '/galeria', '/mural', '/rsvp', '/enviar-fotos']) {
     const blocked = await request.get(path + '?ignored=https://external.invalid', { maxRedirects: 0 })
     expect(blocked.status()).toBe(302)
     expect(blocked.headers().location).toBe('/convite?destino=' + encodeURIComponent(path))
@@ -113,6 +113,7 @@ test('accepts only approved internal content routes as return destinations', () 
     '/privacidade', '/galeria?destino=//external.invalid', '/galeria/', '/galeria#fragment', '/nova-pagina'])
     expect(invitationDestination(value)).toBeUndefined()
   expect(invitationDestination('/galeria')).toBe('/galeria')
+  expect(invitationDestination('/rsvp')).toBe('/rsvp')
   expect(invitationDestination('/evento#hospedagem')).toBe('/evento#hospedagem')
   expect(invitationDestination('/evento#outro')).toBeUndefined()
 })

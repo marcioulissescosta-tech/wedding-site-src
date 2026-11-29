@@ -3,7 +3,7 @@ import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type Lodging
 import { INVITATION_ACCESS_API } from '../shared/rsvp'
 import { invitationFetch } from './rsvp/client'
 
-export function useInvitationData<T>(path: string) {
+export function useInvitationData<T>(path: string, clearWhenHidden = path === INVITATION_ACCESS_API) {
   const [state, setState] = useState<{ status: 'loading' | 'denied' | 'error' } | { status: 'allowed'; data: T }>({ status: 'loading' })
   useEffect(() => {
     let pending: AbortController | undefined
@@ -21,7 +21,7 @@ export function useInvitationData<T>(path: string) {
       }).catch(() => { if (!request.signal.aborted) setState({ status: 'error' }) })
     }
     function hide() { pending?.abort(); setState({ status: 'loading' }) }
-    function visible() { if (!document.hidden) refresh(); else if (path === INVITATION_ACCESS_API) hide() }
+    function visible() { if (!document.hidden) refresh(); else if (clearWhenHidden) hide() }
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', refresh)
     document.addEventListener('visibilitychange', visible)
@@ -32,7 +32,7 @@ export function useInvitationData<T>(path: string) {
       window.removeEventListener('pageshow', refresh)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [path])
+  }, [path, clearWhenHidden])
   return state
 }
 

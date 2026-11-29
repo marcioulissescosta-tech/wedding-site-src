@@ -8,6 +8,10 @@ import { INVITATION_ACCESS_API } from '../shared/rsvp'
 function RestrictedPage({ path }: { path: RestrictedPath }) {
   const access = useInvitationData(INVITATION_ACCESS_API)
   useEffect(() => {
+    // The navigation cookie can belong to another tab. Resume only after this tab's context is verified.
+    if (path === '/rsvp' && access.status === 'denied') window.location.replace(invitationEntry(path))
+  }, [access.status, path])
+  useEffect(() => {
     const hide = () => document.getElementById('root')?.setAttribute('hidden', '')
     const revalidate = (event: PageTransitionEvent) => { if (event.persisted) window.location.reload() }
     window.addEventListener('pagehide', hide)
@@ -34,7 +38,6 @@ export function App() {
 
   return (
     <SiteLayout current={current}>
-      {import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</p>}
       {current && restrictedPath(current) ? <RestrictedPage path={current} /> : <CurrentPage />}
     </SiteLayout>
   )

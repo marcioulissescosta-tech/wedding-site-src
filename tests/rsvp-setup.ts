@@ -46,6 +46,10 @@ export default async function setup() {
         { type: 'ADDITIONAL', name: null, status: 'PENDING' }, { type: 'ADDITIONAL', name: 'Pessoa fictícia recusada', status: 'DECLINED' },
       ] }),
       nominal: await seedGroup(db, 'nominal', { maxAdditional: 0 }),
+      stationeryEmpty: await seedGroup(db, 'Família fictícia sem nominais', { guests: [] }),
+      stationeryDeclined: await seedGroup(db, 'Família fictícia com recusas', { maxAdditional: 2, guests: [
+        { type: 'REGISTERED', name: 'Pessoa fictícia D', status: 'DECLINED' },
+      ] }),
       revocable: await seedGroup(db, 'revogável'),
       expiring: await seedGroup(db, 'expiração'),
       rotating: await seedGroup(db, 'rotação'),

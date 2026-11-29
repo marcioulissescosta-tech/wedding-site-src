@@ -3,10 +3,12 @@ export const publicRoutes = {
   '/historia': 'Nossa história',
   '/evento': 'O evento',
   '/galeria': 'Galeria',
+  '/enviar-fotos': 'Enviar fotos',
   '/presentes': 'Presentes',
   '/mural': 'Mural',
   '/privacidade': 'Privacidade',
   '/convite': 'Meu Convite',
+  '/rsvp': 'Confirmação de presença',
 } as const
 export const primaryLinks = ['/', '/historia', '/evento', '/presentes', '/mural', '/galeria', '/convite'] as const
 export const lodgingDestination = '/evento#hospedagem'

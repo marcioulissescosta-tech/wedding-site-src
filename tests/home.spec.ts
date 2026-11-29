@@ -6,11 +6,12 @@ const pages = [
   ['/', 'Luzia e Marcio'],
   ['/historia', 'Nossa história'],
   ['/evento', 'O evento'],
-  ['/galeria', 'Galeria'],
+  ['/galeria', 'Nosso álbum de recordações'],
+  ['/enviar-fotos', 'Enviar fotos'],
   ['/presentes', 'Presentes'],
   ['/mural', 'Mural'],
   ['/privacidade', 'Privacidade'],
-  ['/convite', 'Meu convite'],
+  ['/convite', 'Meu Convite'],
 ] as const
 
 for (const [width, height] of [[320, 640], [375, 667], [390, 844], [844, 390], [768, 1024], [1280, 800]]) {
@@ -119,5 +120,6 @@ test('keeps the empty gallery usable without showing photos', async ({ page }) =
   await expect(main.getByRole('heading', { name: 'Em preparação', level: 2 })).toBeVisible()
   await expect(main.locator('img, iframe')).toHaveCount(0)
   await expect(main.getByRole('button', { name: /^Abrir álbum/ })).toHaveCount(0)
-  await expect(main.getByRole('button', { name: 'Enviar fotos', exact: true })).toBeDisabled()
+  await expect(main.getByRole('link', { name: 'Enviar minhas fotos' })).toHaveAttribute('href', '/enviar-fotos')
+  await expect(main.locator('input[type=file]')).toHaveCount(0)
 })

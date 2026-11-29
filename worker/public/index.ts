@@ -97,7 +97,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
         const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
         headers.set('Content-Security-Policy', page === '/presentes' ? `${policy}; ${challenge}; img-src 'self' blob:`
-          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/galeria' ? `${policy}; ${challenge}; img-src 'self' blob:` : policy)
+          : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/enviar-fotos' ? `${policy}; ${challenge}; img-src 'self' blob:`
+            : page === '/galeria' ? `${policy}; img-src 'self' blob:` : policy)
       }
       return privateResponse(new Response(asset.body, { status: asset.status, headers }))
     }
@@ -110,7 +111,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
     }
     // Only build resources and explicitly approved decorative artwork are anonymous.
     if (/^\/site-assets\/[\w-]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(pathname)
-      || pathname === '/visual/floral-560.webp' || pathname === '/visual/floral-960.webp') {
+      || pathname === '/visual/floral-560.webp' || pathname === '/visual/floral-960.webp'
+      || pathname === '/visual/invitation-blue.webp' || pathname === '/visual/invitation-orange.webp') {
       return env.ASSETS.fetch(new Request(new URL(pathname, url), { method: request.method }))
     }
     return problem(404, 'not_found')
