@@ -17,7 +17,7 @@ Base SRC `a0f4181465bc10aeb5d427db75f7544ecb47890d` (PR #25) e SDD `main` em `0f
 | --- | --- | --- | --- |
 | 024A · estrutura compartilhada | Marca, menu em ordem, item atual, barra de contexto, título, navegação direta, histórico, faixa móvel e Sair | Cabeçalho horizontal claro com links quebráveis e título com escala fluida. B usa sidebar azul de 244 px, trilha de navegação, título Georgia 35 px e faixa móvel rolável. | B · priorizada nesta entrega |
 | 024A · `/resumo` | Indicadores RSVP, subcontagens, carregamento e erro | O React exibe cinco indicadores. O botão Resumo de B abre “Área ainda não prototipada”. | BLOCKED — REFERÊNCIA AUSENTE para o conteúdo |
-| 024B · `/conteudo` | Seleção de evento/seção, editor, rascunho, prévia, publicação e despublicação, Playlist, Dress-code, capa, página inicial, história, evento, hospedagem, transporte e FAQ | Formulários em sequência. A usa área de trabalho com listas, ações fixas e drawer de edição, incluindo prévia do bloco. A capa tem composição e controles próprios. | A e Capa · pendente. Demais formulários editoriais sem HTML correspondente localizado |
+| 024B · `/conteudo` | Seleção de evento/seção, editor, rascunho, prévia, publicação e despublicação, Playlist, Dress-code, capa, página inicial, história, evento, hospedagem, transporte e FAQ | Formulários em sequência. A usa área de trabalho com listas, filtros, ações e drawer de edição do item. A capa tem composição e controles próprios. | A e Capa · PENDING-REVIEW para os estados comparados. Formulários editoriais sem HTML correspondente e gerenciamento visual das seções dos catálogos · BLOCKED |
 | 024C · `/convidados` | Grupos e convites, participantes e RSVP, expiração, emissão de acesso, exportação, auditoria e paginação | Grupos expansíveis, edição em modal e auditoria recolhida. B organiza Grupos e convites, RSVP e participantes e Auditoria em abas com tabelas e drawers. | B · pendente |
 | 024D · `/presentes` | Catálogo, mídia, edição, publicação, exclusão, configuração Pix, QR e revisão por segunda identidade | Catálogo expansível e edição em modal. C organiza catálogo, configurações Pix e recados em subáreas, com drawer de trabalho. Os fluxos reais de acesso, aprovação dupla e registro de contribuições precisam de cenários próprios. | C · pendente |
 | 024E · `/mural` | Recados, filtros, revisão de consentimento, publicação, revogação, moderação e prévia dos layouts | Seções com filtros e cartões. C propõe abas, ações agrupadas, drawer de revisão e prévia de apresentação. | C · pendente |
@@ -67,3 +67,46 @@ Para revisão interativa na branch do PR, use `npm.cmd run demo:start`. Se a dem
 | `git diff --check` | Passou |
 
 As regressões Playwright cobriram Chromium, Firefox, WebKit e emulações Android e iOS. As comparações de imagem foram geradas em Chromium. O smoke validou Access sintético, migrations locais 0001–0012, persistência no reinício isolado, RSVP, Pix, privacidade, moderação e fluxos editoriais da base.
+
+## Evidências e limites do 024B
+
+Base SRC `266390b34eff756f817d57c5743499e1b0a00eb8` (PR #26) e SDD oficial `0fa01bb3920db4b37fea4c24fdfb82cc93d9bab6`. Critérios do handoff UX-CA-001/010/011/012, além de RF-010, RF-012, RNF-004 e RNF-011.
+
+| Elemento e estado | Referência aprovada | Antes no React | Alteração ou pendência |
+| --- | --- | --- | --- |
+| Playlist e Dress-code, lista com itens e busca vazia | A define título Georgia 34/29 px, contexto e indicadores com três colunas, superfície branca de raio 13 px, tabela de quatro colunas e linhas empilhadas até 620 px | Formulários abertos em sequência, sem busca, filtro ou paginação de itens | Lista, filtro, busca, paginação e ações por item. Contexto usa o evento e as revisões do CMS. PENDING-REVIEW |
+| Playlist e Dress-code, edição de item | A contém drawer lateral branco de até 510 px, cabeçalho e rodapé e campos por tipo de item | Campos editáveis em todas as linhas | Drawer nativo acessível, com foco ao abrir e restaurado ao fechar. Aplicar atualiza o rascunho em memória. PENDING-REVIEW |
+| Playlist e Dress-code, edição e ordem de seções | A contém CSS e JavaScript que referenciam controles e drawer de seção sem os respectivos elementos no HTML publicado | Títulos, notas, ordem e remoção operáveis em fieldsets | Controles funcionais de gerenciamento agrupados junto à lista. Aparência da edição de seção · BLOCKED — REFERÊNCIA AUSENTE |
+| Playlist e Dress-code, prévia | A usa diálogo de até 1060 px com enquadramento ilustrativo de O evento e bloco em expansão | Prévia inline ao fim do formulário | Diálogo e composição contextual, com o componente real dos itens. Dados lidos da revisão salva pelo endpoint protegido. PENDING-REVIEW |
+| Home, foto com rascunho | Capa define painéis de 340 px + coluna flexível, separados por 28 px, empilhados até 760 px, com prévia de 430/500 px | Upload intercalado com os campos de texto, foto em prévia inline | Painéis de edição da foto e composição lado a lado, com revisão persistida, alt e consentimento. PENDING-REVIEW |
+| Home, campos editoriais, Nossa história, O evento, Hospedagem/transporte e FAQ | Nenhum HTML administrativo correspondente localizado | Formulários com operações do CMS | Apresentação funcional preservada. Hospedagem e FAQ agrupados sob O evento na seleção. BLOCKED — REFERÊNCIA AUSENTE |
+| Confirmações de publicação e retirada, erro de rede, auditoria e concorrência | Há simulações de confirmação em A. Fluxos de falha, auditoria e conflitos carecem de referência visual correspondente | Confirmação, mensagens do backend e auditoria protegida | Fluxos do CMS e diálogos reais preservados. Testes funcionais cobrem as transições. PENDING-REVIEW para o fluxo simulado, BLOCKED para os estados sem referência |
+
+**Diferenças para revisão.** A navegação externa corresponde ao 024A. A edição real mantém a seleção de evento e seção, confirmação explícita, revisão salva, autorização para mídia, exclusão do item e retirada de conteúdo. A aprovação continua condicionada à prévia da mesma revisão. O protótipo da capa tem um controle de recorte que muda só a simulação. A posição vertical na Home existente é fixa em 44% e o contrato não tem campo para edição desse valor. A prévia da capa segue a composição do protótipo administrativo, com a posição fixa da imagem, e é protegida pelo Access. A capa pública usa sua própria estrutura e proporção. A opção fictícia de restaurar exemplo é representada no produto pela ação de descartar mudanças locais.
+
+**Como as comparações foram geradas.** O script verifica o SHA-256 dos HTMLs originais. No HTML A servido em loopback foram acrescentados elementos ocultos para evitar a falha de inicialização provocada pelas referências a IDs ausentes. Nenhum componente inserido aparece na referência. Os itens fictícios e a ordem são lidos do seed D1 e injetados na referência por evento de teste. A imagem geométrica da capa é a mesma em ambos os lados. Os recortes isolam a área editorial da navegação compartilhada. Toda a execução usa Workers locais e estado de D1/R2 separado da demo persistente.
+
+- [Antes (ZIP, 60 PNGs)](evidence/handoff-024b-antes.zip) e [depois (ZIP, 120 PNGs)](evidence/handoff-024b-depois.zip). Cada montagem tem HTML à esquerda e React à direita, em 320×780, 390×844, 768×1024 e 1440×900. O depois inclui confirmações de publicação e busca sem resultados. Antes da subentrega não havia drawer nem busca para os catálogos.
+- [Lista no desktop](evidence/handoff-024b-playlist-1440x900.png) e [drawer no celular](evidence/handoff-024b-editor-390x844.png).
+
+Para reproduzir localmente com as dependências e o Chromium Playwright instalados:
+
+```powershell
+$catalogo = 'C:/Users/marci/Downloads/Prototipos-UX-002-administracao-v06/01-Playlist-e-Dress-code-v02.html'
+$capa = 'C:/Users/marci/Downloads/Prototipo-UX-002-publico-v02/Prototipo-Admin-Capa-Home-v01.html'
+node scripts/demo/compare-ux-024b.ts $catalogo $capa depois
+```
+
+Use o mesmo script numa cópia da base SRC e passe `antes` para a referência inicial. Para revisão no navegador, use o roteiro de `npm.cmd run demo:status` após `demo:start` ou `demo:restart` na branch do PR. Acesse **Operador A → Conteúdo do site** e selecione o evento e a seção a revisar.
+
+### Validação local 024B
+
+| Validação | Resultado |
+| --- | --- |
+| `npm.cmd run typecheck`, `npm.cmd run lint` e `git diff --check` | Passaram |
+| `npm.cmd run build` e `npm.cmd run build:admin` | Passaram |
+| `npm.cmd run test` | 159 testes passaram |
+| `npm.cmd run test:admin -- --workers=4 --retries=1` | 58 testes passaram sem precisar de retries na execução final |
+| `npm.cmd run demo:smoke` | 21 etapas passaram com D1/R2 emulados |
+
+Uma execução anterior da suíte administrativa falhou no teste existente de moderação do Mural. O teste passou na execução final sem alteração do Mural. As regressões cobriram autorização e privacidade, revisão concorrente com duas identidades Access sintéticas, preservação de snapshots publicados, auditoria, independência dos catálogos, cancelamento, reordenação, retorno de foco e operação com teclado/toque em Chromium, Firefox, WebKit e emulações Android/iOS.
