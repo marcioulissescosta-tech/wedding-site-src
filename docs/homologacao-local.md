@@ -32,7 +32,7 @@ Com o prazo aberto, grupos sem nominais usam **Confirme sua presença** para que
 
 Para homologar Playlist e Dress-code, abra **Evento** com convite válido e confirme os dois blocos recolhidos. No painel **Conteúdo do site**, publique um dos rascunhos fictícios e confirme que apenas o bloco correspondente mostra itens ao abrir. Publique o outro, despublique o primeiro e volte ao site. Se a base persistente for anterior ao HANDOFF-019, crie os rascunhos pelo editor. [Roteiro e contratos](playlist-dress-code.md).
 
-Para a galeria colaborativa, use apenas ilustrações fictícias. Envie uma foto com o convite Aurora, guarde o comprovante e confira a fila em **Administração → Galeria**. Revise a prévia privada, informe título e texto alternativo e aprove. O álbum **Fotos Enviadas** deve ser publicado com visibilidade **Convidados** separadamente. Em janela anônima, use o comprovante em **Privacidade** e confirme que a foto deixou de aparecer. [Roteiro e contratos](galeria-colaborativa.md).
+Para a galeria colaborativa, use apenas ilustrações fictícias. Com o convite Aurora, abra o livro em **Galeria**, troque de álbum por pílulas, setas ou gesto horizontal e amplie uma foto. Use **Enviar minhas fotos** para abrir a página de envio. Guarde o comprovante e confira a fila em **Administração → Galeria**. Revise a prévia privada, informe título e texto alternativo e aprove. Publique o álbum **Fotos Enviadas** com visibilidade **Convidados**. Em janela anônima, use o comprovante em **Privacidade** e confirme que a foto deixou de aparecer. [Roteiro e contratos](galeria-colaborativa.md) · [Comparação visual](handoff-023-fidelidade-visual.md).
 
 ## Presentes, Pix e mensagens
 

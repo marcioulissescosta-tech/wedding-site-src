@@ -10,7 +10,8 @@ export function SiteLink(props: SiteLinkProps) {
   return <a tabIndex={0} {...props} />
 }
 
-function SiteHeader({ current, invitation }: { current: PublicPath | undefined; invitation: boolean }) {
+function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
+  const themed = invitation || photoJourney
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
 
@@ -42,11 +43,11 @@ function SiteHeader({ current, invitation }: { current: PublicPath | undefined; 
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {invitation && <span aria-hidden="true">☰</span>} Menu {!invitation && <span className="menu-glyph" aria-hidden="true" />}
+          {themed && <span aria-hidden="true">☰</span>} Menu {!themed && <span className="menu-glyph" aria-hidden="true" />}
         </button>
         <nav id="site-navigation" className="site-nav" data-open={open} aria-label="Principal">
           <ul>
-            {(invitation ? invitationLinks : primaryLinks).map((href) => (
+            {(themed ? invitationLinks : primaryLinks).map((href) => (
               <li key={href}>
                 <SiteLink
                   href={href}
@@ -60,14 +61,14 @@ function SiteHeader({ current, invitation }: { current: PublicPath | undefined; 
             ))}
           </ul>
         </nav>
-        {invitation && <SiteLink href="/convite" className="invitation-shortcut" aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>}
+        {themed && <SiteLink href="/convite" className={invitation ? 'invitation-shortcut' : 'photo-journey-shortcut'} aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>}
       </div>
     </header>
   )
 }
 
-function SiteFooter({ current, invitation }: { current: PublicPath | undefined; invitation: boolean }) {
-  if (invitation) return <footer className="invitation-footer">
+function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
+  if (invitation || photoJourney) return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
     <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
     <EventCountdown />
   </footer>
@@ -86,16 +87,18 @@ function SiteFooter({ current, invitation }: { current: PublicPath | undefined; 
 
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
   const invitation = current === '/convite' || current === '/rsvp'
-  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{invitation
+  const photoJourney = current === '/galeria' || current === '/enviar-fotos'
+  const themed = invitation || photoJourney
+  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{themed
     ? 'DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS'
     : 'DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS'}</p>
   return (
-    <div className="site-layout" data-invitation-journey={invitation || undefined}>
+    <div className="site-layout" data-invitation-journey={invitation || undefined} data-photo-journey={photoJourney || undefined}>
       <a className="skip-link" href="#conteudo" tabIndex={0}>Pular para o conteúdo</a>
-      {invitation && demo}
-      <SiteHeader current={current} invitation={invitation} />
-      <main id="conteudo" tabIndex={-1}>{!invitation && demo}{children}</main>
-      <SiteFooter current={current} invitation={invitation} />
+      {themed && demo}
+      <SiteHeader current={current} invitation={invitation} photoJourney={photoJourney} />
+      <main id="conteudo" tabIndex={-1}>{!themed && demo}{children}</main>
+      <SiteFooter current={current} invitation={invitation} photoJourney={photoJourney} />
     </div>
   )
 }

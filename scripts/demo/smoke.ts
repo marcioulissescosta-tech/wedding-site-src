@@ -240,7 +240,7 @@ export async function smoke(root: string, headed: boolean) {
       await expect(audit.getByLabel('Origem do registro')).toBeVisible()
     })
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
-      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/rsvp', '/mural']) {
+      for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/rsvp', '/enviar-fotos', '/mural']) {
         await page.goto(origin + route)
         await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
       }
@@ -510,9 +510,12 @@ export async function smoke(root: string, headed: boolean) {
     })
     await step('envio colaborativo, moderação privada e retirada por comprovante', async () => {
       await page.goto(origin + '/galeria')
-      const uploader = page.getByRole('region', { name: 'Enviar fotos' })
+      await expect(page.locator('input[type=file]')).toHaveCount(0)
+      await page.getByRole('link', { name: 'Enviar minhas fotos' }).click()
+      await expect(page).toHaveURL(origin + '/enviar-fotos')
+      const uploader = page.getByRole('region', { name: 'Selecione suas fotos' })
       const consent = uploader.getByRole('checkbox')
-      await uploader.getByLabel('Selecionar fotos').setInputFiles({
+      await uploader.getByLabel('Fotos', { exact: true }).setInputFiles({
         name: 'imagem-ficticia.png', mimeType: 'image/png', buffer: Buffer.from(abstractImage(1)),
       })
       await expect(consent).not.toBeChecked()
@@ -520,6 +523,7 @@ export async function smoke(root: string, headed: boolean) {
       await uploader.getByRole('button', { name: 'Enviar fotos', exact: true }).click()
       const proof = await uploader.getByLabel('Comprovante da foto 1').inputValue()
       assert.match(proof, /^[a-f0-9]{64}$/)
+      await uploader.getByRole('link', { name: 'Voltar à galeria' }).click()
       await expect(page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' })).toHaveCount(0)
       await first.goto(workers!.admin.origin + '/galeria')
       await first.getByLabel('Evento da galeria').selectOption(MAIN_EVENT)

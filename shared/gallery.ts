@@ -11,6 +11,7 @@ export const galleryVisibilities = ['PRIVATE', 'INVITED', 'PUBLIC'] as const
 export type GalleryVisibility = typeof galleryVisibilities[number]
 export const galleryLayouts = ['GRID', 'MOSAIC', 'CAROUSEL'] as const
 export type GalleryLayout = typeof galleryLayouts[number]
+export const GALLERY_DEFAULT_LAYOUT: GalleryLayout = 'MOSAIC'
 export const visibilityLabels: Record<GalleryVisibility, string> = { PRIVATE: 'Privado', INVITED: 'Convidados', PUBLIC: 'Convidados (PUBLIC legado)' }
 export const layoutLabels: Record<GalleryLayout, string> = { GRID: 'Grade', MOSAIC: 'Mosaico', CAROUSEL: 'Carrossel' }
 export const effectiveVisibility = (album: GalleryVisibility, photo: GalleryVisibility) =>

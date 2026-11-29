@@ -4,6 +4,7 @@ import { GUEST_PHOTO_BATCH, GUEST_PHOTO_SOURCE_BYTES, GUEST_UPLOADS, GUEST_WITHD
   PHOTO_CONSENT_VERSION, type GuestPhotoResult } from '../shared/guestPhotos'
 import { giftChallenge } from './gifts/challenge'
 import { invitationFetch } from './rsvp/client'
+import { SiteLink } from './SiteLayout'
 
 const formats = ['image/jpeg','image/png','image/webp']
 const messages: Record<string, string> = {
@@ -32,14 +33,15 @@ export function GuestPhotoUpload() {
   const [feedback, tell] = useState('')
   const [copied, copy] = useState('')
   const [batch, setBatch] = useState<string>()
-  const [available, setAvailable] = useState(false)
+  const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const widget = useRef<HTMLDivElement>(null)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
     const controller = new AbortController()
     void invitationFetch(GUEST_UPLOADS + '/protection', { signal: controller.signal })
-      .then(response => { if (!controller.signal.aborted) setAvailable(response.ok) }).catch(() => undefined)
+      .then(response => { if (!controller.signal.aborted) setAvailability(response.ok ? 'ready' : 'unavailable') })
+      .catch(() => { if (!controller.signal.aborted) setAvailability('unavailable') })
     return () => controller.abort()
   }, [])
 
@@ -57,6 +59,7 @@ export function GuestPhotoUpload() {
   const isEligible = (row: Upload) => row.file.size > 0 && row.file.size <= GUEST_PHOTO_SOURCE_BYTES && formats.includes(row.file.type)
   const eligible = files.filter(isEligible)
   const done = eligible.filter(row => row.state === 'sent' || row.state === 'error').length
+  const waiting = eligible.some(row => row.state !== 'sent')
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending.current || !consent || !eligible.length || !widget.current) return
@@ -99,15 +102,18 @@ export function GuestPhotoUpload() {
   }
 
   const receipts = files.flatMap((row, index) => row.state === 'sent' ? [{ position: index + 1, value: row.receipt }] : [])
-  if (!available) return null
-  return <section className="content-panel guest-photo-upload" aria-labelledby="send-photos-title">
-    <h2 id="send-photos-title">Enviar fotos</h2>
-    <p>JPEG, PNG ou WebP. Até 10 fotos por lote, 15 MB (15.000.000 bytes) por original e 50 fotos por convite.</p>
-    <form className="gift-form" onSubmit={event => void submit(event)}>
-      <label className="gift-field">Selecionar fotos<input type="file" accept={formats.join(',')} multiple disabled={running}
-        onChange={event => { select(event.currentTarget.files); event.currentTarget.value = '' }} /></label>
-      {files.length > 0 && <ol className="guest-photo-files">{files.map((row, index) => <li key={row.id}>
-        {isEligible(row) && <LocalPhoto file={row.file} index={index + 1} />}
+  return <section className="photo-journey-card guest-photo-upload" aria-labelledby="send-photos-title">
+    <h2 id="send-photos-title">Selecione suas fotos</h2>
+    <p>Até 10 fotos por lote, JPEG/PNG/WebP, máximo de 15 MB por imagem e 50 fotos por convite.</p>
+    {availability === 'loading' && <p role="status">Verificando disponibilidade de envio…</p>}
+    {availability === 'unavailable' && <p role="alert">O envio está indisponível. Confira seu convite e tente novamente.</p>}
+    {availability !== 'ready' && <SiteLink href="/galeria" className="photo-journey-button">Voltar à galeria</SiteLink>}
+    {availability === 'ready' && <form className="photo-upload-form" onSubmit={event => void submit(event)}>
+      <label className="photo-input-label" htmlFor="guest-photo-files">Fotos</label>
+      <input className="photo-input" id="guest-photo-files" type="file" accept={formats.join(',')} multiple disabled={running}
+        onChange={event => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
+      <div className="photo-selection">{files.length > 0 && <ol className="guest-photo-files">{files.map((row, index) => <li key={row.id}>
+        {row.state !== 'sent' && isEligible(row) && <LocalPhoto file={row.file} index={index + 1} />}
         <p>{row.file.name}</p>
         <p role="status">{row.state === 'sending' ? 'Enviando e validando…' : row.state === 'sent' ? 'Recebida e aguardando análise.'
           : row.error ?? 'Pronta para enviar.'}</p>
@@ -115,22 +121,24 @@ export function GuestPhotoUpload() {
         {!batch && !running && <button type="button" className="rsvp-button" onClick={() => {
           setFiles(rows => rows.filter(item => item.id !== row.id)); agree(false)
         }}>Remover foto {index + 1}</button>}
-      </li>)}</ol>}
-      <label><input type="checkbox" checked={consent} required disabled={running} onChange={event => agree(event.target.checked)} />{' '}
-        Declaro que tenho autorização para compartilhar todas as fotos selecionadas, inclusive imagens de outras pessoas e de crianças, quando houver.
-        As fotos serão analisadas pelos noivos e poderão ser exibidas aos convidados após aprovação. Posso solicitar a retirada pelo comprovante.</label>
+      </li>)}</ol>}</div>
+      <label className="photo-consent"><input type="checkbox" checked={consent} required disabled={running} onChange={event => agree(event.target.checked)} />
+        <span>Declaro que tenho autorização para compartilhar todas as fotos selecionadas, inclusive imagens de outras pessoas e de crianças, quando houver.
+        As fotos serão analisadas pelos noivos e poderão ser exibidas aos convidados após aprovação. Posso solicitar a retirada pelo comprovante.</span></label>
       <div ref={widget} />
-      <button type="submit" className="rsvp-button" disabled={!consent || running || !eligible.some(row => row.state !== 'sent')}>
-        {batch ? 'Tentar novamente' : 'Enviar fotos'}</button>
+      <div className="photo-journey-actions"><button type="submit" className="photo-journey-button photo-journey-primary photo-submit" disabled={!consent || running || !waiting}>
+        {batch && waiting ? 'Tentar novamente' : 'Enviar fotos'}</button>
+        <SiteLink href="/galeria" className="photo-journey-button">Voltar à galeria</SiteLink></div>
       {batch && eligible.length > 0 && <p role="status">{done} de {eligible.length} fotos processadas neste lote.</p>}
       {feedback && <p role="alert">{feedback}</p>}
-    </form>
+    </form>}
     {receipts.length > 0 && <section aria-label="Comprovantes privados">
+      {!running && <p className="photo-journey-notice" role="status"><strong>Envio recebido.</strong> As fotos enviadas aguardam moderação.</p>}
       <h3>Comprovantes privados</h3>
       <p>Guarde os comprovantes antes de sair. Use-os em Privacidade para solicitar a retirada.</p>
-      {receipts.map(({ position, value }) => value ? <div className="gift-field" key={position}>
+      {receipts.map(({ position, value }) => value ? <div className="photo-receipt" key={position}>
         <label>Comprovante da foto {position}<input readOnly value={value} onFocus={event => event.target.select()} /></label>
-        <button type="button" className="rsvp-button" onClick={() => void navigator.clipboard?.writeText(value)
+        <button type="button" className="photo-journey-button" onClick={() => void navigator.clipboard?.writeText(value)
           .then(() => copy(`Comprovante da foto ${position} copiado.`), () => copy('Selecione e copie o comprovante manualmente.'))}>Copiar comprovante {position}</button>
       </div> : <p key={position}>Foto {position} já registrada. Use o comprovante da sessão de envio original.</p>)}
       {copied && <p role="status">{copied}</p>}

@@ -15,6 +15,7 @@ test('requires an invitation for legacy PUBLIC albums and opens accessible photo
   await page.goto(`/convite#${group.token}`)
   await expect(page).toHaveURL(/\/galeria$/)
   const gallery = page.getByRole('main')
+  await expect(gallery.locator('input[type=file]')).toHaveCount(0)
   const album = gallery.getByRole('button', { name: `Abrir álbum ${publicAlbum.title}` })
   await expect(album).toBeVisible()
   await expect(gallery.getByText(invited.title)).toBeVisible()
@@ -23,6 +24,7 @@ test('requires an invitation for legacy PUBLIC albums and opens accessible photo
   await expect(gallery.getByRole('heading', { name: publicAlbum.title })).toBeFocused()
   const photo = publicAlbum.items[2]
   const control = gallery.getByRole('button', { name: `Ampliar ${photo.title}` })
+  await control.scrollIntoViewIfNeeded()
   await expect(control.getByRole('img', { name: photo.alt })).toBeVisible()
   if (hasTouch) await control.tap()
   else { await control.focus(); await page.keyboard.press('Enter') }
@@ -38,6 +40,20 @@ test('requires an invitation for legacy PUBLIC albums and opens accessible photo
     await expect(control).toBeFocused()
   }
   await expect(dialog).toHaveCount(0)
+  await gallery.getByRole('button', { name: 'Próximo álbum →' }).click()
+  await expect(gallery.getByRole('heading', { name: invited.title })).toBeVisible()
+  await gallery.getByRole('button', { name: '← Álbum anterior' }).click()
+  await expect(gallery.getByRole('heading', { name: publicAlbum.title })).toBeVisible()
+  await gallery.getByRole('button', { name: '← Álbum anterior' }).click()
+  await expect(gallery.getByRole('heading', { name: invited.title })).toBeVisible()
+  const book = gallery.locator('.book-shell')
+  const finger = { pointerType: 'touch', isPrimary: true, clientX: 220, clientY: 100 }
+  await book.dispatchEvent('pointerdown', finger)
+  await book.dispatchEvent('pointerup', { ...finger, clientX: 90, clientY: 240 })
+  await expect(gallery.getByRole('heading', { name: invited.title })).toBeVisible()
+  await book.dispatchEvent('pointerdown', finger)
+  await book.dispatchEvent('pointerup', { ...finger, clientX: 90, clientY: 105 })
+  await expect(gallery.getByRole('heading', { name: publicAlbum.title })).toBeVisible()
   await page.route(`**${INVITED_GALLERY_API}/albums/${invited.id}?*`, async route => {
     const response = await route.fetch()
     const result = await response.json()
@@ -54,9 +70,11 @@ test('sends multiple files after consent and separates receipts from previews', 
   await page.setViewportSize({ width: 320, height: 760 })
   await openFixture(page, info.project.name)
   await page.goto('/galeria')
-  const form = page.getByRole('region', { name: 'Enviar fotos' })
+  await page.getByRole('link', { name: 'Enviar minhas fotos' }).click()
+  await expect(page).toHaveURL(/\/enviar-fotos$/)
+  const form = page.getByRole('region', { name: 'Selecione suas fotos' })
   const submit = form.getByRole('button', { name: 'Enviar fotos', exact: true })
-  await form.getByLabel('Selecionar fotos').setInputFiles([
+  await form.getByLabel('Fotos', { exact: true }).setInputFiles([
     { name: 'forma-ficticia.png', mimeType: 'image/png', buffer: Buffer.from(abstractImage(3)) },
     { name: 'corrompida.png', mimeType: 'image/png', buffer: Buffer.from([80, 75, 3, 4]) },
     { name: 'remover.png', mimeType: 'image/png', buffer: Buffer.from(abstractImage(2)) },
@@ -73,6 +91,21 @@ test('sends multiple files after consent and separates receipts from previews', 
   const receipts = form.getByRole('region', { name: 'Comprovantes privados' })
   await expect(receipts.getByLabel('Comprovante da foto 1')).toHaveValue(/^[a-f0-9]{64}$/)
   await expect(receipts.getByLabel('Comprovante da foto 2')).toHaveCount(0)
+  await form.getByRole('link', { name: 'Voltar à galeria' }).click()
   await expect(page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('accepts an active invitation after RSVP and denies a revoked invitation on the upload route', async ({ page }) => {
+  await page.goto('/enviar-fotos')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fenviar-fotos$/)
+  await page.goto(`/convite#${fixture('gallery').token}`)
+  await expect(page).toHaveURL(/\/enviar-fotos$/)
+  await expect(page.getByLabel('Fotos', { exact: true })).toBeVisible()
+
+  await page.goto(`/convite#${fixture('galleryRevoked').token}`)
+  await expect(page.getByRole('alert')).toContainText('Convite indisponível')
+  await page.goto('/enviar-fotos')
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await expect(page.locator('input[type=file]')).toHaveCount(0)
 })

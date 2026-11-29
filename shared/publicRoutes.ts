@@ -3,6 +3,7 @@ export const publicRoutes = {
   '/historia': 'Nossa história',
   '/evento': 'O evento',
   '/galeria': 'Galeria',
+  '/enviar-fotos': 'Enviar fotos',
   '/presentes': 'Presentes',
   '/mural': 'Mural',
   '/privacidade': 'Privacidade',
