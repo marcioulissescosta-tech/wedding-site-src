@@ -22,10 +22,12 @@ test('loads one protected section per URL with accessible navigation and browser
     if (url.origin === origin && url.pathname.startsWith('/api/admin/')) apiReads.push(url.pathname.slice('/api/admin'.length))
   })
   const nav = page.getByRole('navigation', { name: 'Administração' })
+  const context = page.locator('.admin-context')
   const heading = page.getByRole('heading', { level: 1 })
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto(origin)
   await expect(page).toHaveURL(origin + '/resumo')
+  await expect(context).toHaveText('Administração / Resumo')
   await expect(nav.getByRole('link')).toHaveText([...pages.map(item => item.label), 'Sair'])
   await expect(nav.getByRole('link', { name: 'Sair' })).toHaveAttribute('href', '/cdn-cgi/access/logout')
   await expect(page.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
@@ -55,6 +57,7 @@ test('loads one protected section per URL with accessible navigation and browser
       const response = await open()
       expect(response?.status()).toBe(200)
       await expect(heading).toHaveText(item.label)
+      await expect(context).toHaveText('Administração / ' + item.label)
       await expect(nav.locator('[aria-current=page]')).toHaveText(item.label)
       await expect.poll(() => apiReads.length).toBeGreaterThan(0)
       await page.waitForLoadState('networkidle')
@@ -62,9 +65,26 @@ test('loads one protected section per URL with accessible navigation and browser
       expect(apiReads.filter(path => path === '/events').length).toBeLessThanOrEqual(1)
     }
   }
-  for (const width of [320, 375, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 780 })
+  const viewports = [
+    { width: 320, height: 780 },
+    { width: 375, height: 780 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 780 },
+    { width: 1440, height: 900 },
+  ]
+  const sidebar = page.locator('.admin-sidebar')
+  for (const viewport of viewports) {
+    const { width } = viewport
+    await page.setViewportSize(viewport)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    if (width > 850) {
+      await expect(sidebar).toHaveCSS('width', '244px')
+    } else {
+      await expect.poll(() => width <= 540
+        ? nav.evaluate(node => node.scrollWidth > node.clientWidth)
+        : sidebar.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
+    }
   }
   const logout = page.waitForRequest(origin + '/cdn-cgi/access/logout')
   await nav.getByRole('link', { name: 'Sair' }).click()

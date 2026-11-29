@@ -14,6 +14,15 @@ import { GuestsPage } from './GuestsPage'
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: IssuedInvitation }
 
+const navIcons: Record<AdminPagePath, string> = {
+  '/resumo': '◫',
+  '/conteudo': '▤',
+  '/convidados': '♧',
+  '/presentes': '♡',
+  '/mural': '☰',
+  '/galeria': '▧',
+}
+
 function SummaryPage() {
   const summary = useQuery<AdminSummary>('/summary', 0)
   return (
@@ -148,20 +157,30 @@ export function AdminApp() {
 
   if (leaving) return null
 
-  return <>
+  return <div className="admin-shell">
     <a href="#painel" className="skip" tabIndex={0}>Pular para o painel</a>
-    <header className="header"><div className="frame"><p className="brand">Luzia &amp; Marcio</p>
-      <nav aria-label="Administração">
+    <aside className="admin-sidebar">
+      <div>
+        <p className="admin-brand">Luzia &amp; Marcio</p>
+        <p className="admin-subtitle">Administração do casamento</p>
+      </div>
+      <nav className="admin-nav" aria-label="Administração">
+        <p className="admin-nav-label">Gerenciar</p>
         {ADMIN_PAGES.map(item => <a key={item.path} href={item.path} aria-current={page.path === item.path ? 'page' : undefined}
-          onClick={event => navigate(event, item)}>{item.label}</a>)}
+          onClick={event => navigate(event, item)}><span className="admin-nav-icon" aria-hidden="true" data-icon={navIcons[item.path]} />{item.label}</a>)}
         <a href="/cdn-cgi/access/logout">Sair</a>
       </nav>
-    </div></header>
-    <main className="frame" id="painel" tabIndex={-1}>
-      {import.meta.env.MODE === 'demo-local' && <p role="status"><strong>DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</strong></p>}
-      <h1 ref={heading} tabIndex={-1}>{page.label}</h1>
-      <p>Sessão administrativa autenticada</p>
-      <AdminPage key={page.path} path={page.path} dirty={dirty} mark={mark} />
-    </main>
-  </>
+    </aside>
+    <div className="admin-workspace">
+      <header className="admin-context">
+        <span>Administração / {page.label}</span>
+        {import.meta.env.MODE === 'demo-local' && <span className="admin-demo-label" role="status">DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS</span>}
+      </header>
+      <main className="frame" id="painel" tabIndex={-1}>
+        <p className="admin-session">Sessão administrativa autenticada</p>
+        <h1 ref={heading} tabIndex={-1}>{page.label}</h1>
+        <AdminPage key={page.path} path={page.path} dirty={dirty} mark={mark} />
+      </main>
+    </div>
+  </div>
 }
