@@ -45,8 +45,9 @@ export function Pagination({ offset, hasMore, move }: { offset: number; hasMore:
   </div>
 }
 
-export function Dialog({ title, close, children, returnFocus, busy = false }: {
+export function Dialog({ title, close, children, returnFocus, busy = false, className, headingContext }: {
   title: string; close: () => void; children: ReactNode; returnFocus?: HTMLElement | null; busy?: boolean
+  className?: string; headingContext?: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -61,7 +62,8 @@ export function Dialog({ title, close, children, returnFocus, busy = false }: {
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
   }, [])
-  return <dialog ref={ref} aria-labelledby={id} onCancel={event => { event.preventDefault(); if (!busy) close() }}>
+  return <dialog ref={ref} className={className} aria-labelledby={id} onCancel={event => { event.preventDefault(); if (!busy) close() }}>
+    {headingContext}
     <h2 id={id}>{title}</h2>
     {children}
   </dialog>
