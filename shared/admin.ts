@@ -2,6 +2,7 @@ import type { Guest, RsvpStatus } from './rsvp'
 
 export const ADMIN_API = '/api/admin'
 export const ACCESS_ASSERTION_HEADER = 'Cf-Access-Jwt-Assertion'
+export const RSVP_TABLE_COLUMNS = ['Nome do convidado', 'Grupo do convite', 'Tipo de convidado', 'Estado'] as const
 export const INVITE_STATES = ['ACTIVE', 'FINALIZED', 'EXPIRED', 'REVOKED'] as const
 export type InviteState = typeof INVITE_STATES[number]
 
@@ -42,6 +43,17 @@ export interface AdminInvitation {
 }
 
 export type AdminGuest = Guest
+export interface AdminParticipant extends AdminGuest {
+  invitationId: string
+  groupName: string
+}
+export interface AdminParticipantsPage {
+  items: AdminParticipant[]
+  matching: number
+  confirmed: number
+  declined: number
+  pending: number
+}
 
 export interface AdminAuditEntry {
   id: number

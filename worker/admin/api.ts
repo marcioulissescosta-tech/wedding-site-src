@@ -4,6 +4,7 @@ import { json, problem, sensitiveHeaders } from '../public/responses'
 import { createShortCode, createToken, inviteHmac, invitePepper, normalizeShortCode, tokenHash } from '../public/rsvp/security'
 import { exactFields, guestName, readJson } from '../public/rsvp/validation'
 import { rsvpCsv } from './csv'
+import { rsvpTable } from './rsvp-table'
 import { CSV_LIMIT, eventId, exportFilters, instant, integer, inviteFields, inviteState, pagination, registeredNames, search, status, type Fields } from './inputs'
 import { AdminRepository, isShortCodeCollision, type AdminDatabase } from './repository'
 
@@ -41,6 +42,13 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
     const state = query.get('state')
     if (!page || q === undefined || (state !== null && !inviteState(state))) return invalid()
     return json(await repo.invitations(q, state, page))
+  }
+  if (parts.length === 1 && collection === 'participants') {
+    const page = pagination(query, ['q', 'status'], Number.MAX_SAFE_INTEGER)
+    const q = search(query.get('q'))
+    const selected = query.get('status')
+    if (!page || q === undefined || (selected !== null && !status(selected))) return invalid()
+    return json(await repo.participants(q, selected, page))
   }
   if (parts.length === 1 && collection === 'audit') {
     const page = pagination(query, ['invitationId', 'before', 'source'])
@@ -86,6 +94,13 @@ async function create(repo: AdminRepository, parts: string[], fields: Fields, no
     if (!rows) return problem(409, 'export_too_large')
     return new Response(rsvpCsv(rows), { headers: { ...sensitiveHeaders, 'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="rsvp.csv"' } })
+  }
+  if (parts.length === 1 && collection === 'export-table') {
+    if (!exactFields(fields, [])) return invalid()
+    const rows = await repo.export({ q: '', invitationId: null, status: null }, null)
+    if (!rows) return problem(409, 'export_too_large')
+    return new Response(rsvpTable(rows), { headers: { ...sensitiveHeaders, 'Content-Type': 'text/html; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="respostas-rsvp.html"' } })
   }
   if (collection !== 'invitations' || parts.length !== 3 || !id || !isOpaqueId(id)) return missing()
   if (child === 'guests') {

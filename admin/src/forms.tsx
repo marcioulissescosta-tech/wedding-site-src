@@ -7,7 +7,6 @@ import { expirationFields, readExpiration } from './expiration'
 export type Run = (task: () => Promise<void>, success: string) => Promise<boolean>
 export type Confirm = (title: string, description: string, action: () => Promise<void>) => void
 
-const isoHint = 'AAAA-MM-DDTHH:mm:ss-03:00'
 const zones = Intl.supportedValuesOf?.('timeZone') ?? []
 
 export function ExpirationFields({ timeZone, instant }: { timeZone: string; instant?: number }) {
@@ -75,27 +74,6 @@ export function InvitationForm({ invitation, events, pending, submit, cancel, su
         {cancel && <button type="button" onClick={cancel}>Cancelar</button>}
         <button className="primary" disabled={submitBlocked}>{invitation ? 'Salvar convite' : 'Criar convite'}</button>
       </div>
-    </fieldset>
-  </form>
-}
-
-export function DeadlineForm({ events, pending, submit }: { events: EventOption[]; pending: boolean; submit: (event: EventOption, deadline: string) => void }) {
-  const [selected, select] = useState('')
-  const current = events.find(event => event.id === selected) ?? events[0]
-  if (!current) return <p>Configuração pendente. Cadastre o evento aprovado no processo de provisionamento.</p>
-  return <form key={`${current.id}-${current.version}`} onSubmit={event => {
-    event.preventDefault()
-    submit(current, String(new FormData(event.currentTarget).get('deadline')))
-  }}>
-    <fieldset disabled={pending}>
-      <div className="field"><label htmlFor="event-deadline-choice">Evento para alterar o prazo</label>
-        <select id="event-deadline-choice" value={current.id} onChange={event => select(event.target.value)}>
-          {events.map(option => <option key={option.id} value={option.id}>{option.timeZone} · {option.id}</option>)}
-        </select></div>
-      <p>Fuso do evento <strong>{current.timeZone}</strong></p>
-      <div className="field"><label htmlFor="rsvp-deadline">Prazo RSVP (ISO)</label>
-        <input id="rsvp-deadline" name="deadline" defaultValue={new Date(current.deadline).toISOString()} placeholder={isoHint} maxLength={30} required /></div>
-      <button className="primary">Salvar prazo RSVP</button>
     </fieldset>
   </form>
 }

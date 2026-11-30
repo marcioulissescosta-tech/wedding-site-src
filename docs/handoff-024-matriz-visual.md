@@ -18,7 +18,7 @@ Base SRC `a0f4181465bc10aeb5d427db75f7544ecb47890d` (PR #25) e SDD `main` em `0f
 | 024A · estrutura compartilhada | Marca, menu em ordem, item atual, barra de contexto, título, navegação direta, histórico, faixa móvel e Sair | Cabeçalho horizontal claro com links quebráveis e título com escala fluida. B usa sidebar azul de 244 px, trilha de navegação, título Georgia 35 px e faixa móvel rolável. | B · priorizada nesta entrega |
 | 024A · `/resumo` | Indicadores RSVP, subcontagens, carregamento e erro | O React exibe cinco indicadores. O botão Resumo de B abre “Área ainda não prototipada”. | BLOCKED — REFERÊNCIA AUSENTE para o conteúdo |
 | 024B · `/conteudo` | Seleção de evento/seção, editor, rascunho, prévia, publicação e despublicação, Playlist, Dress-code, capa, página inicial, história, evento, hospedagem, transporte e FAQ | Formulários em sequência. A usa área de trabalho com listas, filtros, ações e drawer de edição do item. A capa tem composição e controles próprios. | A e Capa · PENDING-REVIEW para os estados comparados. Formulários editoriais sem HTML correspondente e gerenciamento visual das seções dos catálogos · BLOCKED |
-| 024C · `/convidados` | Grupos e convites, participantes e RSVP, expiração, emissão de acesso, exportação, auditoria e paginação | Grupos expansíveis, edição em modal e auditoria recolhida. B organiza Grupos e convites, RSVP e participantes e Auditoria em abas com tabelas e drawers. | B · pendente |
+| 024C · `/convidados` | Grupos e convites, participantes e RSVP, expiração, emissão de acesso, exportação, auditoria e paginação | Grupos expansíveis, edição em modal e auditoria recolhida. B organiza Grupos e convites, RSVP e participantes e Auditoria em abas com tabelas e drawers. | B · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem equivalente |
 | 024D · `/presentes` | Catálogo, mídia, edição, publicação, exclusão, configuração Pix, QR e revisão por segunda identidade | Catálogo expansível e edição em modal. C organiza catálogo, configurações Pix e recados em subáreas, com drawer de trabalho. Os fluxos reais de acesso, aprovação dupla e registro de contribuições precisam de cenários próprios. | C · pendente |
 | 024E · `/mural` | Recados, filtros, revisão de consentimento, publicação, revogação, moderação e prévia dos layouts | Seções com filtros e cartões. C propõe abas, ações agrupadas, drawer de revisão e prévia de apresentação. | C · pendente |
 | 024F · `/galeria` | Envios recebidos, fotos, álbuns, apresentação, upload, prévia privada e ações de moderação | Controles, listas e fila estão na mesma página. B usa abas Envios recebidos, Álbuns e fotos e Apresentação, tabela e drawer para detalhe. | B · pendente |
@@ -110,3 +110,67 @@ Use o mesmo script numa cópia da base SRC e passe `antes` para a referência in
 | `npm.cmd run demo:smoke` | 21 etapas passaram com D1/R2 emulados |
 
 Uma execução anterior da suíte administrativa falhou no teste existente de moderação do Mural. O teste passou na execução final sem alteração do Mural. As regressões cobriram autorização e privacidade, revisão concorrente com duas identidades Access sintéticas, preservação de snapshots publicados, auditoria, independência dos catálogos, cancelamento, reordenação, retorno de foco e operação com teclado/toque em Chromium, Firefox, WebKit e emulações Android/iOS.
+
+## Inventário do 024C
+
+Base SRC `64902d18a1157871557a74d53aef916416c94349` (PR #27), SDD `0fa01bb3920db4b37fea4c24fdfb82cc93d9bab6`, referência B com SHA-256 verificado. Regras relevantes de RF-009/010/026, SPEC-002/004, CA-014–023, CA-038–042, CA-062–066, CA-072–079, CA-084 e UX-CA-006/007/012.
+
+| Área | HTML original | React na base | Correção prevista |
+| --- | --- | --- | --- |
+| Organização | Abas Grupos e convites, RSVP e participantes e Auditoria, faixa contextual e quatro métricas | Seções empilhadas na mesma página | Abas com estado no histórico, contexto e indicadores proporcionais ao conjunto carregado |
+| Grupos | Superfície branca com borda `#dce4e9`, raio 12 px, tabela de quatro colunas, filtro em faixa e selo de estado | Botões para expandir e formulário de pesquisa em painel separado | Tabela, pesquisa e estados com a composição B; preservar Expirado, distinto de Pendente |
+| RSVP | Tabela com cinco colunas e busca, com selos e linhas rotuladas em até 540 px | Participantes só no grupo expandido | Aba com tabela e seleção explícita do grupo; consulta do participante continua restrita ao grupo solicitado |
+| Detalhe, novo grupo e edição | Drawer branco de até 540 px, título Georgia 28 px e rodapé | Expansão inline e modais centrais | Drawer acessível com acesso sob demanda e formulários existentes |
+| Auditoria | Aba com título, contexto e um texto conceitual. Sem registros ou filtros implementados | Registros reais paginados por cursor, inicialmente fechados | Aba com carregamento sob demanda; visual dos registros reais sem referência |
+| Operações sensíveis | Criação e edição simplificadas, mensagem individual simulada. Sem credencial real, edição de RSVP, expiração, rotação, revogação ou CSV | Fluxos autorizados existentes | Preservar operações. Registrar como referência ausente os estados sem equivalente no HTML |
+
+### Resultado visual 024C
+
+| Estado | React após o 024C | Classificação |
+| --- | --- | --- |
+| Grupos, pesquisa, filtros e vazio | Aba de tabela com oito linhas por página, cartões de situação e filtros roláveis. Em até 540 px, as linhas apresentam rótulos por célula. O filtro de Estado vem do backend. As contagens dos filtros descrevem a página carregada e os pendentes representam pessoas | PENDING-REVIEW |
+| Detalhe, edição e novo convite | Drawers brancos de até 540 px. Os campos de fuso, expiração, capacidade e cadastro de participantes existentes entram na composição aprovada. O detalhe só carrega participantes quando aberto. Os botões de Fechar, Escape e Cancelar preservam os formulários e restauram o foco | PENDING-REVIEW. Estados específicos de conflito, revogação, rotação, criação de credenciais e data/fuso são BLOCKED — REFERÊNCIA AUSENTE |
+| RSVP e participantes | Tabela global, uma linha por participante, com busca unificada por participante ou grupo. Os indicadores mostram os totais antes dos filtros e a lista é paginada no servidor. Ações reais de edição e exclusão ficam na linha. O preparo manual de mensagens continua disponível na emissão do link e do código do grupo | PENDING-REVIEW para a lista. Drawer real de edição/substituição · BLOCKED — REFERÊNCIA AUSENTE |
+| Auditoria | A aba monta a consulta protegida sob demanda. Mantém filtros de origem e grupo, paginação por cursor e registros reais. O HTML apresenta somente a mensagem conceitual | PENDING-REVIEW para a estrutura da aba. Resultados e filtros · BLOCKED — REFERÊNCIA AUSENTE |
+| Prazo e exportação | A aba RSVP e participantes oferece **Exportar Respostas** no topo. O download contém a tabela completa após confirmação. O formulário de prazo foi removido da aba | BLOCKED — REFERÊNCIA AUSENTE para aspectos visuais |
+
+A comparação mantém a estrutura compartilhada do 024A e mostra todo o conteúdo interno de cada estado. O HTML original tem códigos ilustrativos na lista, gera nomes genéricos no detalhe e simula envio no RSVP. O produto mostra somente os metadados permitidos pela API e mantém link, token e código válidos na janela de emissão. Para a comparação foram usados os mesmos grupos, totais, participantes, tipos e estados do D1 sintético na tabela. Os detalhes do HTML geram seus próprios nomes e estados ilustrativos a partir dos totais, e o controle de paginação de grupos representa apenas os registros da fixture inseridos no HTML. A primeira captura registra a lista legada de 25 por página.
+
+- [Antes, 48 PNGs](evidence/handoff-024c-antes.zip) e [depois, 100 PNGs](evidence/handoff-024c-depois.zip), com capturas individuais e montagens do HTML à esquerda e React à direita em 320×780, 390×844, 768×1024 e 1440×900. O drawer real de edição de participante também foi capturado individualmente. Os ZIPs contêm apenas PNGs.
+- [Listagem no desktop](evidence/handoff-024c-grupos-1440x900.png) e [detalhe no celular](evidence/handoff-024c-detalhe-390x844.png).
+
+```powershell
+$referencia = 'C:/Users/marci/Downloads/Prototipos-UX-002-administracao-v06/02-Convidados-e-Galeria-v03.html'
+node scripts/demo/compare-ux-024c.ts $referencia depois
+```
+
+O script valida o SHA-256 e só usa loopback e dados fictícios, com D1/R2 isolados da demonstração persistente. Para rever interativamente, execute `npm.cmd run demo:start` ou `npm.cmd run demo:restart` na branch do PR. No roteiro de `npm.cmd run demo:status`, abra Painel como Operador A e acesse Convidados.
+
+### Validação local 024C
+
+| Comando | Resultado |
+| --- | --- |
+| `npm.cmd run typecheck` e `npm.cmd run lint` | Passaram |
+| `npm.cmd run build` e `npm.cmd run build:admin` | Passaram |
+| `npm.cmd run test` | 159 testes passaram |
+| `npm.cmd run test:admin -- --workers=4 --retries=1` | 58 testes passaram na execução final, sem retries |
+| `npm.cmd run demo:smoke` | 21 etapas passaram com Access sintético e D1/R2 emulados |
+| `git diff --check` | Passou |
+
+A regressão verificou acesso autorizado e recusado, criação e edição de grupo, expiração em fuso explícito, conflito de versão, edições do RSVP, capacidade, revogação e rotação, escopo de grupo, auditoria, CSV, foco e navegação por histórico. A suíte cobre Chromium, Firefox, WebKit e emulações de Android e iOS. Nenhum contrato de API ou migração foi alterado.
+
+### Correção da lista global de RSVP
+
+Na primeira versão do PR, a aba exigia escolher um grupo antes de carregar a tabela. O protótipo abre com participantes de todos os grupos. A correção remove o seletor e mostra a lista paginada de oito em oito. **Buscar participante ou grupo** aplica a pesquisa aos dois campos, em conjunto com os filtros de situação do protótipo. A aba de grupos continua com seu próprio filtro. A exportação mantém o escopo escolhido nos seus respectivos controles.
+
+O endpoint adicional `GET /api/admin/participants` usa a proteção Access existente, respeita retenção e exclusão de participantes, entrega apenas a página solicitada e calcula os totais no D1. As operações de alteração continuam nos endpoints existentes de cada grupo. Não há migração.
+
+[Comparações atualizadas de RSVP](evidence/handoff-024c-rsvp.zip) em 320×780, 390×844, 768×1024 e 1440×900, para a lista inicial e a busca por grupo. O ZIP contém apenas PNGs fictícios. Use o modo `rsvp` de `compare-ux-024c.ts` para reproduzir. Estas capturas substituem a comparação da aba RSVP no pacote inicial do 024C.
+
+Validação da correção com typecheck, lint, ambos os builds, 159 testes públicos, 59 administrativos, 21 etapas do smoke local e `git diff --check`. A demo foi reiniciada com seu estado persistente.
+
+### Exportação de respostas
+
+A aba RSVP e participantes termina na tabela e na paginação. A ação **Exportar Respostas** fica no topo. Após a confirmação, baixa `respostas-rsvp.html` com todos os participantes, independente da página, da busca e dos filtros da tela. O arquivo usa a ordem e as quatro colunas de dados da tabela, com os selos de situação e sem ações interativas. Pode ser aberto no navegador e impresso.
+
+O endpoint adicional `POST /api/admin/export-table` exige Access, origem válida, corpo vazio (objeto JSON) e registra a exportação na auditoria existente. Ele respeita a retenção e a remoção de participantes. Os contratos de prazo e CSV existentes continuam disponíveis no backend.
