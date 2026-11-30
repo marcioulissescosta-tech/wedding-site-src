@@ -46,6 +46,12 @@ function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean;
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>()
   const [modal, setModal] = useState<Modal>()
   const busy = useRef(false)
+  useEffect(() => {
+    if (path !== '/convidados') return
+    const dismiss = () => setModal(undefined)
+    window.addEventListener('popstate', dismiss)
+    return () => window.removeEventListener('popstate', dismiss)
+  }, [path])
   const needsEvents = path !== '/resumo'
   const events = useQuery<EventOption[]>(needsEvents ? '/events' : undefined, revision)
 
