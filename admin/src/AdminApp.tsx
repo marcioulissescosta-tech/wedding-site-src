@@ -73,14 +73,14 @@ function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean;
   const notice = feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>
 
   return <>
-    {path !== '/mural' && notice}
+    {path !== '/mural' && path !== '/galeria' && notice}
     {path === '/resumo' && <SummaryPage />}
     {path === '/conteudo' && <SiteContentAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} />}
     {path === '/convidados' && <GuestsPage events={events} inviteRevision={inviteRevision} runInvitation={runInvitation}
       showLink={showLink} {...operations} />}
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
     {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} notice={notice} />}
-    {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} />}
+    {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} notice={notice} />}
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}
       className={path === '/mural' ? 'mural-admin-confirmation' : undefined}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>

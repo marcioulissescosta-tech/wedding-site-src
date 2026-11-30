@@ -60,6 +60,12 @@ test('moderates guest submissions explicitly and protects the reserved album and
     expect((await call('/gallery/media/' + media, { jwt: null })).status).toBe(403)
     expect((await call('/gallery/media/' + media)).status).toBe(200)
     expect((await call('/gallery/submissions', { jwt: null })).status).toBe(403)
+    const editorial = '/gallery/submissions?view=editorial&eventId=' + eventId + '&q=' + encodeURIComponent('Foto enviada')
+    expect((await call(editorial, { jwt: null })).status).toBe(403)
+    expect(await (await call(editorial)).json()).toMatchObject({ total: 1, items: [{ id: photo, status: 'PENDING_REVIEW' }] })
+    const summary = '/gallery/summary?eventId=' + eventId
+    expect((await call(summary, { jwt: null })).status).toBe(403)
+    expect(await (await call(summary)).json()).toMatchObject({ submissions: { PENDING_REVIEW: 1 }, publicSubmissions: 0 })
     const waiting = await (await call('/gallery/submissions?status=PENDING_REVIEW&eventId=' + eventId + '&limit=1')).json() as { items: GuestPhotoReview[] }
     expect(waiting.items[0]).toMatchObject({ id: photo, published: false, albumPublished: true, status: 'PENDING_REVIEW', version: 1 })
     expect(waiting.items[0]).not.toHaveProperty('invitationId')
@@ -105,6 +111,10 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
   const albumPath = `albums/${album}`
   const albumRecord = await (await call('/gallery/' + albumPath)).json() as AlbumAdmin
   expect(albumRecord).toMatchObject({ visibility: 'PRIVATE', published: false, version: 1 })
+  const inventory = '/gallery/albums?view=editorial&eventId=' + eventId + '&q=' + encodeURIComponent(albumInfo.title)
+  expect((await call(inventory, { jwt: null })).status).toBe(403)
+  expect(await (await call(inventory + '&published=0')).json()).toMatchObject({ total: 1, items: [{ id: album, photoCount: 0 }] })
+  expect(await (await call(inventory + '&published=1')).json()).toMatchObject({ total: 0, items: [] })
   expect((await post(albumPath + '/visibility', { version: 1, visibility: 'PUBLIC' })).status).toBe(204)
   expect((await post(albumPath + '/publication', { version: 2, published: true })).status).toBe(204)
   expect((await patch(albumPath, { ...albumInfo, title: 'Álbum renomeado', version: 3 })).status).toBe(204)
@@ -135,6 +145,9 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
       expect((await fetch(uploadRequest(id, 1, new Uint8Array(testPng())))).status).toBe(204)
       const { mediaId } = (await list(album)).find(item => item.id === id)!
       expect((await publicRequest(`/media/${mediaId}`)).status).toBe(404)
+      const guestPreview = '/gallery/preview-media/' + mediaId + '?eventId=' + eventId
+      expect((await call(guestPreview, { jwt: null })).status).toBe(403)
+      expect((await call(guestPreview)).status).toBe(404)
       expect((await call(`/gallery/media/${mediaId}`, { jwt: null })).status).toBe(403)
       const preview = await call(`/gallery/media/${mediaId}`)
       expect(preview.status).toBe(200)
@@ -142,11 +155,21 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
       expect((await post(path + '/visibility', { version: 2, visibility: 'PUBLIC' })).status).toBe(204)
       expect((await post(path + '/publication', { version: 3, published: true })).status).toBe(204)
       expect((await publicRequest(`/media/${mediaId}`)).status).toBe(200)
+      const eligible = await call(guestPreview)
+      expect(eligible.status).toBe(200)
+      expect(eligible.headers.get('cache-control')).toBe('private, no-store')
+      await eligible.arrayBuffer()
+      expect((await call('/gallery/preview-media/' + mediaId + '?eventId=' + fixture('contentOther').eventId)).status).toBe(404)
       expect((await publicRequest(`/media/${mediaId}`, false)).status).toBe(404)
       return { id, mediaId, path }
     }
     const first = await makeItem(photoInfo.title)
     const second = await makeItem('Outra fotografia sintética')
+    const previewPath = '/gallery/settings/' + eventId + '/preview'
+    expect((await call(previewPath, { jwt: null })).status).toBe(403)
+    expect(await (await call(previewPath)).json()).toMatchObject({
+      album: { id: album }, items: expect.arrayContaining([expect.objectContaining({ id: first.id }), expect.objectContaining({ id: second.id })]),
+    })
     expect((await post(second.path + '/publication', { version: 4, published: false })).status).toBe(204)
     expect((await publicRequest(`/media/${second.mediaId}`)).status).toBe(404)
     expect((await post(second.path + '/publication', { version: 5, published: true })).status).toBe(204)
@@ -176,6 +199,8 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
     expect((await post(first.path + '/publication', { version: replacement.version, published: true })).status).toBe(204)
     expect((await post(albumPath + '/visibility', { version: 4, visibility: 'PRIVATE' })).status).toBe(204)
     expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(404)
+    expect((await call('/gallery/preview-media/' + replacement.mediaId + '?eventId=' + eventId)).status).toBe(404)
+    expect(await (await call(previewPath)).json()).toBeNull()
     expect((await call('/gallery/' + albumPath, { method: 'DELETE', body: { version: 5 } })).status).toBe(204)
     expect(await bucket.head(`gallery/${second.mediaId}.png`)).toBeNull()
     expect((await call(`/gallery/media/${replacement.mediaId}`)).status).toBe(404)
