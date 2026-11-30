@@ -42,6 +42,13 @@ async function read(repo: AdminRepository, parts: string[], query: URLSearchPara
     if (!page || q === undefined || (state !== null && !inviteState(state))) return invalid()
     return json(await repo.invitations(q, state, page))
   }
+  if (parts.length === 1 && collection === 'participants') {
+    const page = pagination(query, ['q', 'status'], Number.MAX_SAFE_INTEGER)
+    const q = search(query.get('q'))
+    const selected = query.get('status')
+    if (!page || q === undefined || (selected !== null && !status(selected))) return invalid()
+    return json(await repo.participants(q, selected, page))
+  }
   if (parts.length === 1 && collection === 'audit') {
     const page = pagination(query, ['invitationId', 'before', 'source'])
     const target = query.get('invitationId')

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
+import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
 import { ADMIN_PAGES } from '../../shared/admin-pages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
 import adminWorker from '../../worker/admin/index'
@@ -32,7 +32,7 @@ test('guards HTML, built assets, data and CSV with real signed Access assertions
   expect(shell.headers.get('referrer-policy')).toBe('no-referrer')
   const asset = (await shell.text()).match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
   expect(Boolean(asset)).toBe(true)
-  for (const path of ['/', ...ADMIN_PAGES.map(page => page.path), asset!, `${ADMIN_API}/summary`, `${ADMIN_API}/export`]) {
+  for (const path of ['/', ...ADMIN_PAGES.map(page => page.path), asset!, `${ADMIN_API}/summary`, `${ADMIN_API}/participants`, `${ADMIN_API}/export`]) {
     for (const jwt of [undefined, credentials.outside]) {
       const result = await fetch(origin + path, { headers: jwt ? { [ACCESS_ASSERTION_HEADER]: jwt } : { 'Cf-Access-Authenticated-User-Email': 'operador-a@example.invalid', 'X-Admin-User': 'operador-a@example.invalid' } })
       expect(result.status).toBe(403)
@@ -48,11 +48,32 @@ test('guards HTML, built assets, data and CSV with real signed Access assertions
   expect(await unknown.json()).toEqual({ error: 'not_found' })
   expect((await call('/export', { method: 'POST', body: { q: '', invitationId: null, status: null }, jwt: null })).status).toBe(403)
 
-  for (const path of ['/admin', `${ADMIN_API}/summary`, asset!]) {
+  for (const path of ['/admin', `${ADMIN_API}/summary`, `${ADMIN_API}/participants`, asset!]) {
     const response = await publicWorker.fetch(new Request(`http://127.0.0.1:4173${path}`, { headers }),
       new Proxy({} as Parameters<typeof publicWorker.fetch>[1], { get() { throw new Error('Private asset or data was requested by the public Worker.') } }))
     expect(response.status).toBe(404)
   }
+})
+
+test('lists individual participants across groups with protected search, totals and pagination', async () => {
+  const first = await call('/participants?limit=2')
+  expect(first.status).toBe(200)
+  expect(first.headers.get('cache-control')).toBe('private, no-store')
+  const listing = await first.json() as AdminParticipantsPage
+  expect(listing.matching).toBe(listing.confirmed + listing.pending + listing.declined)
+  expect(listing.matching).toBeGreaterThan(2)
+  const next = await (await call('/participants?limit=2&offset=2')).json() as AdminParticipantsPage
+  expect(next.items).toHaveLength(2)
+  expect(next.items.every(row => !listing.items.some(firstRow => firstRow.id === row.id))).toBe(true)
+  for (const field of ['groupName', 'name'] as const) {
+    const row = listing.items.find(row => row.name)!
+    const q = encodeURIComponent(row[field]!.toUpperCase())
+    const filtered = await (await call(`/participants?q=${q}&status=${row.status}&limit=50`)).json() as AdminParticipantsPage
+    expect(filtered.items.some(item => item.id === row.id && item.invitationId === row.invitationId)).toBe(true)
+    expect(filtered.items.every(item => item.status === row.status)).toBe(true)
+  }
+  expect((await call('/participants?status=INVALID')).status).toBe(400)
+  expect((await call('/participants?limit=2&limit=3')).status).toBe(400)
 })
 
 test('rejects JWT variants, absent bindings and alternate origins before touching D1 or assets', async () => {

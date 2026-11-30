@@ -47,7 +47,7 @@
 .guests-workspace :is(input:not([type=checkbox]), select), .guests-drawer :is(input:not([type=checkbox]), select, textarea) {
   border: 1px solid #b6c6d0; border-radius: 8px; padding: 10px 11px; background: #fff;
 }
-.guest-filters input[type=search], .guest-picker input[type=search] { width: auto; flex: 1; min-width: min(175px, 100%); }
+.guest-filters input[type=search] { width: auto; flex: 1; min-width: min(175px, 100%); }
 .guest-status-filters { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; padding: 0 19px 15px; border-bottom: 1px solid var(--guest-line); }
 .guest-status-filters button { border-color: var(--guest-line); border-radius: 9px; background: #f7fafc; color: #526778; padding: 9px 13px; }
 .guest-status-filters button[aria-pressed=true] { background: #e8f3fb; border-color: #4084b4; color: var(--guest-blue); box-shadow: inset 0 0 0 1px #4084b4; }
@@ -62,9 +62,7 @@
 .guest-empty { padding: 34px 16px; text-align: center; color: var(--guest-muted); }
 .guest-notice { margin: 14px 19px; padding: 12px 15px; border: 1px solid #cfe0ee; background: #eaf4fa; border-radius: 9px; }
 .guest-surface > [role=status], .guest-surface > [role=alert] { margin-inline: 19px; }
-.guest-settings, .guest-picker { padding: 15px 19px; }
-.guest-picker { background: #fff; border: 1px solid var(--guest-line); border-radius: 11px; margin-top: 16px; }
-.guest-picker:not([open]) { padding-block: 0; }
+.guest-settings { padding: 15px 19px; }
 
 .guests-drawer {
   position: fixed; inset: 0 0 0 auto; margin: 0; width: min(540px, 100%); max-width: 100%;

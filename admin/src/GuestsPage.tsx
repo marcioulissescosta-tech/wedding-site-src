@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { INVITE_STATES, type AdminAuditPage, type AdminGuest, type AdminInvitation, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
+import { INVITE_STATES, type AdminAuditPage, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
 import { RSVP_STATUSES, type RsvpStatus } from '../../shared/rsvp'
 import { get, messageFor, request } from './api'
-import { dateLabel, inviteNames, Pagination, pageSize, QueryFeedback, StatusOptions, statusNames, useQuery } from './components'
+import { dateLabel, inviteNames, pageSize, QueryFeedback, StatusOptions, statusNames, useQuery } from './components'
 import { DeadlineForm, ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
 import { expirationLabel, readExpiration } from './expiration'
 import { GuestDrawer, GuestMetrics, GuestStatusFilters } from './GuestPresentation'
@@ -114,69 +114,75 @@ async function loadParticipants(path: string, signal?: AbortSignal) {
   }
 }
 
-function Participants({ invite, revision, pending, run, confirm, table = false }: OperationProps & {
-  invite: AdminInvitation; table?: boolean
+function Participants({ invite, revision, pending, run, confirm }: OperationProps & {
+  invite?: AdminInvitation
 }) {
-  const base = `/invitations/${invite.id}/guests`
-  const result = useQuery(base, revision, loadParticipants)
-  const [editing, setEditing] = useState<{ guest: AdminGuest; button: HTMLButtonElement }>()
+  const table = !invite
+  const detail = useQuery(invite && `/invitations/${invite.id}/guests`, revision, loadParticipants)
+  const [editing, setEditing] = useState<{ guest: AdminGuest; path: string; button: HTMLButtonElement }>()
   const [error, setError] = useState('')
   const [status, setStatus] = useState<RsvpStatus | ''>('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
-  const guests = result.data ?? []
+  const offset = page * listSize
+  const params = new URLSearchParams({ q: search.trim(), limit: String(listSize), offset: String(offset) })
+  if (status) params.set('status', status)
+  const result = useQuery<AdminParticipantsPage>(table ? `/participants?${params}` : undefined, revision)
+  const { items: rows = [], matching = 0, confirmed = 0, declined = 0, pending: unanswered = 0 } = result.data ?? {}
+  const total = confirmed + declined + unanswered
+  useEffect(() => {
+    if (result.data && page > 0 && offset >= result.data.matching) {
+      setPage(Math.max(0, Math.ceil(result.data.matching / listSize) - 1))
+    }
+  }, [result.data, page, offset])
+  const guests = detail.data ?? []
   const name = (guest: AdminGuest) => guest.name ?? 'Acompanhante sem nome'
-  const count = (value: RsvpStatus) => guests.filter(guest => guest.status === value).length
+  const counts = { CONFIRMED: confirmed, DECLINED: declined, PENDING: unanswered }
   const filters: (readonly [RsvpStatus | '', string, number])[] = [
-    ['', 'Todos', guests.length], ...RSVP_STATUSES.map(value => [value, value === 'DECLINED' ? 'Não irá' : statusNames[value], count(value)] as const),
+    ['', 'Todos', total], ...RSVP_STATUSES.map(value => [value, value === 'DECLINED' ? 'Não irá' : statusNames[value], counts[value]] as const),
   ]
-  const matching = guests.filter(guest => (!status || guest.status === status) &&
-    `${name(guest)} ${invite.groupName}`.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')))
-  const safePage = Math.min(page, Math.max(0, Math.ceil(matching.length / listSize) - 1))
-  const offset = safePage * listSize
-  const rows = matching.slice(offset, offset + listSize)
-  const badge = (guest: AdminGuest) => <span className="guest-pill" data-state={guest.status}>{guest.status === 'DECLINED' ? 'Rejeitado' : statusNames[guest.status]}</span>
-  function actions(guest: AdminGuest) {
+  const badge = (guest: AdminGuest) => <span className="guest-pill" data-state={guest.status}>{guest.status === 'DECLINED' ? table ? 'Não irá' : 'Rejeitado' : statusNames[guest.status]}</span>
+  function actions(guest: AdminGuest, invitationId: string) {
+    const path = `/invitations/${invitationId}/guests/${guest.id}`
     return <div className="guest-row-actions">
       <button type="button" className="guest-small" aria-label={`Editar ${name(guest)}`} disabled={pending} onClick={event => {
-        setError(''); setEditing({ guest, button: event.currentTarget })
+        setError(''); setEditing({ guest, path, button: event.currentTarget })
       }}>Editar</button>
       <button type="button" className="guest-small guest-danger" aria-label={`Excluir ${name(guest)}`} disabled={pending}
         onClick={() => confirm('Excluir participante?', 'O participante sairá da lista ativa do grupo.', async () => {
-          await run(async () => { await request(`${base}/${guest.id}`, 'PATCH', { action: 'remove', version: guest.version }) }, 'Participante removido.')
+          await run(async () => { await request(path, 'PATCH', { action: 'remove', version: guest.version }) }, 'Participante removido.')
         })}>Excluir</button>
     </div>
   }
-  const feedback = <QueryFeedback {...result} />
   return <>
     {table ? <>
-      <GuestMetrics stats={[[ 'Participantes', guests.length ], ['Confirmados', count('CONFIRMED')], ['Pendentes', count('PENDING')], ['Não irão', count('DECLINED')]]} />
+      <GuestMetrics stats={[[ 'Participantes', total ], ['Confirmados', confirmed], ['Pendentes', unanswered], ['Não irão', declined]]} />
       <section className="guest-surface" aria-labelledby="participants-title">
         <header className="guest-surface-head"><h2 id="participants-title">RSVP individual — participantes</h2>
           <p>Uma linha por participante. O acesso ao site continua vinculado ao grupo do convite.</p></header>
-        <div className="guest-filters"><input type="search" aria-label="Buscar participante" placeholder="Buscar participante ou grupo..."
+        <div className="guest-filters"><input type="search" aria-label="Buscar participante ou grupo" placeholder="Buscar participante ou grupo..." maxLength={120}
           value={search} onChange={event => { setPage(0); setSearch(event.target.value) }} /></div>
         <GuestStatusFilters values={filters} active={status} select={value => { setPage(0); setStatus(value) }} />
-        {feedback}
+        <QueryFeedback {...result} />
         {result.data && <>
           <div className="guest-table"><table><thead><tr>{['Nome do convidado', 'Grupo do convite', 'Tipo de convidado', 'Estado', 'Ações'].map(label =>
             <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{rows.map(guest => <tr key={guest.id}>
-              <td data-label="Nome do convidado">{name(guest)}</td><td data-label="Grupo do convite">{invite.groupName}</td>
+              <td data-label="Nome do convidado">{name(guest)}</td><td data-label="Grupo do convite">{guest.groupName}</td>
               <td data-label="Tipo de convidado">{guest.type === 'REGISTERED' ? 'Nominal' : 'Acompanhante'}</td>
-              <td data-label="Estado">{badge(guest)}</td><td data-label="Ação">{actions(guest)}</td>
+              <td data-label="Estado">{badge(guest)}</td><td data-label="Ação">{actions(guest, guest.invitationId)}</td>
             </tr>)}</tbody></table></div>
           {!rows.length && <p className="guest-empty" role="status">Nenhum registro encontrado. Ajuste a busca ou os filtros.</p>}
-          <div className="guest-list-footer"><span>{matching.length ? `Exibindo ${offset + 1}–${offset + rows.length} de ${matching.length}` : 'Nenhum resultado'}</span>
-            <div className="guest-row-actions"><button className="guest-small" disabled={!safePage} onClick={() => setPage(safePage - 1)}>Anterior</button>
-              <button className="guest-small" disabled={offset + listSize >= matching.length} onClick={() => setPage(safePage + 1)}>Próxima</button></div></div>
+          <div className="guest-list-footer"><span>{rows.length ? `Exibindo ${offset + 1}–${offset + rows.length} de ${matching}` : 'Nenhum resultado'}</span>
+            <div className="guest-row-actions"><button className="guest-small" disabled={!page} onClick={() => setPage(page - 1)}>Anterior</button>
+              <button className="guest-small" disabled={offset + listSize >= matching} onClick={() => setPage(page + 1)}>Próxima</button></div></div>
         </>}
       </section>
     </> : <section aria-labelledby="participants-title">
       <h3 id="participants-title">Participantes e RSVP</h3>
-      {feedback}
-      {result.data && (guests.length ? <ul className="guest-details-list">{guests.map(guest => <li key={guest.id}>
-        <span>{name(guest)} {guest.type === 'ADDITIONAL' && <small>Acompanhante</small>}</span>{badge(guest)}{actions(guest)}
+      <QueryFeedback {...detail} />
+      {detail.data && (guests.length ? <ul className="guest-details-list">{guests.map(guest => <li key={guest.id}>
+        <span>{name(guest)} {guest.type === 'ADDITIONAL' && <small>Acompanhante</small>}</span>{badge(guest)}{actions(guest, invite.id)}
       </li>)}</ul> : <p>Nenhum participante neste grupo.</p>)}
     </section>}
     {editing && <GuestDrawer title="Editar participante" close={() => setEditing(undefined)} busy={pending} returnFocus={editing.button} initialFocus="[name=name]">
@@ -184,7 +190,7 @@ function Participants({ invite, revision, pending, run, confirm, table = false }
       <GuestEditor guest={editing.guest} pending={pending} cancel={() => setEditing(undefined)} submit={async change => {
         setError('')
         if (await run(async () => {
-          try { await request(`${base}/${editing.guest.id}`, 'PATCH', change) }
+          try { await request(editing.path, 'PATCH', change) }
           catch (failure) { setError(messageFor(failure)); throw failure }
         }, 'Participante atualizado.')) setEditing(undefined)
       }} />
@@ -374,36 +380,6 @@ function readTab(): GuestTab {
 }
 const tabUrl = (tab: GuestTab) => '/convidados' + (tab === 'grupos' ? '' : `?tab=${tab}`)
 
-function GroupPicker({ current, select, revision }: {
-  current?: AdminInvitation; select: (group: AdminInvitation) => void; revision: number
-}) {
-  const [query, type] = useState('')
-  const [search, apply] = useState('')
-  const [offset, move] = useState(0)
-  const params = new URLSearchParams({ q: search, limit: String(pageSize), offset: String(offset) })
-  const groups = useQuery<Page<AdminInvitation>>(`/invitations?${params}`, revision)
-  const options = groups.data?.items ?? []
-  const choices = current && !options.some(item => item.id === current.id) ? [current, ...options] : options
-  return <details className="guest-picker" open={current ? undefined : true}>
-    <summary>{current ? 'Trocar grupo para RSVP' : 'Escolher grupo para RSVP'}</summary>
-    <form className="guest-row-actions" onSubmit={event => { event.preventDefault(); move(0); apply(query.trim()) }}>
-      <input type="search" aria-label="Buscar grupo para RSVP" placeholder="Buscar grupo..." value={query} maxLength={120} onChange={event => type(event.target.value)} />
-      <button className="guest-small">Buscar grupo</button>
-    </form>
-    <label className="field">Grupo para consultar
-      <select value={current?.id ?? ''} onChange={event => {
-        const next = choices.find(group => group.id === event.target.value)
-        if (next) select(next)
-      }}>
-        <option value="" disabled>Selecione um grupo</option>
-        {choices.map(group => <option key={group.id} value={group.id}>{group.groupName}</option>)}
-      </select>
-    </label>
-    <QueryFeedback {...groups} />
-    {groups.data && <Pagination offset={offset} hasMore={groups.data.hasMore} move={move} />}
-  </details>
-}
-
 export function GuestsPage({ events, revision, inviteRevision, pending, run, runInvitation, confirm, showLink }: OperationProps & {
   events: { data?: EventOption[]; error?: string }; inviteRevision: number; runInvitation: Run; showLink: (value: IssuedInvitation) => void
 }) {
@@ -452,7 +428,7 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
     </div>
     <div className="guest-context">
       <div><strong>{import.meta.env.MODE === 'demo-local' ? 'Evento de demonstração' : 'Gestão do evento'}</strong>
-        <span className="guest-muted"> · {selected ? `Grupo em contexto: ${selected.groupName}` : 'Convites e respostas de presença'}</span></div>
+        <span className="guest-muted"> · {tab !== 'respostas' && selected ? `Grupo em contexto: ${selected.groupName}` : 'Convites e respostas de presença'}</span></div>
       {import.meta.env.MODE === 'demo-local' && <span className="guest-pill">Dados fictícios</span>}
     </div>
     <nav className="guest-tabs" aria-label="Subáreas de Convidados">
@@ -477,9 +453,7 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
         }} />}
     </GuestDrawer>}
     {tab === 'respostas' && <>
-      <GroupPicker current={selected} select={setSelected} revision={inviteRevision} />
-      {selected ? <Participants key={selected.id} invite={selected} table {...ops} />
-        : <p className="guest-empty">Selecione um grupo para consultar o RSVP individual.</p>}
+      <Participants {...ops} />
       <section className="guest-surface guest-settings" aria-labelledby="deadline-title"><h2 id="deadline-title">Prazo do RSVP</h2>
         <QueryFeedback {...events} />
         {events.data && <DeadlineForm events={events.data} pending={pending} submit={(event, deadline) => void run(async () => {

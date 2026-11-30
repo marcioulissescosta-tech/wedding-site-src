@@ -1,4 +1,4 @@
-import type { AdminAuditEntry, AdminGuest, AdminInvitation, AdminSummary, EventOption, InviteState, Page } from '../../shared/admin'
+import type { AdminAuditEntry, AdminGuest, AdminInvitation, AdminParticipant, AdminParticipantsPage, AdminSummary, EventOption, InviteState, Page } from '../../shared/admin'
 import type { GuestType, RsvpStatus } from '../../shared/rsvp'
 
 type Value = string | number | null
@@ -42,6 +42,11 @@ const inviteJoin = `FROM invitations i JOIN events e ON e.id = i.event_id
   LEFT JOIN guests g ON g.invitation_id = i.id AND ${activeGuest}`
 const retainedInvite = `SELECT i.id FROM invitations i JOIN events e ON e.id = i.event_id WHERE ${retainedEvent}`
 const writableInvite = `SELECT i.id FROM invitations i JOIN events e ON e.id = i.event_id WHERE ${writableEvent}`
+
+// SQLite's built-in lower() only folds ASCII. Include Portuguese uppercase letters for RSVP search.
+function lowerName(column: string) {
+  return [...'ÀÁÂÃÉÊÍÓÔÕÚÜÇ'].reduce((sql, letter) => `replace(${sql}, '${letter}', '${letter.toLowerCase()}')`, `lower(${column})`)
+}
 
 function page<T>(rows: T[], limit: number): Page<T> {
   return { items: rows.slice(0, limit), hasMore: rows.length > limit }
@@ -123,6 +128,23 @@ export class AdminRepository {
       ORDER BY g.guest_type DESC, g.display_name COLLATE NOCASE, g.id LIMIT ?4 OFFSET ?5`,
     this.now, id, status, limit + 1, offset).all<AdminGuest>()
     return page(results, limit)
+  }
+
+  async participants(q: string, status: RsvpStatus | null, { limit, offset }: Pagination): Promise<AdminParticipantsPage> {
+    const scope = `FROM invitations i JOIN events e ON e.id = i.event_id
+      JOIN guests g ON g.invitation_id = i.id AND ${activeGuest} WHERE ${retainedEvent}`
+    const matches = `(?2 = '' OR instr(${lowerName("coalesce(g.display_name, 'Acompanhante sem nome')")}, ?2) > 0
+      OR instr(${lowerName('i.group_name')}, ?2) > 0) AND (?3 IS NULL OR g.rsvp_status = ?3)`
+    const query = q.toLowerCase()
+    type Totals = Omit<AdminParticipantsPage, 'items'>
+    const [total, rows] = await this.db.batch<Totals | AdminParticipant>([
+      this.bind(`SELECT ${counts}, count(CASE WHEN ${matches} THEN 1 END) AS matching ${scope}`, this.now, query, status),
+      this.bind(`SELECT g.id, g.invitation_id AS invitationId, i.group_name AS groupName, g.display_name AS name,
+        g.guest_type AS type, g.rsvp_status AS status, g.version
+        ${scope} AND ${matches} ORDER BY g.display_name COLLATE NOCASE, i.group_name COLLATE NOCASE, g.id LIMIT ?4 OFFSET ?5`,
+      this.now, query, status, limit, offset),
+    ])
+    return { ...total.results[0] as Totals, items: rows.results as AdminParticipant[] }
   }
 
   async create(id: string, eventId: string, fields: InviteFields, names: string[], hash: string, codeHash: string) {

@@ -42,6 +42,17 @@ export interface AdminInvitation {
 }
 
 export type AdminGuest = Guest
+export interface AdminParticipant extends AdminGuest {
+  invitationId: string
+  groupName: string
+}
+export interface AdminParticipantsPage {
+  items: AdminParticipant[]
+  matching: number
+  confirmed: number
+  declined: number
+  pending: number
+}
 
 export interface AdminAuditEntry {
   id: number

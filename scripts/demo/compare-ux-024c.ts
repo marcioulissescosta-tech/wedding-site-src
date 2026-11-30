@@ -3,11 +3,11 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect } from '@playwright/test'
-import type { AdminGuest, AdminInvitation, Page } from '../../shared/admin.ts'
+import type { AdminGuest, AdminInvitation, AdminParticipant, AdminParticipantsPage, Page } from '../../shared/admin.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
 
 const [file, stage] = process.argv.slice(2)
-if (!file || !['antes', 'depois'].includes(stage)) throw new Error('Informe o HTML original e a etapa antes ou depois.')
+if (!file || !['antes', 'depois', 'rsvp'].includes(stage)) throw new Error('Informe o HTML original e a etapa antes, depois ou rsvp.')
 const original = await readFile(file)
 if (createHash('sha256').update(original).digest('hex') !== 'd189ac024bca43c0a46c0316bf7403ec276b1b619fe8363100ee74f57faf6115') {
   throw new Error('O arquivo não é o protótipo original de Convidados v0.3.')
@@ -38,20 +38,32 @@ try {
   const montage = await browser.newPage()
   const target = workers.admin.origin + '/convidados'
   await Promise.all([ref.goto(origin), app.goto(target)])
-  const seed = await app.evaluate(async () => {
+  const seed = await app.evaluate(async globalList => {
     const path = '/api/admin/invitations'
     const groups = (await (await fetch(path + '?limit=8&offset=0')).json() as Page<AdminInvitation>).items
     const active = groups.find(group => group.confirmed + group.pending + group.declined > 0)!
     const guests = (await (await fetch(`${path}/${active.id}/guests?limit=50&offset=0`)).json() as Page<AdminGuest>).items
-    return { groups, active, guests }
-  })
+    const participants: AdminParticipant[] = []
+    if (globalList) {
+      for (let offset = 0; ; offset += 50) {
+        const response = await fetch(`/api/admin/participants?limit=50&offset=${offset}`)
+        if (!response.ok) throw new Error('Falha ao carregar a fixture global de RSVP.')
+        const page = await response.json() as AdminParticipantsPage
+        participants.push(...page.items)
+        if (participants.length >= page.matching) break
+      }
+    } else {
+      participants.push(...guests.map(guest => ({ ...guest, invitationId: active.id, groupName: active.groupName })))
+    }
+    return { groups, active, participants }
+  }, stage !== 'antes')
   const statuses = { ACTIVE: 'Ativo', FINALIZED: 'Finalizado', EXPIRED: 'Expirado', REVOKED: 'Revogado',
     PENDING: 'Pendente', CONFIRMED: 'Confirmado', DECLINED: 'Não irá' }
   await ref.evaluate(fixture => window.dispatchEvent(new CustomEvent('guests-fixture', { detail: fixture })), {
     groups: seed.groups.map(group => ({ id: group.id, name: group.groupName, code: '', status: statuses[group.state],
       people: group.pending + group.declined + group.confirmed, confirmed: group.confirmed })),
-    participants: seed.guests.map(guest => ({ name: guest.name ?? 'Acompanhante sem nome', invitationId: seed.active.id,
-      groupName: seed.active.groupName, type: guest.type === 'REGISTERED' ? 'Nominal' : 'Acompanhante', status: statuses[guest.status] })),
+    participants: seed.participants.map(guest => ({ name: guest.name ?? 'Acompanhante sem nome', invitationId: guest.invitationId,
+      groupName: guest.groupName, type: guest.type === 'REGISTERED' ? 'Nominal' : 'Acompanhante', status: statuses[guest.status] })),
   })
 
   async function capture(state: string, selectors: [string, string]) {
@@ -61,7 +73,7 @@ try {
       for (const [page, selector, label] of [[ref, selectors[0], 'prototipo'], [app, selectors[1], 'react']] as const) {
         await page.setViewportSize({ width, height })
         await page.evaluate(() => window.scrollTo(0, 0))
-        if (label === 'react' && stage === 'depois') {
+        if (label === 'react' && stage !== 'antes') {
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         }
         const options = { path: `${prefix}-${label}.png`, animations: 'disabled' as const }
@@ -88,6 +100,23 @@ try {
       await writeFile(`${prefix}-comparacao.png`, Buffer.from(merged, 'base64'))
     }
   }
+  if (stage === 'rsvp') {
+    await app.goto(target + '?tab=respostas')
+    await ref.getByRole('button', { name: 'RSVP e participantes', exact: true }).click()
+    const list = app.getByRole('region', { name: 'RSVP individual — participantes' })
+    await expect(list.locator('tbody tr').first()).toBeVisible()
+    expect(new Set(await list.locator('tbody td[data-label="Grupo do convite"]').allTextContents()).size).toBeGreaterThan(1)
+    await expect(app.getByLabel('Grupo para consultar')).toHaveCount(0)
+    await capture('rsvp-todos', ['.content', '#painel'])
+    const group = seed.participants[0].groupName
+    await ref.locator('#search').fill(group)
+    await app.getByRole('searchbox', { name: 'Buscar participante ou grupo' }).fill(group)
+    await expect(list.locator('tbody tr').first()).toContainText(group)
+    await expect(list.locator('tbody td[data-label="Grupo do convite"]')).toHaveText(
+      Array(Math.min(8, seed.participants.filter(item => item.groupName.includes(group)).length)).fill(group),
+    )
+    await capture('rsvp-busca-grupo', ['.content', '#painel'])
+  } else {
   const open = app.getByRole('button', { name: `Abrir grupo ${seed.active.groupName}`, exact: true })
   await expect(open).toBeVisible()
   await capture('grupos', ['.content', '#painel'])
@@ -135,6 +164,7 @@ try {
     await ref.getByRole('button', { name: 'Novo convite' }).click()
     await app.getByRole('button', { name: 'Novo convite' }).click()
     await capture('novo-convite', ['.drawer', 'dialog[open]'])
+  }
   }
   console.log(`Capturas geradas em ${output}`)
 } finally {

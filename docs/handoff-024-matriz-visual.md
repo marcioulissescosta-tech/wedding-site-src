@@ -130,7 +130,7 @@ Base SRC `64902d18a1157871557a74d53aef916416c94349` (PR #27), SDD `0fa01bb3920db
 | --- | --- | --- |
 | Grupos, pesquisa, filtros e vazio | Aba de tabela com oito linhas por página, cartões de situação e filtros roláveis. Em até 540 px, as linhas apresentam rótulos por célula. O filtro de Estado vem do backend. As contagens dos filtros descrevem a página carregada e os pendentes representam pessoas | PENDING-REVIEW |
 | Detalhe, edição e novo convite | Drawers brancos de até 540 px. Os campos de fuso, expiração, capacidade e cadastro de participantes existentes entram na composição aprovada. O detalhe só carrega participantes quando aberto. Os botões de Fechar, Escape e Cancelar preservam os formulários e restauram o foco | PENDING-REVIEW. Estados específicos de conflito, revogação, rotação, criação de credenciais e data/fuso são BLOCKED — REFERÊNCIA AUSENTE |
-| RSVP e participantes | Tabela e indicadores com filtros de resposta. A seleção explícita de grupo usa as APIs existentes, evita baixar participantes de todos os convites e preserva a navegação por histórico. Ações reais de edição e exclusão ficam na linha. A simulação de mensagem individual não envia convites. O preparo manual disponibilizado pelo sistema continua na emissão do link e do código do grupo | PENDING-REVIEW para a lista. Drawer real de edição/substituição · BLOCKED — REFERÊNCIA AUSENTE |
+| RSVP e participantes | Tabela global, uma linha por participante, com busca unificada por participante ou grupo. Os indicadores mostram os totais antes dos filtros e a lista é paginada no servidor. Ações reais de edição e exclusão ficam na linha. O preparo manual de mensagens continua disponível na emissão do link e do código do grupo | PENDING-REVIEW para a lista. Drawer real de edição/substituição · BLOCKED — REFERÊNCIA AUSENTE |
 | Auditoria | A aba monta a consulta protegida sob demanda. Mantém filtros de origem e grupo, paginação por cursor e registros reais. O HTML apresenta somente a mensagem conceitual | PENDING-REVIEW para a estrutura da aba. Resultados e filtros · BLOCKED — REFERÊNCIA AUSENTE |
 | Prazo e exportação | Os formulários existentes foram mantidos na aba RSVP e participantes. O CSV ainda exige confirmação e autorização. Busca, grupo explícito e estado continuam disponíveis para delimitar a exportação | BLOCKED — REFERÊNCIA AUSENTE para aspectos visuais |
 
@@ -158,3 +158,13 @@ O script valida o SHA-256 e só usa loopback e dados fictícios, com D1/R2 isola
 | `git diff --check` | Passou |
 
 A regressão verificou acesso autorizado e recusado, criação e edição de grupo, expiração em fuso explícito, conflito de versão, edições do RSVP, capacidade, revogação e rotação, escopo de grupo, auditoria, CSV, foco e navegação por histórico. A suíte cobre Chromium, Firefox, WebKit e emulações de Android e iOS. Nenhum contrato de API ou migração foi alterado.
+
+### Correção da lista global de RSVP
+
+Na primeira versão do PR, a aba exigia escolher um grupo antes de carregar a tabela. O protótipo abre com participantes de todos os grupos. A correção remove o seletor e mostra a lista paginada de oito em oito. **Buscar participante ou grupo** aplica a pesquisa aos dois campos, em conjunto com os filtros de situação do protótipo. A aba de grupos continua com seu próprio filtro. A exportação mantém o escopo escolhido nos seus respectivos controles.
+
+O endpoint adicional `GET /api/admin/participants` usa a proteção Access existente, respeita retenção e exclusão de participantes, entrega apenas a página solicitada e calcula os totais no D1. As operações de alteração continuam nos endpoints existentes de cada grupo. Não há migração.
+
+[Comparações atualizadas de RSVP](evidence/handoff-024c-rsvp.zip) em 320×780, 390×844, 768×1024 e 1440×900, para a lista inicial e a busca por grupo. O ZIP contém apenas PNGs fictícios. Use o modo `rsvp` de `compare-ux-024c.ts` para reproduzir. Estas capturas substituem a comparação da aba RSVP no pacote inicial do 024C.
+
+Validação da correção com typecheck, lint, ambos os builds, 159 testes públicos, 59 administrativos, 21 etapas do smoke local e `git diff --check`. A demo foi reiniciada com seu estado persistente.
