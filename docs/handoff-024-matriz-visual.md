@@ -21,7 +21,7 @@ Base SRC `a0f4181465bc10aeb5d427db75f7544ecb47890d` (PR #25) e SDD `main` em `0f
 | 024C · `/convidados` | Grupos e convites, participantes e RSVP, expiração, emissão de acesso, exportação, auditoria e paginação | Grupos expansíveis, edição em modal e auditoria recolhida. B organiza Grupos e convites, RSVP e participantes e Auditoria em abas com tabelas e drawers. | B · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem equivalente |
 | 024D · `/presentes` | Catálogo, mídia, edição, publicação, exclusão, configuração Pix, QR e revisão por segunda identidade | Catálogo expansível e edição em modal. C organiza catálogo, configurações Pix e recados em subáreas, com drawer de trabalho. Os fluxos reais de acesso, aprovação dupla e registro de contribuições precisam de cenários próprios. | C · pendente |
 | 024E · `/mural` | Recados, filtros, revisão de consentimento, publicação, revogação, moderação e prévia dos layouts | Seções com filtros e cartões. C propõe abas, ações agrupadas, drawer de revisão e prévia de apresentação. | C · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem referência |
-| 024F · `/galeria` | Envios recebidos, fotos, álbuns, apresentação, upload, prévia privada e ações de moderação | Controles, listas e fila estão na mesma página. B usa abas Envios recebidos, Álbuns e fotos e Apresentação, tabela e drawer para detalhe. | B · pendente |
+| 024F · `/galeria` | Envios recebidos, fotos, álbuns, apresentação, upload, prévia privada e ações de moderação | Controles, listas e fila estão na mesma página. B usa abas Envios recebidos, Álbuns e fotos e Apresentação, tabela e drawer para detalhe. | B · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem referência |
 
 Os PRs 024B–024F serão separados por área e devem usar como base a estrutura 024A depois de integrada com autorização. A matriz deve receber por linha o link do PR, capturas por estado e viewport, exceções e decisão da revisão visual. A variante B define a estrutura comum por conter o menu completo. Variantes editoriais específicas de A e C entram nas comparações das respectivas áreas.
 
@@ -263,3 +263,43 @@ A comparação preliminar encontrou sobreposição entre o aviso de rascunho sal
 | `npm.cmd run demo:smoke` | 21 etapas passaram |
 
 CA-084 e CA-088–092 foram exercitados por testes de Access, lista e paginação protegidas, aprovação e despublicação, retirada de consentimento, concorrência entre duas identidades sintéticas, auditoria, rascunho versus publicação e Like por convite. O smoke usa a própria tela para moderar e publicar o layout e verifica o resultado na sessão de convidado, antes e depois da retirada.
+
+## HANDOFF-024F — Administração da Galeria
+
+Base SRC `e1a5e8fed9daa6b99b7b847066e78a6b941dd587` (PR #30), SDD `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. Referência B v0.3 verificada com SHA-256 `d189ac024bca43c0a46c0316bf7403ec276b1b619fe8363100ee74f57faf6115`. [Contrato e inventário de tela anteriores à implementação](handoff-024f-contrato-galeria.md).
+
+| Estado | Antes | Depois e exceções | Classificação |
+| --- | --- | --- | --- |
+| Galeria e Envios recebidos | Álbuns, configuração e cartões de envios empilhados. A fila abre nos pendentes | Abas com URLs e histórico, resumo do evento, quatro indicadores, abertura em Todos, busca por título e filtros server-side. A tabela de quatro colunas segue o HTML, com oito resultados por página. O seletor de evento e os chips de retirada e exclusão correspondem a operações reais | PENDING-REVIEW para a estrutura. Retirada, exclusão, erro e auditoria · BLOCKED — REFERÊNCIA AUSENTE |
+| Revisar e publicar envio | Expansão inline com controles de aprovação | Drawer de 540 px, título Georgia de 28 px, fatos, imagem, alt e legenda. A miniatura privada é ampliável. Título, visibilidade e exclusão refletem os contratos existentes. A confirmação de aprovação e o estado Aprovada estão capturados. O indicador Publicadas conta fotos efetivamente elegíveis, inclusive quando a aprovação por si só ainda deixa o álbum oculto | PENDING-REVIEW para revisão e aprovação. Ampliação, exclusão e estados reais sem equivalente · BLOCKED — REFERÊNCIA AUSENTE |
+| Álbuns | Cartões com criação inline | Aba com título, quantidade de fotos, estado, ação Abrir álbum, busca, filtros e páginas de oito. O cadastro usa drawer com as ações no rodapé. Descrição e ordem têm campos reais além do título ilustrado no HTML | PENDING-REVIEW para lista, busca e moldura dos drawers |
+| Álbum e edição de foto | Gerenciamento inline com expansões | Resumo Fotos/Estado/Tipo no drawer do álbum. Edição de metadados, upload, ordem e visibilidade continuam funcionais. Fotos Enviadas mantém restrições próprias e link para a fila | Resumo PENDING-REVIEW. Edição de foto, visibilidade, upload, arquivamento e estados de publicação reais · BLOCKED — REFERÊNCIA AUSENTE |
+| Apresentação | Configuração abaixo dos álbuns | Aba própria com Grade, Mosaico, Carrossel e opção de rótulos. A prévia reutiliza o renderizador dos presets do site e usa até 12 imagens do primeiro álbum elegível do evento. A leitura e cada imagem revalidam a elegibilidade e exigem Access. Salvar aplica apenas as configurações do evento selecionado | Moldura PENDING-REVIEW. Controles, presets e prévia · BLOCKED — REFERÊNCIA AUSENTE |
+
+As consultas filtradas e paginadas são aditivas sob `/api/admin/gallery`. A prévia usa o mesmo predicado de elegibilidade do site dos convidados, com entrega de mídia separada sob Access. A edição continua usando versionamento e os endpoints de mutação existentes. O estado Aprovada na fila representa a decisão de moderação. A exposição aos convidados depende também da publicação e das permissões do álbum e da foto. A entrega dispensa migração D1.
+
+### Evidências Playwright
+
+Quatro viewports, **320×780, 390×844, 768×1024 e 1440×900**. O HTML recebe metadados da mesma fixture fictícia usada no React, que inclui um upload sintético pelo fluxo oficial. As montagens mostram o HTML à esquerda. Estados sem referência são registrados individualmente em React.
+
+- [Antes — 60 imagens](evidence/handoff-024f-antes.zip) e [depois — 128 imagens](evidence/handoff-024f-depois.zip). Os arquivos contêm apenas PNGs e manifestos. O antes representa a base. O depois usa o commit de código `46da5a665c2071dab1b664a58446e672fd1c15d9`, com a mesma implementação do HEAD que inclui as evidências.
+- [Fila no desktop](evidence/handoff-024f-envios-1440x900.png) e [revisão no celular](evidence/handoff-024f-revisar-envio-390x844.png).
+
+```powershell
+$referencia = 'C:/Users/marci/Downloads/Prototipos-UX-002-administracao-v06/02-Convidados-e-Galeria-v03.html'
+node scripts/demo/compare-ux-024f.ts $referencia depois
+```
+
+Para revisão interativa, use `npm.cmd run demo:start` e acesse **Operador A → Galeria** pelo roteiro de `npm.cmd run demo:status`. A comparação automatizada e o smoke usam D1/R2 isolados da demo persistente. A homologação visual permanece pendente.
+
+### Validação local 024F
+
+| Verificação | Resultado |
+| --- | --- |
+| `npm.cmd run typecheck`, `npm.cmd run lint`, `git diff --check` | Passaram |
+| `npm.cmd run build` e `npm.cmd run build:admin` | Passaram |
+| `npm.cmd run test -- --reporter=dot` | 159 testes passaram |
+| `npm.cmd run test:admin -- --workers=4 --retries=1 --reporter=dot` | 61 testes passaram |
+| `npm.cmd run demo:smoke` | 21 etapas passaram |
+
+A regressão cobre CA-043–054, CA-084 e CA-099–105 no escopo, incluindo consultas bloqueadas sem Access, prévia por evento, isolamento de mídia, visibilidade combinada, upload concorrente, confirmação e publicação. O smoke modera pelo drawer e verifica a retirada por comprovante na galeria de convidados e na fila administrativa.
