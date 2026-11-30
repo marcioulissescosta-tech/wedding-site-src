@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { INVITE_STATES, type AdminAuditPage, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
+import { INVITE_STATES, RSVP_TABLE_COLUMNS, type AdminAuditPage, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
 import { RSVP_STATUSES, type RsvpStatus } from '../../shared/rsvp'
 import { get, messageFor, request } from './api'
-import { dateLabel, inviteNames, pageSize, QueryFeedback, StatusOptions, statusNames, useQuery } from './components'
-import { DeadlineForm, ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
+import { dateLabel, inviteNames, pageSize, QueryFeedback, statusNames, useQuery } from './components'
+import { ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
 import { expirationLabel, readExpiration } from './expiration'
 import { GuestDrawer, GuestMetrics, GuestStatusFilters } from './GuestPresentation'
 import './guests.css'
@@ -165,7 +165,7 @@ function Participants({ invite, revision, pending, run, confirm }: OperationProp
         <GuestStatusFilters values={filters} active={status} select={value => { setPage(0); setStatus(value) }} />
         <QueryFeedback {...result} />
         {result.data && <>
-          <div className="guest-table"><table><thead><tr>{['Nome do convidado', 'Grupo do convite', 'Tipo de convidado', 'Estado', 'Ações'].map(label =>
+          <div className="guest-table"><table><thead><tr>{[...RSVP_TABLE_COLUMNS, 'Ações'].map(label =>
             <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{rows.map(guest => <tr key={guest.id}>
               <td data-label="Nome do convidado">{name(guest)}</td><td data-label="Grupo do convite">{guest.groupName}</td>
@@ -380,7 +380,7 @@ function readTab(): GuestTab {
 }
 const tabUrl = (tab: GuestTab) => '/convidados' + (tab === 'grupos' ? '' : `?tab=${tab}`)
 
-export function GuestsPage({ events, revision, inviteRevision, pending, run, runInvitation, confirm, showLink }: OperationProps & {
+export function GuestsPage({ events, revision, inviteRevision, pending, runInvitation, confirm, showLink }: OperationProps & {
   events: { data?: EventOption[]; error?: string }; inviteRevision: number; runInvitation: Run; showLink: (value: IssuedInvitation) => void
 }) {
   const [tab, setTab] = useState(readTab)
@@ -389,8 +389,6 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
   const [createError, setCreateError] = useState('')
   const createTrigger = useRef<HTMLButtonElement>(null)
   const [filter, setFilter] = useState('')
-  const [exportStatus, setExportStatus] = useState<RsvpStatus | ''>('')
-  const [exportGroup, setExportGroup] = useState(false)
   const ops = { revision: inviteRevision, pending, run: runInvitation, confirm }
   useEffect(() => {
     function restore() { setTab(readTab()); setCreating(false) }
@@ -404,13 +402,13 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
     window.history.pushState(null, '', tabUrl(next))
     setTab(next)
   }
-  const exportResponses = () => confirm('Exportar respostas?', 'O CSV contém dados de convidados. Guarde-o em local autorizado.', async () => {
+  const exportResponses = () => confirm('Exportar respostas?', 'O arquivo contém todos os participantes e suas situações de RSVP. Guarde-o em local autorizado.', async () => {
     await runInvitation(async () => {
-      const response = await request('/export', 'POST', { q: exportGroup && selected ? '' : filter, invitationId: exportGroup ? selected?.id ?? null : null, status: exportStatus || null })
+      const response = await request('/export-table', 'POST', {})
       const url = URL.createObjectURL(await response.blob())
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = 'rsvp.csv'
+      anchor.download = 'respostas-rsvp.html'
       document.body.append(anchor)
       anchor.click()
       anchor.remove()
@@ -422,7 +420,7 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
     <div className="guest-title-actions">
       <p className="guest-muted">Encontre convites, gerencie grupos e acompanhe respostas.</p>
       {tab === 'respostas'
-        ? <button type="button" className="primary" onClick={() => navigate('grupos')}>Gerenciar grupos</button>
+        ? <button type="button" className="primary" disabled={pending} onClick={exportResponses}>Exportar Respostas</button>
         : <button type="button" ref={createTrigger} className="primary" aria-haspopup="dialog" disabled={pending}
           onClick={() => { setCreateError(''); setCreating(true) }}>+ Novo convite</button>}
     </div>
@@ -452,22 +450,7 @@ export function GuestsPage({ events, revision, inviteRevision, pending, run, run
           return saved
         }} />}
     </GuestDrawer>}
-    {tab === 'respostas' && <>
-      <Participants {...ops} />
-      <section className="guest-surface guest-settings" aria-labelledby="deadline-title"><h2 id="deadline-title">Prazo do RSVP</h2>
-        <QueryFeedback {...events} />
-        {events.data && <DeadlineForm events={events.data} pending={pending} submit={(event, deadline) => void run(async () => {
-          await request(`/events/${event.id}/deadline`, 'PATCH', { version: event.version, deadline })
-        }, 'Prazo RSVP atualizado.')} />}
-      </section>
-      <section className="guest-surface guest-settings" aria-labelledby="export-title"><h2 id="export-title">Exportar respostas</h2>
-        <div className="field"><label htmlFor="export-status">Respostas para exportar</label>
-          <select id="export-status" value={exportStatus} onChange={event => setExportStatus(event.target.value as RsvpStatus | '')}><StatusOptions any /></select></div>
-        {filter && !exportGroup && <p>Filtro de grupo aplicado: {filter}</p>}
-        {selected && <label className="check"><input type="checkbox" checked={exportGroup} onChange={event => setExportGroup(event.target.checked)} /> Exportar somente o grupo selecionado</label>}
-        <button disabled={pending} onClick={exportResponses}>Exportar CSV</button>
-      </section>
-    </>}
+    {tab === 'respostas' && <Participants {...ops} />}
     {tab === 'auditoria' && <section className="guest-surface" id="auditoria" aria-labelledby="audit-title">
       <header className="guest-surface-head"><h2 id="audit-title">Histórico de alterações</h2>
         <p>Consulte os registros de administração e RSVP.</p></header>

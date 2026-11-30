@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
+import { ACCESS_ASSERTION_HEADER, ADMIN_API, RSVP_TABLE_COLUMNS, type AdminAuditEntry, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type IssuedInvitation, type Page } from '../../shared/admin'
 import { ADMIN_PAGES } from '../../shared/admin-pages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
 import adminWorker from '../../worker/admin/index'
@@ -74,6 +74,16 @@ test('lists individual participants across groups with protected search, totals 
   }
   expect((await call('/participants?status=INVALID')).status).toBe(400)
   expect((await call('/participants?limit=2&limit=3')).status).toBe(400)
+  const exported = await call('/export-table', { method: 'POST', body: {} })
+  expect(exported.status).toBe(200)
+  expect(exported.headers.get('cache-control')).toBe('private, no-store')
+  expect(exported.headers.get('content-disposition')).toBe('attachment; filename="respostas-rsvp.html"')
+  const html = await exported.text()
+  expect([...html.matchAll(/<th scope="col">([^<]+)/g)].map(match => match[1])).toEqual([...RSVP_TABLE_COLUMNS])
+  expect([...html.matchAll(/<td data-label="Nome do convidado">/g)]).toHaveLength(listing.matching)
+  expect(html).not.toContain('Código do participante')
+  expect((await call('/export-table', { method: 'POST', body: {}, jwt: null })).status).toBe(403)
+  expect((await call('/export-table', { method: 'POST', body: { status: 'CONFIRMED' } })).status).toBe(400)
 })
 
 test('rejects JWT variants, absent bindings and alternate origins before touching D1 or assets', async () => {

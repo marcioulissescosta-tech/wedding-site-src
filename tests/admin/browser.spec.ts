@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { ACCESS_ASSERTION_HEADER, type AdminInvitation, type Page } from '../../shared/admin'
 import { isInvitationToken } from '../../shared/rsvp'
 import { call, fixture, runtime } from './helpers'
@@ -160,12 +161,20 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await activate(page.getByRole('button', { name: /^Confirmado/ }))
   await expect(page.getByRole('row').filter({ hasText: 'Nominal síntese A' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Nominal síntese B' })).toHaveCount(0)
-  await page.getByLabel('Respostas para exportar').selectOption('CONFIRMED')
-  await activate(page.getByRole('button', { name: 'Exportar CSV' }))
+  await expect(page.getByRole('heading', { name: 'Prazo do RSVP' })).toHaveCount(0)
+  await expect(page.getByLabel('Respostas para exportar')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Gerenciar grupos' })).toHaveCount(0)
+  await activate(page.getByRole('button', { name: 'Exportar Respostas' }))
   await expect(dialog.getByRole('heading')).toHaveText('Exportar respostas?')
   const download = page.waitForEvent('download')
   await activate(dialog.getByRole('button', { name: 'Confirmar' }))
-  expect((await download).suggestedFilename()).toBe('rsvp.csv')
+  const exported = await download
+  expect(exported.suggestedFilename()).toBe('respostas-rsvp.html')
+  const html = await readFile(await exported.path(), 'utf8')
+  expect(html).toContain('Nominal síntese A')
+  expect(html).toContain('Nominal síntese B')
+  expect(html).toContain('Não irá')
+  expect(html).toContain('Relatório ação')
   const audit = page.getByRole('region', { name: 'Histórico de alterações' })
   expect(reads.some(path => path.startsWith('/api/admin/audit'))).toBe(false)
   await activate(tabs.getByRole('link', { name: 'Auditoria' }))

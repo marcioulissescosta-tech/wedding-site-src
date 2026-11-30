@@ -42,6 +42,7 @@ const inviteJoin = `FROM invitations i JOIN events e ON e.id = i.event_id
   LEFT JOIN guests g ON g.invitation_id = i.id AND ${activeGuest}`
 const retainedInvite = `SELECT i.id FROM invitations i JOIN events e ON e.id = i.event_id WHERE ${retainedEvent}`
 const writableInvite = `SELECT i.id FROM invitations i JOIN events e ON e.id = i.event_id WHERE ${writableEvent}`
+const participantOrder = 'g.display_name COLLATE NOCASE, i.group_name COLLATE NOCASE, g.id'
 
 // SQLite's built-in lower() only folds ASCII. Include Portuguese uppercase letters for RSVP search.
 function lowerName(column: string) {
@@ -141,7 +142,7 @@ export class AdminRepository {
       this.bind(`SELECT ${counts}, count(CASE WHEN ${matches} THEN 1 END) AS matching ${scope}`, this.now, query, status),
       this.bind(`SELECT g.id, g.invitation_id AS invitationId, i.group_name AS groupName, g.display_name AS name,
         g.guest_type AS type, g.rsvp_status AS status, g.version
-        ${scope} AND ${matches} ORDER BY g.display_name COLLATE NOCASE, i.group_name COLLATE NOCASE, g.id LIMIT ?4 OFFSET ?5`,
+        ${scope} AND ${matches} ORDER BY ${participantOrder} LIMIT ?4 OFFSET ?5`,
       this.now, query, status, limit, offset),
     ])
     return { ...total.results[0] as Totals, items: rows.results as AdminParticipant[] }
@@ -235,7 +236,7 @@ export class AdminRepository {
     return last ? { ...result, nextCursor: `${last.occurredAt}.${last.source}.${last.id}` } : result
   }
 
-  async export(filters: ExportFilters, limit: number) {
+  async export(filters: ExportFilters, limit: number | null) {
     const target = filters.invitationId ? { id: filters.invitationId, invitationId: filters.invitationId } : {}
     try {
       const { results } = await this.bind(`SELECT i.group_name AS groupName, g.id AS guestId, g.display_name AS name,
@@ -243,9 +244,9 @@ export class AdminRepository {
         JOIN guests g ON g.invitation_id = i.id AND ${activeGuest} WHERE ${retainedEvent}
           AND (?2 = '' OR instr(lower(i.group_name), lower(?2)) > 0)
           AND (?3 IS NULL OR i.id = ?3) AND (?4 IS NULL OR g.rsvp_status = ?4)
-        ORDER BY i.group_name COLLATE NOCASE, g.id LIMIT ?5`, this.now, filters.q, filters.invitationId,
-      filters.status, limit + 1).all<ExportRow>()
-      const complete = results.length <= limit
+        ORDER BY ${limit === null ? participantOrder : 'i.group_name COLLATE NOCASE, g.id'} LIMIT ?5`,
+      this.now, filters.q, filters.invitationId, filters.status, limit === null ? -1 : limit + 1).all<ExportRow>()
+      const complete = limit === null || results.length <= limit
       await this.audit('RSVP_EXPORT', target, complete ? 'SUCCESS' : 'REJECTED').first()
       return complete ? results : null
     } catch (error) {
