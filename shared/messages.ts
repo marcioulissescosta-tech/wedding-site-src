@@ -30,4 +30,9 @@ export interface AdminMessage extends MessageInput {
   createdAt: number
   version: number
 }
+export interface AdminMessagePage {
+  items: AdminMessage[]
+  hasMore: boolean
+  counts: Record<MessageState | 'all' | 'queue', number>
+}
 export const isMessageReceipt = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{64}$/.test(value)

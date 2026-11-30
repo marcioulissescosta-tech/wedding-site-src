@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { ADMIN_GIFTS_API, GIFTS_API, PIX_CONFIRMATION, type AdminGift, type GiftDetail, type GiftContributionRow, type PixAdmin, type GiftAuditRow } from '../../shared/gifts'
+import { ADMIN_GIFTS_API, GIFTS_API, PIX_CONFIRMATION, type AdminCatalog, type AdminGift, type GiftDetail, type GiftContributionRow, type PixAdmin, type GiftAuditRow } from '../../shared/gifts'
 import { adminGiftApi } from '../../worker/gifts/admin'
 import { ItemPixRepository } from '../../worker/gifts/item-pix'
 import { simulationCode } from '../../worker/gifts/pix'
@@ -26,6 +26,51 @@ async function listing(id: string) {
   expect(result).toBeDefined()
   return result!
 }
+
+test('paginates and filters the protected catalog without disclosing financial material', async () => {
+  const prefix = 'Item de consulta ' + crypto.randomUUID().slice(0, 8)
+  const event = fixture('giftCatalogue').eventId
+  const first = await newGift(event, prefix + ' A')
+  const second = await newGift(event, prefix + ' B')
+  const route = '/gifts/catalog?q=' + encodeURIComponent(prefix.toUpperCase())
+  expect((await call(route, { jwt: null })).status).toBe(403)
+  expect((await call('/gifts/' + first, { jwt: null })).status).toBe(403)
+  expect((await call(route + '&published=2')).status).toBe(400)
+  const response = await call(route + '&limit=1')
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('private, no-store')
+  const page = await response.json() as AdminCatalog
+  expect(page).toMatchObject({ total: 2, hasMore: true })
+  expect(page.items[0]).toMatchObject({ pixState: null, messageCount: 0 })
+  for (const key of ['payload', 'bankUrl', 'fingerprint', 'receiver']) expect(page.items[0]).not.toHaveProperty(key)
+  const next = await (await call(route + '&limit=1&offset=1')).json() as AdminCatalog
+  expect(next.hasMore).toBe(false)
+  expect(new Set([page.items[0].id, next.items[0].id])).toEqual(new Set([first, second]))
+  expect((await call('/gifts/' + first + '/publication', { method: 'POST', body: { version: 1, published: true } })).status).toBe(204)
+  expect(await (await call(route + '&published=1')).json()).toMatchObject({ total: 1, items: [{ id: first }] })
+  expect(await (await call(route + '&published=0')).json()).toMatchObject({ total: 1, items: [{ id: second }] })
+  expect((await call('/gifts/' + second + '/archive', { method: 'POST', body: { version: 1 } })).status).toBe(204)
+  expect((await call('/gifts/' + second)).status).toBe(404)
+  expect(await (await call(route)).json()).toMatchObject({ total: 1, items: [{ id: first }] })
+})
+
+test('moves catalog positions atomically, rejecting stale and cross-event references', async () => {
+  const prefix = 'Ordem sintética ' + crypto.randomUUID().slice(0, 8)
+  const eventId = fixture('giftCatalogue').eventId
+  const a = await newGift(eventId, prefix + ' A')
+  const b = await newGift(eventId, prefix + ' B')
+  const foreign = await newGift(fixture('giftPix').eventId, 'Referência externa ' + crypto.randomUUID().slice(0, 8))
+  const path = '/gifts/' + a + '/position'
+  const body = { version: 1, referenceId: b, referenceVersion: 1, position: 'after' }
+  expect((await call(path, { method: 'PATCH', body, jwt: null })).status).toBe(403)
+  expect((await call(path, { method: 'PATCH', body: { ...body, referenceId: a } })).status).toBe(400)
+  expect((await call(path, { method: 'PATCH', body: { ...body, referenceId: foreign } })).status).toBe(409)
+  const concurrent = await Promise.all([call(path, { method: 'PATCH', body }), call(path, { method: 'PATCH', body })])
+  expect(concurrent.map(result => result.status).sort()).toEqual([204, 409])
+  const catalog = await (await call('/gifts/catalog?q=' + encodeURIComponent(prefix))).json() as AdminCatalog
+  expect(catalog.items.map(gift => gift.id)).toEqual([b, a])
+  expect(catalog.items.every(gift => gift.suggestedCents === fields.suggestedCents && gift.pixState === null)).toBe(true)
+})
 
 async function publicRequest(db: GiftDatabase, bucket: GiftBucket, group: string, suffix: string, body?: object, invited = true) {
   const origin = runtime().bindings.PUBLIC_ORIGIN!

@@ -59,6 +59,12 @@ test('gates moderation on Access and valid consent and immediately enforces the 
   const privateRows = await (await call(base + '?status=PRIVATE')).json() as { items: AdminMessage[] }
   const item = privateRows.items.find(item => item.body === examples.privateBody)!
   expect(item.sender).toBe('Pessoa fictícia')
+  const search = base + '?view=reports&q=' + encodeURIComponent(examples.privateBody)
+  expect((await call(search, { jwt: null })).status).toBe(403)
+  const searched = await call(search)
+  expect(searched.headers.get('cache-control')).toBe('private, no-store')
+  expect(await searched.json()).toMatchObject({ items: [{ id: item.id }], counts: { all: 1, PRIVATE: 1, queue: 0 } })
+  expect(await (await call(search + '&queue=1')).json()).toMatchObject({ items: [], counts: { PRIVATE: 1, queue: 0 } })
   const moderate = (id: string, action: string, version: number, origin?: string) => call(`${base}/${id}/moderation`,
     { method: 'POST', body: { action, version }, origin })
   expect((await moderate(item.id, 'APPROVE', 1)).status).toBe(409)

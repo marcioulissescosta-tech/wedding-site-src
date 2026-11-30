@@ -1,4 +1,4 @@
-import type { AdminGift, GiftAuditRow, GiftContributionRow } from '../../shared/gifts'
+import type { AdminCatalog, AdminCatalogGift, AdminGift, GiftAuditRow, GiftContributionRow } from '../../shared/gifts'
 import { activeEvent, giftFields, giftIdentity, retainedEvent, type GiftDatabase, type GiftStatement, type Value } from './storage'
 
 export type GiftFields = { title: string; description: string; suggestedCents: number; sortOrder: number }
@@ -9,6 +9,9 @@ export type AssetRef = { id: string; eventId: string; key: string }
 const catalogFields = `${giftFields}, g.event_id AS eventId, g.version, g.sort_order AS sortOrder, g.published, g.deleted_at AS deletedAt,
   (SELECT count(*) FROM gift_contributions WHERE gift_id = g.id) AS declarationCount`
 const eventWritable = `event_id IN (SELECT e.id FROM events e WHERE ${activeEvent})`
+const pendingPix = `EXISTS (SELECT 1 FROM gift_item_pix p WHERE p.gift_id = g.id AND p.state = 'PROPOSED'
+  AND p.expires_at > ?1 AND p.version = (SELECT max(version) FROM gift_item_pix WHERE gift_id = g.id))`
+const messageCount = '(SELECT count(*) FROM gift_messages m JOIN gift_contributions c ON c.id = m.gift_contribution_id WHERE c.gift_id = g.id)'
 const page = <T>(rows: T[], limit: number) => ({ items: rows.slice(0, limit), hasMore: rows.length > limit })
 
 export class GiftAdminRepository {
@@ -43,6 +46,60 @@ export class GiftAdminRepository {
 
   gift(id: string) {
     return this.bind(`SELECT ${catalogFields} ${giftIdentity} WHERE ${retainedEvent} AND g.id = ?2`, this.now, id).first<AdminGift>()
+  }
+
+  async catalogView(search: string | null, published: number | null, limit: number, offset: number): Promise<AdminCatalog> {
+    const scope = `${giftIdentity} WHERE ${retainedEvent} AND g.deleted_at IS NULL`
+    const searchScope = '(?3 IS NULL OR instr(lower(g.title), lower(?3)) > 0 OR instr(lower(g.description), lower(?3)) > 0)'
+    const filtered = `${scope} AND (?2 IS NULL OR g.published = ?2) AND ${searchScope}`
+    const [rows, count, metrics] = await this.db.batch([
+      this.bind(`WITH positions AS (
+        SELECT g.id, row_number() OVER (ORDER BY g.sort_order, g.id) AS position ${scope}
+      )
+      SELECT ${catalogFields}, (SELECT position FROM positions WHERE id = g.id) AS position, ${messageCount} AS messageCount, CASE
+        WHEN ${pendingPix} THEN 'PROPOSED'
+        WHEN EXISTS (SELECT 1 FROM gift_item_pix p WHERE p.gift_id = g.id AND p.state = 'PUBLISHED') THEN 'PUBLISHED'
+        ELSE (SELECT CASE WHEN state IN ('REVOKED', 'SUSPENDED') THEN state END FROM gift_item_pix
+          WHERE gift_id = g.id ORDER BY version DESC LIMIT 1) END AS pixState
+        ${filtered} ORDER BY g.sort_order, g.id LIMIT ?4 OFFSET ?5`, this.now, published, search, limit + 1, offset),
+      this.bind(`SELECT count(*) AS allCount, coalesce(sum(g.published), 0) AS published,
+        count(*) - coalesce(sum(g.published), 0) AS draft,
+        coalesce(sum(?2 IS NULL OR g.published = ?2), 0) AS total ${scope} AND ${searchScope}`, this.now, published, search),
+      this.catalogMetricsQuery(),
+    ])
+    const { total, allCount, ...counts } = count.results[0] as { total: number; allCount: number; published: number; draft: number }
+    return { ...page(rows.results as AdminCatalogGift[], limit), total, counts: { all: allCount, ...counts },
+      metrics: metrics.results[0] as AdminCatalog['metrics'] }
+  }
+
+  private catalogMetricsQuery() {
+    return this.bind(`SELECT count(*) AS active, coalesce(sum(g.published), 0) AS published,
+      coalesce(sum(${pendingPix}), 0) AS review, coalesce(sum(${messageCount}), 0) AS messages
+      ${giftIdentity} WHERE ${retainedEvent} AND g.deleted_at IS NULL`, this.now)
+  }
+
+  catalogMetrics() { return this.catalogMetricsQuery().first<AdminCatalog['metrics']>() }
+
+  async positions(eventId: string) {
+    const { results } = await this.bind(`SELECT g.id, g.title, g.version ${giftIdentity}
+      WHERE ${retainedEvent} AND g.event_id = ?2 AND g.deleted_at IS NULL ORDER BY g.sort_order, g.id`,
+    this.now, eventId).all<{ id: string; title: string; version: number }>()
+    return results
+  }
+
+  reposition(gift: AdminGift, version: number, reference: string, referenceVersion: number, direction: -1 | 1) {
+    return this.write(this.bind(`WITH ranked AS MATERIALIZED (
+      SELECT g.id, g.version, row_number() OVER (ORDER BY g.sort_order, g.id) AS rank
+      ${giftIdentity} WHERE g.event_id = ?3 AND g.deleted_at IS NULL AND ${activeEvent}
+    ), positioned AS MATERIALIZED (
+      SELECT id, row_number() OVER (ORDER BY CASE WHEN id = ?2
+        THEN (SELECT rank * 2 FROM ranked WHERE id = ?4) + ?7 ELSE rank * 2 END) AS next FROM ranked
+    )
+    UPDATE gifts SET sort_order = (SELECT next FROM positioned WHERE id = gifts.id), version = version + 1, updated_at = ?1
+    WHERE event_id = ?3 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM ranked WHERE id = ?2 AND version = ?5)
+      AND EXISTS (SELECT 1 FROM ranked WHERE id = ?4 AND version = ?6)
+      AND (id = ?2 OR sort_order <> (SELECT next FROM positioned WHERE id = gifts.id))`,
+    this.now, gift.id, gift.eventId, reference, version, referenceVersion, direction), 'GIFT_UPDATE', gift.eventId, gift.id)
   }
 
   create(id: string, eventId: string, fields: GiftFields) {

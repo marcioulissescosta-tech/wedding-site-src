@@ -174,3 +174,49 @@ Validação da correção com typecheck, lint, ambos os builds, 159 testes públ
 A aba RSVP e participantes termina na tabela e na paginação. A ação **Exportar Respostas** fica no topo. Após a confirmação, baixa `respostas-rsvp.html` com todos os participantes, independente da página, da busca e dos filtros da tela. O arquivo usa a ordem e as quatro colunas de dados da tabela, com os selos de situação e sem ações interativas. Pode ser aberto no navegador e impresso.
 
 O endpoint adicional `POST /api/admin/export-table` exige Access, origem válida, corpo vazio (objeto JSON) e registra a exportação na auditoria existente. Ele respeita a retenção e a remoção de participantes. Os contratos de prazo e CSV existentes continuam disponíveis no backend.
+
+## HANDOFF-024D — Administração de Presentes e Pix
+
+Base SRC `1c1f823b0ba0c1f3fefc65fa3f0d1f366568b0f1`. SDD `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. Referência visual `03-Presentes-e-Mural-v03.html` com SHA-256 `846cf46708ecc7ca25bfb2432000fb526fcb0ccbb8708cbe8d49bba9f3c30510`. [Contrato de tela e inventário das ações](handoff-024d-contrato-presentes.md).
+
+| Estado | Antes | Depois | Classificação |
+| --- | --- | --- | --- |
+| Catálogo, busca, estados de publicação e página | Formulário de criação aberto e lista de grupos expansíveis | Duas abas de Presentes, indicadores, tabela de seis colunas, pesquisa, filtros com contagens, página de nove itens e reordenação | PENDING-REVIEW |
+| Novo presente e edição | Criação inline e edição em modal central | Drawer lateral com seções de dados, imagem e Pix, prévia local da imagem e ações de publicação no detalhe | PENDING-REVIEW |
+| Pix configurado, pendente e suspenso | Resumo e QR na expansão, formulário recolhido no modal | Estado visível no catálogo, configuração e QR protegido na seção Pix do drawer, fluxo real de proposta, segunda identidade e revogação | PENDING-REVIEW para a seção de edição. Aprovação, revogação, rejeição, suspensão e substituição reais · BLOCKED — REFERÊNCIA AUSENTE |
+| Recados e revisão | Cartões com contribuições e auditoria ao final do catálogo, moderação em Mural | Aba de cinco colunas, busca por recado, pessoa ou presente, sete filtros e drawer de revisão com confirmação de moderação | PENDING-REVIEW |
+| Contribuições sem recado, auditoria e limpeza | Blocos abertos e controle de limpeza fora do editor | Controles contextuais nos cabeçalhos com drawers e consultas sob demanda | BLOCKED — REFERÊNCIA AUSENTE |
+
+### Exceções visuais e operacionais
+
+- O HTML v0.3 combina regras móveis que cortam as colunas essenciais. Em até 540 px, o React aplica rótulos por célula e deixa visíveis valor, publicação e ações. A interface preserva o cabeçalho compartilhado com a indicação de sessão autenticada. Textos exclusivos da simulação do HTML ficam na referência original.
+- O editor usa operações versionadas independentes para dados, ordem, imagem, proposta Pix e publicação. A criação habilita os demais controles após salvar o registro. O HTML simula um salvamento conjunto, upload de QR bancário e autorização sem uma segunda sessão. O sistema real valida o material e gera o QR pelo backend. O uso de link bancário continua bloqueado enquanto a verificação externa estiver pendente.
+- O catálogo mostra recados e **Comprados** separadamente. Comprados segue contando declarações simbólicas, incluindo contribuições sem recado. O nome e o conteúdo das mensagens ficam no painel protegido pelo Access. A autorização pública continua limitada à inicial e depende de consentimento válido e moderação.
+- O protótipo não representa as políticas de erro e concorrência, o histórico administrativo ou a prévia R2 protegida. Os dados fictícios da comparação refletem os estados equivalentes, e essas diferenças ficam sujeitas a revisão.
+
+### Comparações Playwright
+
+- [Antes, 48 PNGs](evidence/handoff-024d-antes.zip) e [depois, 120 PNGs](evidence/handoff-024d-depois.zip). Cada ZIP contém somente capturas do protótipo, React e montagem lado a lado. Viewports de 320×780, 390×844, 768×1024 e 1440×900.
+- [Catálogo no desktop](evidence/handoff-024d-catalogo-1440x900.png) e [editor no celular](evidence/handoff-024d-editor-390x844.png).
+
+```powershell
+$referencia = 'C:/Users/marci/Downloads/Prototipos-UX-002-administracao-v06/03-Presentes-e-Mural-v03.html'
+node scripts/demo/compare-ux-024d.ts $referencia depois
+```
+
+O script verifica o hash e usa D1/R2 emulados com dados fictícios, em diretórios isolados da demo persistente. Para rever no navegador, execute `npm.cmd run demo:start` na branch e use os atalhos de Operador A e Operador B apresentados em `npm.cmd run demo:status`. O QR e os códigos da demo são de simulação. A comparação automatizada coleta evidências. A homologação visual depende da revisão das capturas.
+
+### Validação local 024D
+
+| Comando | Resultado |
+| --- | --- |
+| `npm.cmd run typecheck` e `npm.cmd run lint` | Passaram |
+| `npm.cmd run build` e `npm.cmd run build:admin` | Passaram |
+| `npm.cmd run test` | 159 testes passaram |
+| `npm.cmd run test:admin -- --workers=4 --retries=1 --reporter=dot` | 61 testes passaram na rodada final, sem retries |
+| `npm.cmd run demo:smoke` | 21 etapas passaram com Access sintético e D1/R2 emulados |
+| `git diff --check` | Passou |
+
+Os testes cobrem CA-024, CA-080–084 e CA-062–066 no escopo de Presentes. Incluem acesso negado, consulta paginada, filtragem, reordenação concorrente, criação, edição, publicação, arquivamento, prévia de imagem protegida, consentimento e revogação. O smoke exercita duas identidades, QR simulado, substituição e suspensão após alteração de preço. Uma execução intermediária teve falha intermitente na prévia do layout do Mural em WebKit, que passou no retry e na rodada final.
+
+Contratos aditivos sob `/api/admin/gifts`. `GET /catalog` retorna paginação, filtros e resumos de Pix sem material bancário. `GET /catalog/metrics` alimenta os indicadores de Recados. `GET /:id` carrega o editor e `GET /positions` oferece referências do mesmo evento. `PATCH /:id/position` valida as duas versões, atualiza a ordem numa instrução D1 e registra auditoria. `GET /messages` aceita busca e a visão opcional `view=reports`. Os endpoints de mutação Pix e moderação continuam com os contratos anteriores. Esta entrega não exige migração D1.

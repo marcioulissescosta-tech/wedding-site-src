@@ -47,6 +47,20 @@ export interface GiftContributionRow {
   status: 'DECLARED'
 }
 
+export interface AdminCatalogGift extends AdminGift {
+  pixState: 'PROPOSED' | 'PUBLISHED' | 'REVOKED' | 'SUSPENDED' | null
+  messageCount: number
+  position: number
+}
+
+export interface AdminCatalog {
+  items: AdminCatalogGift[]
+  hasMore: boolean
+  total: number
+  counts: { all: number; published: number; draft: number }
+  metrics: { active: number; published: number; review: number; messages: number }
+}
+
 export interface ItemPixSummary {
   id: string
   version: number
