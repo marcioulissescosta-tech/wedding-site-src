@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryView } from '../shared/gallery'
 import { invitationFetch } from './rsvp/client'
 import { SiteLink } from './SiteLayout'
+import { GalleryPictureList } from './GalleryPictureList'
 
 function galleryRequest(path: string, signal?: AbortSignal) {
   return invitationFetch(INVITED_GALLERY_API + path, { signal })
@@ -190,17 +191,9 @@ export function Gallery() {
             <p>Folheie e explore as fotos do álbum</p>
           </header>
           {view.album.description && <p id="book-description" className="sr-only">{view.album.description}</p>}
-          {view.layout === 'CAROUSEL' && <div className="photo-journey-actions photo-actions-centered">
-            <button className="photo-journey-button" onClick={() => setCarousel(position - 1)} disabled={position === 0}>Foto anterior</button>
-            <span aria-live="polite">{position + 1} de {photos.length}</span>
-            <button className="photo-journey-button" onClick={() => setCarousel(position + 1)} disabled={position + 1 >= photos.length}>Próxima foto</button>
-          </div>}
-          <ul className={`book-mosaic book-${view.layout.toLowerCase()}`} aria-label="Fotografias do álbum">
-            {(view.layout === 'CAROUSEL' ? photos.slice(position, position + 1) : photos).map(item => <li key={item.mediaId}>
-              <button className="gallery-photo-button" aria-label={`Ampliar ${item.title}`}
-                onClick={event => { opener.current = event.currentTarget; open(item.id) }}><Photo item={item} /></button>
-            </li>)}
-          </ul>
+          <GalleryPictureList items={photos} layout={view.layout} position={position} turn={setCarousel} renderPhoto={item =>
+            <button className="gallery-photo-button" aria-label={`Ampliar ${item.title}`}
+              onClick={event => { opener.current = event.currentTarget; open(item.id) }}><Photo item={item} /></button>} />
           <div className="photo-journey-actions photo-actions-centered">
             <button className="photo-journey-button photo-journey-soft" disabled={!view.hasMore || mode.count >= lastOffset}
               onClick={() => setMode(previous => ({ ...previous, album: view.album.id, count: previous.count + photoLimit }))}>Ver mais fotos deste álbum</button>

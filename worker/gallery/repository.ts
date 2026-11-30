@@ -1,5 +1,7 @@
-import { GALLERY_DEFAULT_LAYOUT, galleryVisibilities, type AlbumAdmin, type GalleryLayout, type PhotoAdmin } from '../../shared/gallery'
+import { GALLERY_DEFAULT_LAYOUT, galleryVisibilities, type AlbumAdmin, type AlbumAdminRow, type GalleryAdminPreview, type GalleryLayout, type GalleryPhoto, type PhotoAdmin } from '../../shared/gallery'
+import { guestPhotoStatuses, type GalleryAdminSummary } from '../../shared/guestPhotos'
 import { activeEvent, retainedEvent, type GiftDatabase, type GiftStatement, type Value } from '../gifts/storage'
+import { relation, visible } from './eligibility'
 
 type RecordType = 'album' | 'item'
 const tables = { album: 'gallery_albums', item: 'gallery_items' } as const
@@ -49,6 +51,64 @@ export class GalleryRepository {
       WHERE ${retainedEvent} AND r.deleted_at IS NULL AND (?2 IS NULL OR r.event_id = ?2)
       ORDER BY r.sort_order, r.id LIMIT ?3 OFFSET ?4`, this.now, event, limit + 1, offset).all<Stored<AlbumAdmin>>()
     return { items: results.slice(0, limit).map(visibility), hasMore: results.length > limit }
+  }
+
+  async editorialAlbums(event: string, limit: number, offset: number, search: string | null, published: number | null) {
+    const scope = `FROM gallery_albums r JOIN events e ON e.id = r.event_id WHERE ${retainedEvent} AND r.deleted_at IS NULL AND r.event_id = ?2`
+    const filters = '(?3 IS NULL OR instr(lower(r.title), lower(?3)) > 0) AND (?4 IS NULL OR r.published = ?4)'
+    const [listed, counted] = await this.db.batch([
+      this.bind(`SELECT ${albumFields},
+        (SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL) AS photoCount
+        ${scope} AND ${filters} ORDER BY r.sort_order, r.id LIMIT ?5 OFFSET ?6`, this.now, event, search, published, limit + 1, offset),
+      this.bind(`SELECT count(*) AS total ${scope} AND ${filters}`, this.now, event, search, published),
+    ])
+    const items = (listed.results as Stored<AlbumAdminRow>[]).slice(0, limit).map(visibility)
+    return { items, total: (counted.results[0] as { total: number }).total, hasMore: listed.results.length > limit }
+  }
+
+  async summary(event: string): Promise<GalleryAdminSummary> {
+    const [albums, submissions, publicPhotos] = await this.db.batch([
+      this.bind(`SELECT count(*) AS albums, coalesce(sum(a.published), 0) AS publishedAlbums
+        FROM gallery_albums a JOIN events e ON e.id=a.event_id WHERE ${retainedEvent} AND a.event_id=?2 AND a.deleted_at IS NULL`, this.now, event),
+      this.bind(`SELECT count(*) AS "all",
+        ${guestPhotoStatuses.map(status => `coalesce(sum(s.status='${status}'), 0) AS ${status}`).join(', ')}
+        FROM guest_photo_submissions s JOIN events e ON e.id=s.event_id WHERE ${retainedEvent} AND s.event_id=?2`, this.now, event),
+      this.bind(`SELECT count(*) AS publicSubmissions ${relation} WHERE ${visible} AND a.system_kind='guest_uploads'`, this.now, event),
+    ])
+    return { ...albums.results[0] as Pick<GalleryAdminSummary, 'albums' | 'publishedAlbums'>,
+      ...publicPhotos.results[0] as Pick<GalleryAdminSummary, 'publicSubmissions'>,
+      submissions: submissions.results[0] as GalleryAdminSummary['submissions'] }
+  }
+
+  async presentationPreview(event: string): Promise<GalleryAdminPreview | null> {
+    const { results } = await this.bind(`WITH eligible AS (
+      SELECT a.id AS albumId, a.title AS albumTitle, a.description, a.sort_order AS albumOrder, p.sort_order AS photoOrder,
+        p.id, m.id AS mediaId, p.title, p.label, p.caption, p.alt, m.width, m.height ${relation} WHERE ${visible}
+    ) SELECT * FROM eligible WHERE albumId=(SELECT albumId FROM eligible ORDER BY albumOrder, albumId LIMIT 1)
+      ORDER BY photoOrder, id LIMIT 12`, this.now, event)
+      .all<GalleryPhoto & { albumId: string; albumTitle: string; description: string }>()
+    const first = results[0]
+    return first ? { album: { id: first.albumId, title: first.albumTitle, description: first.description },
+      items: results.map(({ id, mediaId, title, label, caption, alt, width, height }) => ({ id, mediaId, title, label, caption, alt, width, height })) } : null
+  }
+
+  eligibleMedia(event: string, media: string) {
+    return this.bind(`SELECT m.object_key AS key ${relation} WHERE ${visible} AND m.id=?3`, this.now, event, media).first<{ key: string }>()
+  }
+
+  async ordering(type: RecordType, item: AlbumAdmin | PhotoAdmin) {
+    const group = 'albumId' in item ? 'r.album_id' : 'r.event_id'
+    const scope = `FROM ${tables[type]} r WHERE ${group}=?1 AND r.deleted_at IS NULL`
+    const flags = await this.bind(`SELECT
+      (SELECT id ${scope} ORDER BY sort_order, id LIMIT 1)=?2 AS first,
+      (SELECT id ${scope} ORDER BY sort_order DESC, id DESC LIMIT 1)=?2 AS last`,
+    'albumId' in item ? item.albumId : item.eventId, item.id).first<{ first: number; last: number }>()
+    return { first: Boolean(flags?.first), last: Boolean(flags?.last) }
+  }
+
+  async albumPhotoCount(album: string) {
+    const row = await this.bind('SELECT count(*) AS count FROM gallery_items WHERE album_id=?1 AND deleted_at IS NULL', album).first<{ count: number }>()
+    return row?.count ?? 0
   }
 
   async album(id: string): Promise<AlbumAdmin | undefined> {

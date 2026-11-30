@@ -24,3 +24,6 @@ export interface GalleryView extends GalleryPresentation { album: GalleryAlbum; 
 export interface GalleryControls { eventId: string; visibility: GalleryVisibility; published: boolean; version: number; sortOrder: number }
 export type AlbumAdmin = GalleryAlbum & GalleryControls & { system?: 'guest_uploads' | null }
 export type PhotoAdmin = Omit<GalleryPhoto, 'mediaId' | 'width' | 'height'> & GalleryControls & { albumId: string; mediaId: string | null }
+export type GalleryAdminPage<T> = { items: T[]; hasMore: boolean; total: number }
+export type AlbumAdminRow = AlbumAdmin & { photoCount: number }
+export type GalleryAdminPreview = Pick<GalleryView, 'album' | 'items'>

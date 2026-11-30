@@ -1,19 +1,12 @@
 import { GALLERY_API, GALLERY_DEFAULT_LAYOUT, INVITED_GALLERY_API, type GalleryAlbum, type GalleryPhoto, type GalleryPresentation } from '../../shared/gallery'
 import { isOpaqueId } from '../../shared/rsvp'
 import { pagination } from '../admin/inputs'
-import { activeEvent, imageHeaders, type GiftBucket, type GiftDatabase } from '../gifts/storage'
+import { imageHeaders, type GiftBucket, type GiftDatabase } from '../gifts/storage'
 import { json, problem } from '../public/responses'
 import { sessionEvent } from '../public/rsvp/api'
+import { relation, visible } from './eligibility'
 
 export interface GalleryEnv { DB: GiftDatabase; GALLERY_MEDIA?: GiftBucket }
-const visible = `a.deleted_at IS NULL AND p.deleted_at IS NULL AND a.published = 1 AND p.published = 1
-  AND ${activeEvent} AND a.event_id = ?2
-  AND min(a.visibility, p.visibility) >= 1
-  AND ((a.system_kind IS NULL AND NOT EXISTS (SELECT 1 FROM guest_photo_submissions s WHERE s.id=p.id))
-    OR (a.system_kind='guest_uploads' AND EXISTS (SELECT 1 FROM guest_photo_submissions s
-      WHERE s.id=p.id AND s.album_id=a.id AND s.media_id=m.id AND s.event_id=a.event_id AND s.status='APPROVED')))`
-const relation = `FROM gallery_albums a JOIN events e ON e.id = a.event_id
-  JOIN gallery_items p ON p.album_id = a.id JOIN gallery_media m ON m.id = p.media_id AND m.state = 'ACTIVE'`
 const notFound = () => problem(404, 'not_found')
 
 export async function publicGallery(request: Request, url: URL, env: GalleryEnv) {

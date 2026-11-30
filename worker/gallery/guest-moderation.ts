@@ -1,6 +1,6 @@
 import { guestPhotoStatuses, type GuestPhotoReview, type GuestPhotoStatus } from '../../shared/guestPhotos'
 import { isOpaqueId } from '../../shared/rsvp'
-import { eventId, integer, pagination } from '../admin/inputs'
+import { eventId, integer, pagination, search } from '../admin/inputs'
 import { checkGiftAbuse, giftProtection } from '../gifts/abuse'
 import { cleanupGiftMedia } from '../gifts/media'
 import { activeEvent, retainedEvent } from '../gifts/storage'
@@ -34,7 +34,7 @@ export async function adminGuestPhotos(request: Request, url: URL, env: GalleryE
   try {
     if (request.method === 'GET' && (parts.length === 1 || (parts.length === 2 && id === 'audit'))) {
       const audit = id === 'audit'
-      const page = pagination(url.searchParams, audit ? ['eventId'] : ['eventId', 'status'])
+      const page = pagination(url.searchParams, audit ? ['eventId'] : ['eventId', 'status', 'view', 'q'])
       const event = url.searchParams.get('eventId')
       const status = url.searchParams.get('status')
       if (!page || (event !== null && !eventId(event)) || (status !== null && !guestPhotoStatuses.includes(status as GuestPhotoStatus))) return invalid()
@@ -45,16 +45,23 @@ export async function adminGuestPhotos(request: Request, url: URL, env: GalleryE
           .bind(now, event, page.limit + 1, page.offset).all()
         return json({ items: results.slice(0, page.limit), hasMore: results.length > page.limit })
       }
-      const { results } = await db.prepare(`SELECT s.id,s.event_id AS eventId,s.version,s.status,s.created_at AS createdAt,
+      const view = url.searchParams.get('view')
+      const q = url.searchParams.get('q')
+      const term = q === null ? null : search(q)
+      if ((view !== null && view !== 'editorial') || term === undefined || (view === null && q !== null)) return invalid()
+      const scope = `FROM guest_photo_submissions s JOIN events e ON e.id=s.event_id JOIN gallery_items p ON p.id=s.id
+        JOIN gallery_albums a ON a.id=s.album_id WHERE ${retainedEvent} AND (?2 IS NULL OR s.event_id=?2)
+        AND (?3 IS NULL OR s.status=?3)`
+      const listed = db.prepare(`SELECT s.id,s.event_id AS eventId,s.version,s.status,s.created_at AS createdAt,
         p.published,p.media_id AS mediaId,p.title,p.alt,p.caption,(a.published=1 AND a.visibility=1) AS albumPublished
         ,CASE WHEN p.visibility=1 THEN 'INVITED' ELSE 'PRIVATE' END AS visibility
-        FROM guest_photo_submissions s JOIN events e ON e.id=s.event_id JOIN gallery_items p ON p.id=s.id
-        JOIN gallery_albums a ON a.id=s.album_id WHERE ${retainedEvent} AND (?2 IS NULL OR s.event_id=?2)
-        AND (?3 IS NULL OR s.status=?3) ORDER BY s.created_at DESC,s.id LIMIT ?4 OFFSET ?5`)
-        .bind(now, event, status, page.limit + 1, page.offset)
-        .all<Omit<GuestPhotoReview, 'published' | 'albumPublished'> & { published: number; albumPublished: number }>()
+        ${scope} AND (?6 IS NULL OR instr(lower(p.title), lower(?6)) > 0) ORDER BY s.created_at DESC,s.id LIMIT ?4 OFFSET ?5`)
+        .bind(now, event, status, page.limit + 1, page.offset, term)
+      const [list, counted] = view ? await db.batch([listed, db.prepare(`SELECT count(*) AS total ${scope}
+        AND (?4 IS NULL OR instr(lower(p.title), lower(?4)) > 0)`).bind(now, event, status, term)]) : [await listed.all()]
+      const results = list.results as (Omit<GuestPhotoReview, 'published' | 'albumPublished'> & { published: number; albumPublished: number })[]
       return json({ items: results.slice(0, page.limit).map(row => ({ ...row, published: Boolean(row.published),
-        albumPublished: Boolean(row.albumPublished) })), hasMore: results.length > page.limit })
+        albumPublished: Boolean(row.albumPublished) })), hasMore: results.length > page.limit, ...(counted && counted.results[0] as { total: number }) })
     }
     if (!id || parts.length !== 2 || !isOpaqueId(id)) return missing()
     if (request.method !== 'PATCH') return problem(405, 'method_not_allowed', { Allow: 'PATCH' })

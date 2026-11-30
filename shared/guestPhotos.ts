@@ -14,3 +14,9 @@ export interface GuestPhotoReview {
   mediaId: string | null; title: string; alt: string; caption: string; createdAt: number
 }
 export interface GuestPhotoResult { id: string; receipt: string | null }
+export interface GalleryAdminSummary {
+  albums: number
+  publishedAlbums: number
+  publicSubmissions: number
+  submissions: Record<GuestPhotoStatus, number> & { all: number }
+}

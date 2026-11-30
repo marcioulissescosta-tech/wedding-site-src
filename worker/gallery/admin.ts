@@ -1,7 +1,7 @@
 import { ADMIN_GALLERY_API, GALLERY_IMAGE_BYTES, GALLERY_IMAGE_RATIO, GALLERY_IMAGE_SIDE,
   galleryLayouts, galleryVisibilities, type GalleryLayout, type GalleryVisibility } from '../../shared/gallery'
 import { isOpaqueId } from '../../shared/rsvp'
-import { eventId, integer, pagination } from '../admin/inputs'
+import { eventId, integer, pagination, search } from '../admin/inputs'
 import { attachGiftImage, cleanupGiftMedia } from '../gifts/media'
 import { normalizedPng } from '../gifts/png'
 import { imageHeaders } from '../gifts/storage'
@@ -53,30 +53,56 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
   const repo = new GalleryRepository(env.DB, actor, Date.now())
   try {
     if (method === 'GET') {
+      if (group === 'settings' && eventId(id) && action === 'preview' && !url.search) {
+        return await repo.settings(id) ? json(await repo.presentationPreview(id)) : missing()
+      }
+      if (group === 'summary' && parts.length === 1) {
+        const event = url.searchParams.get('eventId')
+        return url.searchParams.size === 1 && eventId(event) ? json(await repo.summary(event)) : invalid()
+      }
       if (group === 'settings' && eventId(id) && parts.length === 2 && !url.search) {
         const settings = await repo.settings(id)
         return settings ? json({ ...settings, displayLabels: Boolean(settings.displayLabels) }) : missing()
       }
-      if (group === 'media' && isOpaqueId(id ?? '') && parts.length === 2 && !url.search) {
-        const record = await repo.preview(id)
+      if ((group === 'media' || group === 'preview-media') && isOpaqueId(id ?? '') && parts.length === 2) {
+        const event = url.searchParams.get('eventId')
+        const record = group === 'media' && !url.search ? await repo.preview(id)
+          : group === 'preview-media' && url.searchParams.size === 1 && eventId(event) ? await repo.eligibleMedia(event, id) : null
         if (!record) return missing()
         if (!env.GALLERY_MEDIA) return unavailable()
         const object = await env.GALLERY_MEDIA.get(record.key)
         return object ? new Response(object.body, { headers: imageHeaders }) : missing()
       }
-      const page = pagination(url.searchParams, group === 'albums' && !id ? ['eventId'] : [])
+      if (group === 'items' && isOpaqueId(id ?? '') && parts.length === 2 && !url.search) {
+        const photo = await repo.photo(id)
+        return photo && !await repo.isGuestItem(id) ? json({ ...photo, ...await repo.ordering('item', photo) }) : missing()
+      }
+      const page = pagination(url.searchParams, group === 'albums' && !id ? ['eventId', 'view', 'q', 'published']
+        : group === 'albums' && !action ? ['view'] : [])
       if (!page) return invalid()
       if (group === 'audit' && parts.length === 1) return json(await repo.history(page.limit, page.offset))
       if (group !== 'albums') return missing()
       if (parts.length === 1) {
         const event = url.searchParams.get('eventId')
         if (event !== null && !eventId(event)) return invalid()
+        const view = url.searchParams.get('view')
+        if (view === 'editorial') {
+          const q = url.searchParams.get('q')
+          const term = q === null ? null : search(q)
+          const published = url.searchParams.get('published')
+          if (!event || term === undefined || (published !== null && published !== '0' && published !== '1')) return invalid()
+          return json(await repo.editorialAlbums(event, page.limit, page.offset, term, published === null ? null : Number(published)))
+        }
+        if (view !== null || url.searchParams.has('q') || url.searchParams.has('published')) return invalid()
         return json(await repo.albums(event, page.limit, page.offset))
       }
       if (!isOpaqueId(id)) return missing()
       const album = await repo.album(id)
       if (!album) return missing()
       if (action === 'items') return json(await repo.photos(id, page.limit, page.offset))
+      if (parts.length === 2 && url.searchParams.size === 1 && url.searchParams.get('view') === 'editorial') {
+        return json({ ...album, ...await repo.ordering('album', album), photoCount: await repo.albumPhotoCount(id) })
+      }
       return parts.length === 2 && !url.search ? json(album) : missing()
     }
 
