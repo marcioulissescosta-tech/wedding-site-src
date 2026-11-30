@@ -35,4 +35,8 @@ export interface AdminMessagePage {
   hasMore: boolean
   counts: Record<MessageState | 'all' | 'queue', number>
 }
+export interface AdminMuralPage extends AdminMessagePage {
+  items: (AdminMessage & { canApprove: boolean })[]
+  total: number
+}
 export const isMessageReceipt = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{64}$/.test(value)
