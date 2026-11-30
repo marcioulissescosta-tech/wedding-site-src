@@ -20,7 +20,7 @@ Base SRC `a0f4181465bc10aeb5d427db75f7544ecb47890d` (PR #25) e SDD `main` em `0f
 | 024B · `/conteudo` | Seleção de evento/seção, editor, rascunho, prévia, publicação e despublicação, Playlist, Dress-code, capa, página inicial, história, evento, hospedagem, transporte e FAQ | Formulários em sequência. A usa área de trabalho com listas, filtros, ações e drawer de edição do item. A capa tem composição e controles próprios. | A e Capa · PENDING-REVIEW para os estados comparados. Formulários editoriais sem HTML correspondente e gerenciamento visual das seções dos catálogos · BLOCKED |
 | 024C · `/convidados` | Grupos e convites, participantes e RSVP, expiração, emissão de acesso, exportação, auditoria e paginação | Grupos expansíveis, edição em modal e auditoria recolhida. B organiza Grupos e convites, RSVP e participantes e Auditoria em abas com tabelas e drawers. | B · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem equivalente |
 | 024D · `/presentes` | Catálogo, mídia, edição, publicação, exclusão, configuração Pix, QR e revisão por segunda identidade | Catálogo expansível e edição em modal. C organiza catálogo, configurações Pix e recados em subáreas, com drawer de trabalho. Os fluxos reais de acesso, aprovação dupla e registro de contribuições precisam de cenários próprios. | C · pendente |
-| 024E · `/mural` | Recados, filtros, revisão de consentimento, publicação, revogação, moderação e prévia dos layouts | Seções com filtros e cartões. C propõe abas, ações agrupadas, drawer de revisão e prévia de apresentação. | C · pendente |
+| 024E · `/mural` | Recados, filtros, revisão de consentimento, publicação, revogação, moderação e prévia dos layouts | Seções com filtros e cartões. C propõe abas, ações agrupadas, drawer de revisão e prévia de apresentação. | C · PENDING-REVIEW nos estados comparados. BLOCKED nos estados sem referência |
 | 024F · `/galeria` | Envios recebidos, fotos, álbuns, apresentação, upload, prévia privada e ações de moderação | Controles, listas e fila estão na mesma página. B usa abas Envios recebidos, Álbuns e fotos e Apresentação, tabela e drawer para detalhe. | B · pendente |
 
 Os PRs 024B–024F serão separados por área e devem usar como base a estrutura 024A depois de integrada com autorização. A matriz deve receber por linha o link do PR, capturas por estado e viewport, exceções e decisão da revisão visual. A variante B define a estrutura comum por conter o menu completo. Variantes editoriais específicas de A e C entram nas comparações das respectivas áreas.
@@ -220,3 +220,46 @@ O script verifica o hash e usa D1/R2 emulados com dados fictícios, em diretóri
 Os testes cobrem CA-024, CA-080–084 e CA-062–066 no escopo de Presentes. Incluem acesso negado, consulta paginada, filtragem, reordenação concorrente, criação, edição, publicação, arquivamento, prévia de imagem protegida, consentimento e revogação. O smoke exercita duas identidades, QR simulado, substituição e suspensão após alteração de preço. Uma execução intermediária teve falha intermitente na prévia do layout do Mural em WebKit, que passou no retry e na rodada final.
 
 Contratos aditivos sob `/api/admin/gifts`. `GET /catalog` retorna paginação, filtros e resumos de Pix sem material bancário. `GET /catalog/metrics` alimenta os indicadores de Recados. `GET /:id` carrega o editor e `GET /positions` oferece referências do mesmo evento. `PATCH /:id/position` valida as duas versões, atualiza a ordem numa instrução D1 e registra auditoria. `GET /messages` aceita busca e a visão opcional `view=reports`. Os endpoints de mutação Pix e moderação continuam com os contratos anteriores. Esta entrega não exige migração D1.
+
+## HANDOFF-024E — Administração do Mural
+
+Base SRC `2b62382cce4ec059a47c067457d8c86c413d013c` (PR #29), SDD `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. A referência C v0.3 foi verificada com SHA-256 `846cf46708ecc7ca25bfb2432000fb526fcb0ccbb8708cbe8d49bba9f3c30510`. [Contrato de tela registrado antes da implementação](handoff-024e-contrato-mural.md).
+
+| Estado | Antes | Depois e exceções | Classificação |
+| --- | --- | --- | --- |
+| Moderação inicial | Rascunho, seletor de filtro e cartões na mesma página, filtro inicial de fila | Abas independentes com histórico, quatro indicadores, tabela de cinco colunas, filtro inicial Todos e ação Revisar. O cabeçalho compartilhado mantém o contexto de sessão, e o lembrete exclusivo do protótipo ficou no HTML | PENDING-REVIEW |
+| Filtros, busca, paginação e vazio | Seletor sem busca textual, páginas de 25 | Campo único, sete chips com contagens globais, resultado e total calculados no D1, páginas de nove. Até 570 px as células são rotuladas e ficam inteiras, pois a combinação de CSS da referência corta células. Nos casos de erro e carregamento são usados avisos reais | PENDING-REVIEW. Erro e carregamento · BLOCKED — REFERÊNCIA AUSENTE |
+| Revisão pendente, privada, aprovada e decisão | Conteúdo e botões expostos diretamente nos cartões | Drawer de até 500 px, confirmação explícita e retorno à fila. A rejeição de uma mensagem já aprovada segue disponível conforme o Worker. Só um registro elegível pode receber Aprovar. O protótipo simula a decisão; no React a operação é auditada | PENDING-REVIEW |
+| Revogação, autorização e concorrência | Estado de retirada e respostas do backend existentes | Drawer informa retirada e oculta decisões. Versão, consentimento e Access são revalidados na escrita. O Worker público preserva a elegibilidade por convite e evento | BLOCKED — REFERÊNCIA AUSENTE. Revogação registrada em capturas individuais do React |
+| Apresentação e confirmação | Editor acima da fila, prévia inline | Aba própria com atalhos nos locais do HTML, rascunho e publicado separados e confirmação de publicação. A seleção obrigatória de evento e a proteção de alterações locais permanecem no fluxo real | PENDING-REVIEW. Seleção de evento, descarte e conflito · BLOCKED — REFERÊNCIA AUSENTE |
+| Prévia dos três layouts | Lista real inline | Drawer com a moldura marfim do HTML. O React monta o componente público de cada estilo com recados elegíveis, iniciais e contagens reais da fixture. A maquete do HTML mantém a mesma apresentação interna nos três estilos e exibe nome completo e 12 curtidas fixas | Moldura PENDING-REVIEW. Representações reais Cards, Balões, Quotes e exemplo vazio · BLOCKED — REFERÊNCIA AUSENTE |
+
+As novas consultas são aditivas sob `GET /api/admin/gifts/messages`. `view=mural` devolve página, total de resultados, contagens globais e elegibilidade de aprovação. `view=metrics` retorna apenas os totais usados na aba de apresentação. Escritas, auditoria, rotas públicas, Likes, componentes públicos e schema D1 seguem os contratos existentes.
+
+### Evidências Playwright
+
+Comparações com Chromium em **320×780, 390×844, 768×1024 e 1440×900**. Cada montagem mostra HTML à esquerda e React à direita. A mesma fixture local traz um recado privado, um pendente e um aprovado. O cenário de revogação usa um comprovante sintético temporário no fluxo de privacidade.
+
+- [Antes — 48 PNGs](evidence/handoff-024e-antes.zip) e [depois — 148 PNGs](evidence/handoff-024e-depois.zip), com manifestos de data, versão, fixture e estados. O conjunto anterior representa a base. O conjunto posterior foi capturado no commit de código `a184b3dee85f13fa91e77b66c1b5cf46b180706a`. A revisão seguinte acrescenta somente documentação e imagens.
+- [Moderação em desktop](evidence/handoff-024e-moderacao-1440x900.png) e [drawer de revisão no celular](evidence/handoff-024e-revisar-pendente-390x844.png).
+
+```powershell
+$referencia = 'C:/Users/marci/Downloads/Prototipos-UX-002-administracao-v06/03-Presentes-e-Mural-v03.html'
+node scripts/demo/compare-ux-024e.ts $referencia depois
+```
+
+Para rever interativamente, execute `npm.cmd run demo:start` na raiz do SRC e acesse **Operador A → Mural** pelos atalhos de `npm.cmd run demo:status`. O script de comparação e a validação integrada usam D1/R2 emulados e isolados da demo persistente. A homologação visual depende da revisão das imagens.
+
+A comparação preliminar encontrou sobreposição entre o aviso de rascunho salvo e o atalho superior de prévia em desktop. O aviso passou a ficar abaixo da linha de ação. A regressão testa o atalho após salvar em 768 px. As capturas publicadas foram geradas após a correção.
+
+### Validação local 024E
+
+| Verificação | Resultado |
+| --- | --- |
+| `npm.cmd run typecheck`, `npm.cmd run lint`, `git diff --check` | Passaram |
+| `npm.cmd run build` e `npm.cmd run build:admin` | Passaram |
+| `npm.cmd run test -- --reporter=dot` | 159 testes passaram |
+| `npm.cmd run test:admin -- --workers=4 --retries=1 --reporter=dot` | 61 testes passaram |
+| `npm.cmd run demo:smoke` | 21 etapas passaram |
+
+CA-084 e CA-088–092 foram exercitados por testes de Access, lista e paginação protegidas, aprovação e despublicação, retirada de consentimento, concorrência entre duas identidades sintéticas, auditoria, rascunho versus publicação e Like por convite. O smoke usa a própria tela para moderar e publicar o layout e verifica o resultado na sessão de convidado, antes e depois da retirada.
