@@ -70,17 +70,19 @@ function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean;
   const showLink = (value: IssuedInvitation) => setModal({ type: 'link', value })
 
   const operations = { revision, pending, run, confirm }
+  const notice = feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>
 
   return <>
-    {feedback && <p className="feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    {path !== '/mural' && notice}
     {path === '/resumo' && <SummaryPage />}
     {path === '/conteudo' && <SiteContentAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} />}
     {path === '/convidados' && <GuestsPage events={events} inviteRevision={inviteRevision} runInvitation={runInvitation}
       showLink={showLink} {...operations} />}
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
-    {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} />}
+    {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} notice={notice} />}
     {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} />}
-    {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}>
+    {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}
+      className={path === '/mural' ? 'mural-admin-confirmation' : undefined}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>
         <button className="primary" onClick={() => { setModal(undefined); void modal.action() }}>Confirmar</button></div>
     </Dialog>}

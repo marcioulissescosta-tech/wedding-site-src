@@ -11,7 +11,6 @@ import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdo
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
 import { GUEST_WITHDRAW, type GuestPhotoReview } from '../../shared/guestPhotos.ts'
 import type { AlbumAdmin } from '../../shared/gallery.ts'
-import type { AdminMessage } from '../../shared/messages.ts'
 import { seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
 import { MAIN_EVENT, DEMO_WARNING, adminDemoGroups } from './constants.ts'
@@ -606,13 +605,28 @@ export async function smoke(root: string, headed: boolean) {
     await step('moderação, layout, curtidas e retirada de consentimento no Mural', async () => {
       await first.getByRole('link', { name: 'Mural', exact: true }).click()
       await expect(first.getByRole('heading', { level: 1, name: 'Mural' })).toBeVisible()
-      const list = await api<{ items: AdminMessage[] }>(first, '/api/admin/gifts/messages?queue=1')
-      const item = list.items.find(row => row.body === message)!
-      assert(item)
-      await api(first, '/api/admin/gifts/messages/' + item.id + '/moderation', 'POST', { action: 'APPROVE', version: item.version }, 204)
-      const layoutRoute = '/api/admin/gifts/messages/presentation/' + MAIN_EVENT
-      await api(first, layoutRoute, 'PATCH', { version: 0, layout: 'QUOTES' }, 204)
-      await api(first, layoutRoute + '/publish', 'POST', { version: 1 }, 204)
+      await first.getByRole('searchbox', { name: 'Buscar mensagem ou remetente' }).fill(message)
+      await first.getByRole('button', { name: 'Fila de moderação', exact: true }).click()
+      await first.getByRole('button', { name: 'Revisar', exact: true }).click()
+      const review = first.getByRole('dialog', { name: /^Mensagem ·/ })
+      await expect(review.getByText(message, { exact: true })).toBeVisible()
+      await review.getByRole('button', { name: 'Aprovar', exact: true }).click()
+      await first.getByRole('dialog', { name: 'Aprovar publicação no mural?' }).getByRole('button', { name: 'Confirmar' }).click()
+      await expect(first.getByRole('button', { name: 'Revisar', exact: true })).toHaveCount(0)
+      await first.getByRole('link', { name: 'Apresentação do mural' }).click()
+      const settings = first.getByRole('region', { name: 'Apresentação do mural' })
+      await settings.getByLabel('Evento do mural').selectOption(MAIN_EVENT)
+      await settings.getByLabel('Estilo de apresentação').selectOption('QUOTES')
+      await settings.getByRole('button', { name: 'Salvar rascunho' }).click()
+      await expect(settings.getByText('Rascunho: Quotes', { exact: true })).toBeVisible()
+      await settings.getByRole('button', { name: 'Pré-visualizar', exact: true }).click()
+      const preview = first.getByRole('dialog', { name: 'Prévia visual · Mural público' })
+      await expect(preview.getByRole('list', { name: 'Recados publicados' })).toHaveAttribute('data-layout', 'QUOTES')
+      await expect(preview.getByText(message, { exact: true })).toBeVisible()
+      await preview.getByRole('button', { name: 'Fechar prévia' }).click()
+      await settings.getByRole('button', { name: 'Publicar layout', exact: true }).click()
+      await first.getByRole('dialog', { name: 'Publicar layout do mural?' }).getByRole('button', { name: 'Confirmar' }).click()
+      await expect(settings.getByText('Publicado: Quotes', { exact: true })).toBeVisible()
       await page.goto(origin + '/mural')
       await expect(page.locator('[data-layout=QUOTES]')).toBeVisible()
       const recado = page.getByRole('listitem').filter({ hasText: message })
@@ -638,6 +652,12 @@ export async function smoke(root: string, headed: boolean) {
       await anonymous.close()
       await page.reload()
       await expect(page.getByText(message)).toHaveCount(0)
+      await first.getByRole('link', { name: 'Moderação', exact: true }).click()
+      await first.getByRole('searchbox', { name: 'Buscar mensagem ou remetente' }).fill(message)
+      await first.getByRole('button', { name: 'Revisar', exact: true }).click()
+      await expect(review.getByText('Autorização retirada pelo remetente.', { exact: true })).toBeVisible()
+      await expect(review.getByRole('button', { name: /Aprovar|Rejeitar|Despublicar/ })).toHaveCount(0)
+      await review.getByRole('button', { name: 'Voltar à fila' }).click()
     })
     await step('CMS publicado, upload por administrador e dupla identidade Pix', async () => {
       await first.getByRole('link', { name: 'Conteúdo do site', exact: true }).click()

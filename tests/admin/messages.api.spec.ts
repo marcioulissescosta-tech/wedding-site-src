@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { GIFTS_API } from '../../shared/gifts'
-import { MURAL_API, REVOKE_API, type AdminMessage } from '../../shared/messages'
+import { MURAL_API, REVOKE_API, type AdminMessage, type AdminMuralPage } from '../../shared/messages'
 import { createFixtureRuntime } from '../../scripts/rsvp-fixtures'
 import { publicGiftApi } from '../../worker/gifts/public'
 import { mural, revokeMessage } from '../../worker/gifts/messages'
@@ -20,7 +20,8 @@ test('protects preview and publishes layout by event with optimistic versions an
   expect(await (await call(base)).json()).toEqual({ draftLayout: 'CARDS', publishedLayout: 'CARDS', version: 0, publishedAt: null })
   expect((await save('TIMELINE', 0)).status).toBe(400)
   expect((await call(base, { method: 'PATCH', origin: 'https://outside.invalid', body: { layout: 'QUOTES', version: 0 } })).status).toBe(403)
-  const twoSaves = await Promise.all([save('QUOTES', 0), save('QUOTES', 0)])
+  const twoSaves = await Promise.all([save('QUOTES', 0),
+    call(base, { method: 'PATCH', body: { layout: 'QUOTES', version: 0 }, jwt: runtime().credentials.second })])
   expect(twoSaves.map(response => response.status).sort()).toEqual([204, 409])
   expect((await (await call(base + '/preview')).json()).settings).toMatchObject({ draftLayout: 'QUOTES', publishedLayout: 'CARDS', version: 1 })
   const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
@@ -65,6 +66,26 @@ test('gates moderation on Access and valid consent and immediately enforces the 
   expect(searched.headers.get('cache-control')).toBe('private, no-store')
   expect(await searched.json()).toMatchObject({ items: [{ id: item.id }], counts: { all: 1, PRIVATE: 1, queue: 0 } })
   expect(await (await call(search + '&queue=1')).json()).toMatchObject({ items: [], counts: { PRIVATE: 1, queue: 0 } })
+  const view = base + '?view=mural'
+  const metrics = base + '?view=metrics'
+  expect((await call(view, { jwt: null })).status).toBe(403)
+  expect((await call(metrics, { jwt: runtime().credentials.outside })).status).toBe(403)
+  expect((await call(metrics + '&q=Pessoa')).status).toBe(400)
+  const totals = await call(metrics)
+  expect(totals.headers.get('cache-control')).toBe('private, no-store')
+  const counts = await totals.json() as AdminMuralPage['counts']
+  expect(counts.PRIVATE).toBeGreaterThan(0)
+  expect(counts).not.toHaveProperty('items')
+  const viewSearch = view + '&q=' + encodeURIComponent(examples.privateBody)
+  const exact = await (await call(viewSearch)).json() as AdminMuralPage
+  expect(exact).toMatchObject({ total: 1, items: [{ id: item.id, canApprove: false }] })
+  expect(exact.counts).toEqual(counts)
+  expect(await (await call(viewSearch + '&queue=1')).json()).toMatchObject({ total: 0, items: [] })
+  const first = await (await call(view + '&limit=1')).json() as AdminMuralPage
+  const next = await (await call(view + '&limit=1&offset=1')).json() as AdminMuralPage
+  expect(first.hasMore).toBe(true)
+  expect(first.items[0].id).not.toBe(next.items[0].id)
+  expect(next.total).toBe(first.total)
   const moderate = (id: string, action: string, version: number, origin?: string) => call(`${base}/${id}/moderation`,
     { method: 'POST', body: { action, version }, origin })
   expect((await moderate(item.id, 'APPROVE', 1)).status).toBe(409)
@@ -99,7 +120,10 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     const message = await newMessage('Mensagem sintética para revogar.')
     expect(await readWall()).toEqual([])
     expect((await moderate(message.id, 'APPROVE', 1, 'https://other.example.invalid')).status).toBe(403)
-    const race = await Promise.all([moderate(message.id, 'APPROVE', 1), moderate(message.id, 'APPROVE', 1)])
+    const pendingSearch = view + '&q=' + encodeURIComponent(message.body)
+    expect(await (await call(pendingSearch + '&queue=1')).json()).toMatchObject({ total: 1, items: [{ id: message.id, canApprove: true }] })
+    const race = await Promise.all([moderate(message.id, 'APPROVE', 1),
+      call(base + '/' + message.id + '/moderation', { method: 'POST', jwt: runtime().credentials.second, body: { action: 'APPROVE', version: 1 } })])
     expect(race.map(response => response.status).sort()).toEqual([204, 409])
     expect(await readWall()).toEqual([{ id: message.id, body: message.body, author: 'P.', likes: 0, likedByInvitation: false }])
     const deniedLive = new URL(MURAL_API, 'https://test.example.invalid')
@@ -114,6 +138,8 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     expect(await (await revoke(message.receipt)).json()).toEqual({ status: 'PROCESSED' })
     expect(await readWall()).toEqual([])
     expect((await revoke(message.receipt)).status).toBe(200)
+    expect(await (await call(pendingSearch)).json()).toMatchObject({ items: [{ id: message.id, canApprove: false, revokedAt: expect.any(Number) }] })
+    expect(await (await call(pendingSearch + '&queue=1')).json()).toMatchObject({ total: 0, items: [] })
     expect((await moderate(message.id, 'APPROVE', 3)).status).toBe(409)
 
     for (const action of ['REJECT', 'UNPUBLISH']) {

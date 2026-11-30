@@ -38,22 +38,31 @@ export async function adminMessages(request: Request, url: URL, db: GiftDatabase
       const queue = url.searchParams.get('queue')
       const search = url.searchParams.get('q')?.trim().normalize('NFC') ?? null
       const view = url.searchParams.get('view')
-      if (view !== null && view !== 'reports') return invalid()
+      if (view !== null && view !== 'reports' && view !== 'mural' && view !== 'metrics') return invalid()
       if (search !== null && (!search || search.length > 120 || /[\p{Cc}\p{Cf}]/u.test(search))) return invalid()
       if ((state !== null && !messageStates.includes(state as MessageState)) || (queue !== null && (queue !== '1' || state !== null))) return invalid()
-      const listing = db.prepare(`SELECT m.id, m.body, m.creation_mode AS mode, m.publication_consent_at IS NOT NULL AS consent,
-        m.consent_revoked_at AS revokedAt, m.moderation_status AS status, m.created_at AS createdAt, m.version, c.sender_name AS sender, g.title
-        ${messageRelations} WHERE ${retainedEvent} AND (?2 IS NULL OR m.moderation_status = ?2)
-        AND (?3 IS NULL OR (${queueEligible})) AND ${matchText('?6')}
-        ORDER BY m.created_at DESC, m.id LIMIT ?4 OFFSET ?5`).bind(now, state, queue, page.limit + 1, page.offset, search)
+      const scope = `${messageRelations} WHERE ${retainedEvent}`
+      const filters = `AND (?2 IS NULL OR m.moderation_status = ?2) AND (?3 IS NULL OR (${queueEligible}))`
       const totals = db.prepare(`SELECT count(*) AS "all", coalesce(sum(${queueEligible}), 0) AS queue,
         ${messageStates.map(status => `coalesce(sum(m.moderation_status = '${status}'), 0) AS ${status}`).join(', ')}
-        ${messageRelations} WHERE ${retainedEvent} AND ${matchText('?2')}`).bind(now, search)
-      type Row = Omit<AdminMessage, 'consent'> & { consent: number }
-      const [listed, counted] = view === 'reports' ? await db.batch([listing, totals]) : [await listing.all<Row>()]
+        ${scope} AND ${matchText('?2')}`).bind(now, view === 'reports' ? search : null)
+      if (view === 'metrics') {
+        if (url.searchParams.size !== 1) return invalid()
+        return json(await totals.first<AdminMessagePage['counts']>())
+      }
+      const listing = db.prepare(`SELECT m.id, m.body, m.creation_mode AS mode, m.publication_consent_at IS NOT NULL AS consent,
+        m.consent_revoked_at AS revokedAt, m.moderation_status AS status, m.created_at AS createdAt, m.version, c.sender_name AS sender, g.title
+        ${view === 'mural' ? `, (${queueEligible}) AS canApprove` : ''}
+        ${scope} ${filters} AND ${matchText('?6')}
+        ORDER BY m.created_at DESC, m.id LIMIT ?4 OFFSET ?5`).bind(now, state, queue, page.limit + 1, page.offset, search)
+      const matching = db.prepare(`SELECT count(*) AS total ${scope} ${filters} AND ${matchText('?4')}`).bind(now, state, queue, search)
+      type Row = Omit<AdminMessage, 'consent'> & { consent: number; canApprove?: number }
+      const [listed, counted, matched] = view === 'mural' ? await db.batch([listing, totals, matching])
+        : view === 'reports' ? await db.batch([listing, totals]) : [await listing.all<Row>()]
       const results = listed.results as Row[]
-      return json({ items: results.slice(0, page.limit).map(row => ({ ...row, consent: Boolean(row.consent) })),
-        hasMore: results.length > page.limit, ...(counted && { counts: counted.results[0] as AdminMessagePage['counts'] }) })
+      return json({ items: results.slice(0, page.limit).map(({ canApprove, ...row }) => ({
+        ...row, consent: Boolean(row.consent), ...(canApprove !== undefined && { canApprove: Boolean(canApprove) }),
+      })), hasMore: results.length > page.limit, ...(counted && { counts: counted.results[0] }), ...(matched && matched.results[0] as { total: number }) })
     }
     const [, id, step, ...rest] = path.split('/')
     if (!id || !isOpaqueId(id) || step !== 'moderation' || rest.length) return notFound()
