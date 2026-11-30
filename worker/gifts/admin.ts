@@ -54,6 +54,23 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
         if (!query || (event !== null && !eventId(event))) return invalid()
         return json(await repo.catalog(event, query.limit, query.offset))
       }
+      if (parts.length === 1 && id === 'catalog') {
+        const query = pagination(url.searchParams, ['q', 'published'])
+        const raw = url.searchParams.get('q')
+        const search = raw === null ? null : text(raw, 120)
+        const published = url.searchParams.get('published')
+        if (!query || search === undefined || (published !== null && published !== '0' && published !== '1')) return invalid()
+        return json(await repo.catalogView(search, published === null ? null : Number(published), query.limit, query.offset))
+      }
+      if (!url.search && parts.length === 2 && id === 'catalog' && action === 'metrics') return json(await repo.catalogMetrics())
+      if (parts.length === 1 && id === 'positions') {
+        const event = url.searchParams.get('eventId')
+        return url.searchParams.size === 1 && eventId(event) ? json(await repo.positions(event)) : invalid()
+      }
+      if (!url.search && parts.length === 1 && isOpaqueId(id)) {
+        const gift = await repo.gift(id)
+        return gift?.deletedAt === null ? json(gift) : missing()
+      }
       if (parts.length === 1 && id === 'contributions') {
         const query = pagination(url.searchParams, ['giftId', 'mode'])
         const gift = url.searchParams.get('giftId')
@@ -129,6 +146,13 @@ export async function adminGiftApi(request: Request, url: URL, env: GiftAdminEnv
       const data = catalogInput(fields)
       if (!data || !exactFields(fields, [...giftKeys, 'version'])) return invalid()
       return editResult(await repo.edit(gift, fields.version, data))
+    }
+    if (parts.length === 2 && action === 'position' && method === 'PATCH') {
+      const { referenceId, referenceVersion, position } = fields
+      if (!exactFields(fields, ['version', 'referenceId', 'referenceVersion', 'position'])
+        || typeof referenceId !== 'string' || !isOpaqueId(referenceId) || referenceId === gift.id || !integer(referenceVersion, 1)
+        || (position !== 'before' && position !== 'after')) return invalid()
+      return editResult(await repo.reposition(gift, fields.version, referenceId, referenceVersion, position === 'before' ? -1 : 1))
     }
     if (parts.length === 2 && action === 'publication' && method === 'POST') {
       if (!exactFields(fields, ['version', 'published']) || typeof fields.published !== 'boolean') return invalid()
