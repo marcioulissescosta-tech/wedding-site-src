@@ -128,3 +128,21 @@
   .home-hero h1 { font-size: 70px; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 18px; }
 }
+
+@media (max-width: 350px) {
+  [data-home] .header-inner {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
+    gap: 8px 12px;
+    padding-block: 12px;
+  }
+  [data-home] .header-inner .wordmark { grid-column: 1 / -1; min-height: 0; }
+  [data-home] .menu-toggle { grid-column: 2; grid-row: 2; }
+  [data-home] .site-nav[data-open] { grid-column: 1 / -1; grid-row: 3; }
+  [data-home] .site-nav[data-open='false'] + .home-invitation-shortcut {
+    grid-column: 3;
+    grid-row: 2;
+    margin: 0;
+  }
+  .home-welcome { padding-inline: 8px; }
+}
