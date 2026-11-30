@@ -100,6 +100,7 @@ test('adapts the approved Home picture to mobile and falls back on load failure'
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 780 })
     await expect(photo).toBeVisible()
+    expect((await photo.boundingBox())?.width).toBe(width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   available = false

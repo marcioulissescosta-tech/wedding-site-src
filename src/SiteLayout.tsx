@@ -62,13 +62,14 @@ function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath
           </ul>
         </nav>
         {themed && <SiteLink href="/convite" className={invitation ? 'invitation-shortcut' : 'photo-journey-shortcut'} aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>}
+        {current === '/' && <SiteLink href="/convite" className="home-invitation-shortcut">Meu Convite</SiteLink>}
       </div>
     </header>
   )
 }
 
 function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
-  if (invitation || photoJourney) return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
+  if (invitation || photoJourney || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
     <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
     <EventCountdown />
   </footer>
@@ -88,16 +89,17 @@ function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
   const invitation = current === '/convite' || current === '/rsvp'
   const photoJourney = current === '/galeria' || current === '/enviar-fotos'
-  const themed = invitation || photoJourney
-  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{themed
+  const home = current === '/'
+  const topNotice = invitation || photoJourney || home
+  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{topNotice
     ? 'DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS'
     : 'DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS'}</p>
   return (
-    <div className="site-layout" data-invitation-journey={invitation || undefined} data-photo-journey={photoJourney || undefined}>
+    <div className="site-layout" data-home={home || undefined} data-invitation-journey={invitation || undefined} data-photo-journey={photoJourney || undefined}>
       <a className="skip-link" href="#conteudo" tabIndex={0}>Pular para o conteúdo</a>
-      {themed && demo}
+      {topNotice && demo}
       <SiteHeader current={current} invitation={invitation} photoJourney={photoJourney} />
-      <main id="conteudo" tabIndex={-1}>{!themed && demo}{children}</main>
+      <main id="conteudo" tabIndex={-1}>{!topNotice && demo}{children}</main>
       <SiteFooter current={current} invitation={invitation} photoJourney={photoJourney} />
     </div>
   )
