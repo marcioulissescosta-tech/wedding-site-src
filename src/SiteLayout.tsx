@@ -4,6 +4,7 @@ import { EventCountdown } from './EventCountdown'
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
 const invitationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/privacidade'] as const
+const homeLinks = [...invitationLinks, '/convite'] as const
 
 export function SiteLink(props: SiteLinkProps) {
   // Explicit tabindex keeps native links in WebKit's default keyboard navigation.
@@ -47,7 +48,7 @@ function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath
         </button>
         <nav id="site-navigation" className="site-nav" data-open={open} aria-label="Principal">
           <ul>
-            {(themed ? invitationLinks : primaryLinks).map((href) => (
+            {(current === '/' ? homeLinks : themed ? invitationLinks : primaryLinks).map((href) => (
               <li key={href}>
                 <SiteLink
                   href={href}

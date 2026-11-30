@@ -66,3 +66,19 @@ Referências de cobertura anterior: [022](handoff-022-fidelidade-visual.md), [02
 - **025C** integra os resultados revisados, matriz UX-CA-001–012, roteiro, fixtures, checklist local e riscos de beta. Usa uma base de integração autorizada.
 - Riscos prioritários: layout compartilhado alterar as outras jornadas; links privados ou imagens atravessarem limites de convite/evento; modificar ordem do RSVP ou expor dados provisórios; confundir recado com confirmação Pix; contagem de Likes ou consentimento perdidos; mudar o comportamento de publicação; simulação expor credenciais ou dados reais. Verificar teclado, toque, WebKit/Firefox, zoom, largura móvel, estado persistente e autorizações.
 - Beta mantém as pendências DEC-010, revisão jurídica dos consentimentos, limites reais dos Workers e configuração Access/produção. O aceite técnico e visual é registrado pelo responsável antes de uma decisão independente de beta.
+
+## 025A, revisão inicial da Home
+
+RF-001, RF-002, RNF-004, RNF-011, CA-085, UX-CA-001 e UX-CA-002 orientam este recorte. A capa e os controles mantêm a leitura das versões publicadas do CMS e o destino protegido para evento. A seção de boas-vindas usa o campo de boas-vindas já existente. Os atalhos seguem a ordem História, Evento e Álbum.
+
+| Estado | Diferença na base | Resultado para revisão |
+| --- | --- | --- |
+| Visitante com foto publicada | Capa dividida, um CTA, boas-vindas no hero, seis atalhos. | Capa em toda a largura, tipografia central sobre a foto, dois CTAs, boas-vindas abaixo do hero e grade responsiva com três atalhos. Comparar em 320, 390, 768 e 1440 px. |
+| Sem foto publicada ou erro da mídia | Arte floral local era exibida em arco. | Pode usar a arte floral local como capa, com texto alternativo vazio. Estado visual BLOCKED — REFERÊNCIA AUSENTE. |
+| Sessão válida | O contador pode integrar o rodapé após validação do convite e da data. | A política do contador permanece a mesma. Estado visual BLOCKED — REFERÊNCIA AUSENTE. |
+
+A comparação usa os mesmos valores editoriais e imagem geométrica do D1/R2 descartável. O HTML recebe a mesma foto no slot original. Sua nota de edição e legenda ilustrativa são controles de demonstração. A aplicação mantém a indicação da simulação local e o rodapé de privacidade, sem a data e a atribuição da imagem ilustrativas do HTML. A grade usa os rótulos dos atalhos sem numeração decorativa. O véu da capa é mais escuro para manter o contraste do texto mesmo com uma foto clara. Os botões mantêm alvo de pelo menos 44 px e navegação por teclado. Essas diferenças ficam submetidas à revisão visual.
+
+Para reproduzir, execute `node scripts/demo/compare-ux-025a.ts <diretório-do-protótipo> depois` no commit sob revisão. O script valida o hash do HTML, publica a foto sintética em estado descartável e grava PNGs com o manifesto em `.wrangler/handoff-025a-visual`. Para a base, execute a mesma comparação com `antes` sobre o frontend do PR #31. O ZIP de revisão usa apenas imagens e manifestos.
+
+As demais páginas e os estados sem referência permanecem com as classificações iniciais desta matriz. O aceite da Home e a conclusão do 025A dependem da revisão e da cobertura restante.

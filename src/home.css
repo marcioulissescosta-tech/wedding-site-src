@@ -101,8 +101,10 @@
 }
 
 @media (761px <= width <= 980px) {
-  [data-home] .site-nav ul { gap: 9px; }
+  [data-home] .header-inner { column-gap: 10px; padding-inline-end: 12px; }
+  [data-home] .site-nav ul { gap: 8px; }
   [data-home] .site-nav a { font-size: 12px; }
+  .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 18px; }
 }
 
 @media (max-width: 760px) {

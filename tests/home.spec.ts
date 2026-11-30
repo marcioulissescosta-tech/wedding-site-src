@@ -39,7 +39,7 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Luzia e Marcio | Nosso casamento')
   await expect(page.getByText('Mensagem de boas-vindas provisória')).toBeVisible()
   const menu = page.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Presentes', 'Mural', 'Galeria', 'Meu Convite'])
+  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Galeria', 'Presentes', 'Mural', 'Privacidade', 'Meu Convite'])
   await expect(page.locator('.overview-grid strong')).toHaveText(['Nossa história', 'O evento', 'Nosso álbum'])
   const cover = page.getByRole('region', { name: 'Luzia e Marcio' })
   await expect(cover.getByRole('link', { name: 'Abrir meu convite' })).toHaveAttribute('href', '/convite')
