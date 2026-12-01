@@ -104,3 +104,16 @@ O [contrato de tela](handoff-025b-2-convidados-contrato.md) registra a referênc
 | Auditoria | Consulta sob demanda, com origem, grupo em contexto e cursor. | Moldura comparada nas quatro larguras. A evidência mascara identificadores. A consulta e os registros reais seguem o contrato existente. | **C-CA-07 e 08**. Registros reais, paginação e filtros operacionais, falhas e Access negado são **BLOCKED — REFERÊNCIA AUSENTE** para comparação visual. |
 
 O pacote inclui pares em 320×780, 390×844, 768×1024 e 1440×900 e identifica as capturas somente funcionais. Para reproduzir, execute `node scripts/demo/compare-ux-024c.ts <HTML-v03> depois .wrangler/handoff-025b-2-visual` com a demonstração local disponível. [ZIP de homologação do 025B.2](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-2-convidados-rsvp-v3/HANDOFF-025B-2-Convidados-RSVP.zip)
+
+## 025B.3 — Presentes e Pix
+
+O [contrato de tela](handoff-025b-3-presentes-contrato.md) registra a referência C, os critérios CA-024, CA-062–066 e CA-080–084 e a divergência inicial por operação.
+
+| Estado em `/presentes` | Antes | Depois | Classificação visual |
+| --- | --- | --- | --- |
+| Catálogo, busca, situação, vazio | Filtros com recorte horizontal em mobile; tabela dependia da largura total da janela | Filtros quebram linha e linhas rotuladas se adaptam à largura da seção. Busca, métricas, paginação e ordem seguem o catálogo real | **PENDING-REVIEW** nas quatro larguras |
+| Novo presente e edição | Drawer equivalente com operações próprias por seção; publicação dentro de outro cartão | Dados, imagem e Pix mantêm blocos. A publicação fica depois da divisória, com ações destrutivas distinguíveis. Fechar devolve foco à ação; arquivar devolve foco à busca | **PENDING-REVIEW** para estrutura e campos equivalentes. Cadastro por etapas, descarte real, upload/remoção e publicação persistida têm exceções funcionais |
+| Pix | Formulário de nova proposta precedia a proposta pendente, abaixo do estado atual | O Pix vigente, a proposta em revisão e a nova proposta têm áreas próprias. Mostra a configuração publicada durante uma proposta de substituição | Formulário em **PENDING-REVIEW** para campos comparáveis. Aprovação dupla, material inválido, QR real protegido, suspensão, revogação e conflito **BLOCKED — REFERÊNCIA AUSENTE** |
+| Recados e contribuições | Filtros podiam ficar recortados. Confirmação e dados privados excedem a simulação | Controles e ações visíveis em mobile. Revisão preserva busca e devolve foco ao acionador ou à busca quando o recado sai do filtro | Moldura, fila e drawer **PENDING-REVIEW**. Consentimento revogado, concorrência, erro e contribuições sem mensagem **BLOCKED — REFERÊNCIA AUSENTE** |
+
+Evidências com dados fictícios em 320×780, 390×844, 768×1024 e 1440×900. O manifesto separa pares comparáveis e evidências funcionais. Reproduza com `node scripts/demo/compare-ux-024d.ts <HTML-v03> depois .wrangler/handoff-025b-3-visual`. [ZIP de homologação do 025B.3](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-3-presentes-pix-v1/HANDOFF-025B-3-Presentes-Pix.zip)

@@ -45,6 +45,8 @@ test('paginates and filters the protected catalog without disclosing financial m
   for (const key of ['payload', 'bankUrl', 'fingerprint', 'receiver']) expect(page.items[0]).not.toHaveProperty(key)
   const next = await (await call(route + '&limit=1&offset=1')).json() as AdminCatalog
   expect(next.hasMore).toBe(false)
+  expect(next.counts).toEqual(page.counts)
+  expect(next.metrics).toEqual(page.metrics)
   expect(new Set([page.items[0].id, next.items[0].id])).toEqual(new Set([first, second]))
   expect((await call('/gifts/' + first + '/publication', { method: 'POST', body: { version: 1, published: true } })).status).toBe(204)
   expect(await (await call(route + '&published=1')).json()).toMatchObject({ total: 1, items: [{ id: first }] })
@@ -242,6 +244,9 @@ test('publishes individual Pix with two recent identities and atomically suspend
     expect((await detail(id)).pix?.copyCode).toContain(payload)
     expect((await call(base + '/proposal', { method: 'POST', body: { ...data, version: 1 } })).status).toBe(204)
     const replacement = await (await call(base)).json() as PixAdmin
+    expect(replacement.current?.version).toBe(1)
+    expect(replacement.proposal?.version).toBe(2)
+    expect((await detail(id)).pix?.copyCode).toContain(payload)
     expect((await call(`/gifts/${id}`, { method: 'PATCH', body: { ...fields, suggestedCents: fields.suggestedCents + 1, version: 3 } })).status).toBe(204)
     expect((await detail(id)).pix).toBeNull()
     expect((await call(base + '/qr?version=1')).status).toBe(404)
