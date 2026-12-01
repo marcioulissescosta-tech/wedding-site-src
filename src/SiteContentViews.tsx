@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryContent } from '../shared/siteContent'
 import { INVITATION_ACCESS_API } from '../shared/rsvp'
 import { invitationFetch } from './rsvp/client'
@@ -64,9 +64,16 @@ export function useSiteContent() {
   return site
 }
 
-export function StoryBlocks({ content }: { content: StoryContent }) {
-  return <div className="content-sections">{content.blocks.map(({ title, body }, index) =>
-    <section className="content-panel" key={index}><h2>{title}</h2><p className="editorial-text">{body}</p></section>)}</div>
+export function StoryBlocks({ content, illustration }: { content: StoryContent; illustration?: ReactNode }) {
+  return <div className={illustration ? 'story-chapter' : 'content-sections'}>
+    {illustration}
+    {content.blocks.map(({ title, body }, index) => (
+      <section className={illustration ? 'story-chapter-text' : 'content-panel'} key={index}>
+        {illustration && index === 0 && <span className="photo-journey-eyebrow">O começo de tudo</span>}
+        <h2>{title}</h2><p className="editorial-text">{body}</p>
+      </section>
+    ))}
+  </div>
 }
 
 export function EventInformation({ content }: { content?: EventPublic }) {

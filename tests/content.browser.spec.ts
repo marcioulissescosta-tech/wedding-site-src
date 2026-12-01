@@ -34,6 +34,70 @@ test('renders the published story and pending facts, then presents ordered FAQ a
   }
 })
 
+test('keeps the story in CMS order and fits long chapters in the editorial layout', async ({ page, hasTouch }) => {
+  await openFixture(page)
+  const blocks = [
+    ...syntheticStory.blocks,
+    { title: 'Continuação fictícia', body: 'TextoLongoFictício'.repeat(12) + '\nLinha editorial seguinte.' },
+  ]
+  await page.route('**' + INVITED_CONTENT_API, route => route.fulfill({ json: { story: { blocks } } }))
+  await page.route('**' + CONTENT_API, route => route.fulfill({ json: {} }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/historia')
+  const article = page.locator('.story-chapter')
+  await expect(article.getByRole('heading', { level: 2 })).toHaveText(blocks.map(block => block.title))
+  const longBody = article.locator('.editorial-text').last()
+  await expect(longBody).toHaveJSProperty('textContent', blocks[1].body)
+  await expect(longBody).toHaveCSS('white-space', 'pre-wrap')
+  await expect(article.locator('img')).toHaveAttribute('alt', '')
+  await expect(page.getByRole('heading', { name: 'O melhor ainda está por vir' })).toBeVisible()
+  const firstChapter = article.getByRole('heading', { name: blocks[0].title })
+  const photo = article.locator('img')
+  expect((await firstChapter.boundingBox())!.x).toBeGreaterThan((await photo.boundingBox())!.x)
+  for (const [width, height] of [[390, 844], [768, 1024], [1440, 900], [320, 780]]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width)
+  }
+  expect((await firstChapter.boundingBox())!.y).toBeGreaterThan((await photo.boundingBox())!.y + 300)
+  const menu = page.getByRole('button', { name: 'Menu' })
+  if (hasTouch) await menu.tap()
+  else { await menu.focus(); await page.keyboard.press('Enter') }
+  const selected = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Nossa história' })
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  if (hasTouch) await menu.tap()
+  else { await selected.focus(); await page.keyboard.press('Escape'); await expect(menu).toBeFocused() }
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('withholds story chapters while checking access and when no publication is available', async ({ page }) => {
+  const anonymous = await page.context().newPage()
+  await anonymous.goto('/historia')
+  await expect(anonymous).toHaveURL(/\/convite\?destino=%2Fhistoria$/)
+  await expect(anonymous.locator('.story-chapter, .story-ending')).toHaveCount(0)
+  await anonymous.close()
+  await openFixture(page)
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let denied = false
+  await page.route('**' + INVITED_CONTENT_API, async route => {
+    await pending
+    await (denied ? route.fulfill({ status: 404 }) : route.fulfill({ json: {} }))
+  })
+  try {
+    await page.goto('/historia')
+    await expect(page.getByText('Verificando convite…')).toBeVisible()
+    await expect(page.locator('.story-chapter, .story-ending')).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { name: 'Texto provisório' })).toBeVisible()
+  await expect(page.locator('.story-chapter, .story-ending')).toHaveCount(0)
+  denied = true
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await expect(page.locator('.story-chapter, .story-ending')).toHaveCount(0)
+})
+
 test('loads only the opened event catalog, then clears and rechecks it on reopen', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await openFixture(page)
