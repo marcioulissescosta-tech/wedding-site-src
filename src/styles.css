@@ -40,57 +40,6 @@
 
   .skip-link:focus { transform: none; }
 
-  .site-header { @apply border-b border-line; }
-  .header-inner {
-    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4;
-    grid-template-rows: minmax(4.5rem, auto);
-  }
-
-  .header-inner > .wordmark { @apply justify-self-start; }
-
-  .wordmark {
-    @apply inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap font-serif text-xl text-ink sm:text-2xl;
-    letter-spacing: -0.035em;
-  }
-
-  .wordmark span { @apply italic; }
-
-  .menu-toggle {
-    @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line px-3 text-sm font-semibold text-ink lg:hidden;
-  }
-
-  .menu-glyph {
-    @apply grid w-4 gap-1;
-  }
-
-  .menu-glyph::before, .menu-glyph::after {
-    content: '';
-    height: 2px;
-    background: currentColor;
-  }
-
-  .menu-toggle[aria-expanded='true'] .menu-glyph::before { transform: translateY(3px) rotate(45deg); }
-  .menu-toggle[aria-expanded='true'] .menu-glyph::after { transform: translateY(-3px) rotate(-45deg); }
-
-  .site-nav { @apply col-span-2 pb-3 lg:col-span-1 lg:pb-0; }
-  .site-nav[data-open='false'] { @apply hidden lg:block; }
-
-  .site-nav ul {
-    @apply grid border-t border-line pt-2 lg:flex lg:items-center lg:gap-3 lg:border-0 lg:pt-0 xl:gap-5;
-  }
-
-  .site-nav a {
-    @apply flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-copy lg:px-0;
-  }
-
-  .site-nav a:hover, .site-nav a[aria-current='page'] {
-    @apply text-ink underline decoration-accent underline-offset-5;
-  }
-
-  .site-nav .invitation-link {
-    @apply mt-2 w-fit border border-accent px-3 font-semibold text-accent lg:mt-0 lg:ml-2;
-  }
-
   .eyebrow {
     @apply mb-5 text-sm font-semibold text-accent uppercase;
     letter-spacing: 0.2em;
@@ -177,17 +126,8 @@
   .gift-qr { @apply mt-4 h-auto max-w-full bg-white; }
   .gift-pagination { @apply flex flex-wrap gap-3; }
 
-  .site-footer { @apply bg-ink text-paper; }
-
-  .footer-inner {
-    @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 sm:py-7;
-  }
-
-  .site-footer .wordmark { @apply text-paper; }
   .footer-countdown { @apply text-sm tabular-nums; }
   .footer-countdown ul { @apply flex flex-wrap gap-x-3 gap-y-1; }
-  .site-footer a { @apply inline-flex min-h-11 items-center rounded-sm underline underline-offset-4; }
-  .site-footer a:focus-visible { outline-color: var(--color-paper); }
 }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-inline: 0; }
 .event-extra-content { overflow-wrap: anywhere; }
@@ -219,17 +159,3 @@
 .content-sections { display: grid; gap: 1rem; overflow-wrap: anywhere; }
 .content-sections article + article { margin-top: 1rem; }
 .faq summary { overflow-wrap: anywhere; }
-.demo-notice { margin: 0; padding: .5rem; text-align: center; background: #fff1ba; color: #43340b; font-weight: 700; }
-
-/* Unified public footer: all routes share the same structure and visual treatment. */
-.site-public-footer {
-  border-block-start: 1px solid #e5e4dc;
-  padding: 36px 24px;
-  background: #f2f1ec;
-  color: #61665a;
-  text-align: center;
-  font-size: 12px;
-}
-.site-public-footer a { text-decoration: underline; }
-.site-public-footer .footer-countdown { margin-block-start: 4px; color: inherit; }
-.site-public-footer .footer-countdown ul { justify-content: center; }

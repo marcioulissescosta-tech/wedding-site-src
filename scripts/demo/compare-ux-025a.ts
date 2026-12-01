@@ -174,7 +174,7 @@ try {
           lines: [...lines.values()].map(line => line.trim()).filter(Boolean),
           card: measure('.feature, .overview-link'), number: measure('.feature .n, .overview-link span'),
           cover: document.querySelector('.intro-hero') ? measure('.intro-hero') : measure('.hero-art', '::after'),
-          footer: measure('.footer, .photo-journey-footer'), notice: measure('.prototype, .demo-notice'),
+          footer: measure('footer, .footer'), notice: measure('.prototype, .demo-notice'),
         }
       })
       layouts.push(layout)
