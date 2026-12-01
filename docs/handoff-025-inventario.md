@@ -191,3 +191,7 @@ Os comprovantes têm entrada mascarada e os endpoints preservam a validação, a
 **Correção no PR #38.** Home, Convite/RSVP e páginas editoriais passaram a usar o mesmo componente, as mesmas regras de tamanho e peso e o mesmo rodapé. As variações por rota ficam no indicador de página atual e na autorização do conteúdo. A faixa de 761–800 px tem espaçamento mais compacto para manter a navegação desktop dentro da viewport no WebKit. O teste da moldura foi incluído nos projetos Playwright.
 
 **Evidências.** [ZIP do HEAD do PR #38](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/ux-002d-public-shell-v1/PR-38-moldura-publica.zip). As pranchas confrontam as dez rotas em 320×780, 390×844, 768×1024 e 1440×900, com menu aberto em mobile e rodapés com e sem convite. Reproduza com `node scripts/demo/compare-public-shell.ts`. **PENDING-REVIEW** para homologação visual.
+
+## HANDOFF-025B.1 — Mural administrativo
+
+A prévia de Cards deixa a classificação inicial **FAIL** e passa a **PENDING-REVIEW** com o mesmo renderizador editorial da publicação. A fila, as confirmações e os drawers comparáveis permanecem em revisão. Balões, Quotes, revogação, concorrência e erro seguem **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual específico. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b1--resultado-para-homologação) registra as divergências, o recorte equivalente, a fixture e as evidências.
