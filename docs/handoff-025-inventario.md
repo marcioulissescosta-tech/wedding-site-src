@@ -164,3 +164,18 @@ Base `085f267128dcb6c8ad3251261bcfcd32f62833ff` (PR #35). [Contrato de tela, ref
 As diferenças residuais incluem o aviso e os créditos da maquete, o maior contraste do texto editorial, a altura mínima compartilhada da área principal e a área maior do controle real de reação. Os recados, corpos das citações e iniciais da fixture são os mesmos nos dois lados. As comparações medem a largura das colunas, o alinhamento do primeiro cartão, a fonte da citação e o overflow. A aprovação visual cabe aos noivos.
 
 [ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4b-mural-v2/HANDOFF-025A-4B-Mural.zip). PNGs e manifestos da base e do HEAD em 320×780, 390×844, 768×1024 e 1440×900. Para reproduzir, execute `node scripts/demo/compare-ux-025a-mural.ts <diretório-do-protótipo> depois`. As capturas e os testes usam um D1/R2 isolado da demonstração persistente.
+
+## HANDOFF-025A.4C — Privacidade
+
+Base `5330bfab0c8d19835a3ce545e279c840705b8e29` (PR #36). [Contrato de tela](handoff-025a-4c-privacidade-contrato.md) com a origem dos dados, a ordem dos controles e as exceções.
+
+| Estado | Base e correção | Evidência e status |
+| --- | --- | --- |
+| Abertura | Título genérico à esquerda. Passa a usar a abertura editorial, com o título e a introdução da referência. | Comparação normativa. **PENDING-REVIEW**. |
+| Formulários | Duas seções recolhidas dentro de Retenção. Passam a cartões distintos e visíveis, fotografia primeiro, recado em seguida. Limite de 1000 px, gap de 22 px, duas colunas acima de 760 px. | Comparação normativa com a mesma fixture anônima. Campos reais têm rótulo e máscara, botões preservam ações e a âncora do recado recebe foco. **PENDING-REVIEW**. |
+| Proteção de dados e retenção | Aviso na introdução e retenção antes dos formulários. Aviso, revisão do canal e retenção ficam no cartão abaixo dos formulários. | O cartão é comparável. A altura varia com o conteúdo jurídico provisório e o prazo real de retenção. **PENDING-REVIEW** visual, com revisão jurídica separada. |
+| Solicitação de retirada | O HTML simula validação e confirmação. O React preserva os resultados genéricos do Worker local e anuncia processamento ou falha. | Capturas P das simulações. Sucesso genérico, validação, espera, erro e proteção desabilitada têm evidência funcional React e permanecem **BLOCKED — REFERÊNCIA AUSENTE** para homologação visual específica. |
+
+Os comprovantes têm entrada mascarada e os endpoints preservam a validação, as proteções e o comportamento anônimo. Os campos usam fonte de 16 px para evitar ampliação involuntária de entrada no iOS. A referência tem aviso de maquete e data ilustrativa no rodapé. Os textos do cartão real preservam a política vigente de encerramento e retenção. O aviso definitivo, o atendimento a terceiros e a revisão jurídica continuam pendentes.
+
+[ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4c-privacy-v1/HANDOFF-025A-4C-Privacidade.zip). PNGs e manifestos da base e do HEAD em 320×780, 390×844, 768×1024 e 1440×900. Reproduza com `node scripts/demo/compare-ux-025a-privacy.ts <diretório-do-protótipo> depois`. O comparador usa D1/R2 separados da demonstração persistente e mascara as entradas preenchidas nas capturas.

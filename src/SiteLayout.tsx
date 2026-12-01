@@ -92,7 +92,7 @@ function SiteFooter({ current, invitation, editorial }: { current: PublicPath | 
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
   const invitation = current === '/convite' || current === '/rsvp'
   const editorial = current === '/historia' || current === '/evento' || current === '/galeria' || current === '/enviar-fotos'
-    || current === '/presentes' || current === '/mural'
+    || current === '/presentes' || current === '/mural' || current === '/privacidade'
   const home = current === '/'
   const topNotice = invitation || editorial || home
   const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{topNotice

@@ -15,6 +15,7 @@ import './photo-journey.css'
 import './home.css'
 import './story.css'
 import './event.css'
+import './privacy.css'
 import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
@@ -199,15 +200,31 @@ export function InvitationGate({ title, status, entry }: { title: string; entry?
 }
 
 function PrivacyPage() {
+  useLayoutEffect(() => {
+    const focusWithdrawal = () => {
+      if (window.location.hash !== '#retirar-autorizacao') return
+      const heading = document.getElementById('retirar-autorizacao')
+      heading?.focus({ preventScroll: true })
+      heading?.scrollIntoView({ block: 'start' })
+    }
+    focusWithdrawal()
+    window.addEventListener('hashchange', focusWithdrawal)
+    return () => window.removeEventListener('hashchange', focusWithdrawal)
+  }, [])
   return (
-    <Page title="Privacidade" intro="Informações provisórias. O aviso de privacidade será publicado antes da coleta de dados.">
-      <section className="content-panel" aria-labelledby="encerramento">
-        <h2 id="encerramento">Encerramento e retenção</h2>
-        <p>O site será desativado logo após o casamento. Os dados pessoais sob controle do projeto serão excluídos em até três meses de calendário após a data efetiva do evento, observadas as obrigações legais aplicáveis.</p>
-        <Revocation />
+    <PhotoJourney title="Privacidade" intro="Seus dados e autorizações devem estar sob seu controle.">
+      <div className="privacy-panels">
         <GuestPhotoWithdrawal />
+        <Revocation />
+      </div>
+      <section className="photo-journey-card privacy-protection" aria-labelledby="protecao-de-dados">
+        <h2 id="protecao-de-dados">Proteção de dados</h2>
+        <p>Informações provisórias. O aviso de privacidade será publicado antes da coleta de dados.</p>
+        <p>O canal de atendimento para terceiros ou pessoas sem comprovante será definido na revisão do aviso de privacidade.</p>
+        <h3 id="encerramento">Encerramento e retenção</h3>
+        <p>O site será desativado logo após o casamento. Os dados pessoais sob controle do projeto serão excluídos em até três meses de calendário após a data efetiva do evento, observadas as obrigações legais aplicáveis.</p>
       </section>
-    </Page>
+    </PhotoJourney>
   )
 }
 

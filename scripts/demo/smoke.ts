@@ -556,7 +556,6 @@ export async function smoke(root: string, headed: boolean) {
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       try {
         await anonymous.goto(origin + '/privacidade')
-        await anonymous.getByText('Retirar autorização de uma foto', { exact: true }).click()
         await anonymous.getByLabel('Comprovante privado da foto').fill(proof)
         await anonymous.getByRole('button', { name: 'Solicitar retirada da foto' }).click()
         await expect(anonymous.getByText(/Pedido processado.*foto/)).toBeVisible()
@@ -653,7 +652,6 @@ export async function smoke(root: string, headed: boolean) {
       await sameGroup.close()
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       await anonymous.goto(origin + '/privacidade')
-      await anonymous.getByText('Retirar autorização de publicação', { exact: true }).click()
       await anonymous.getByLabel('Comprovante privado', { exact: true }).fill(receipt)
       await anonymous.getByRole('button', { name: 'Retirar autorização', exact: true }).click()
       await expect(anonymous.getByText(/Pedido processado/)).toBeVisible()
