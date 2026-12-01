@@ -66,7 +66,11 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 22px;
   margin: 0;
+  font: 15px / 1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
+
+.mural-entry-eyebrow { color: #626b54; text-transform: uppercase; letter-spacing: .25em; font-size: 11px; font-weight: 700; }
+.mural-author-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 [data-editorial-cards] .mural-entry {
   padding: 26px;
@@ -84,7 +88,8 @@
 [data-editorial-cards] blockquote::before { content: '“' / ''; }
 [data-editorial-cards] blockquote::after { content: '”' / ''; }
 [data-editorial-cards] figcaption { margin-block: 1em; color: #61665a; font-size: inherit; }
-[data-editorial-cards] .mural-reaction { margin: 0; gap: 4px; font-size: smaller; }
+[data-editorial-cards] .mural-reaction { margin: 0; gap: 4px; min-height: 20px; font-size: smaller; }
+.mural-reaction-symbol { display: inline-grid; place-items: center; width: 44px; height: 20px; color: #33423c; font-size: 1.25rem; line-height: 1; }
 [data-editorial-cards] .mural-reaction button {
   margin-block: -12px;
   border: 0;

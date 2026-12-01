@@ -94,6 +94,11 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     const db = await local.getD1Database('DB')
     const origin = 'http://127.0.0.1:4321'
     const group = fixture('messages')
+    const readPreview = async (eventId = group.eventId) => {
+      const response = await call('/gifts/messages/presentation/' + eventId + '/preview')
+      expect(response.status).toBe(200)
+      return (await response.json()).items
+    }
     const auth = await sessionHeaders(group.token, origin, request => invitationApi(request, new URL(request.url), db))
     const post = (path: string, body: object, headers?: Record<string, string>) => {
       const url = new URL(path, origin)
@@ -119,6 +124,7 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     }
     const message = await newMessage('Mensagem sintética para revogar.')
     expect(await readWall()).toEqual([])
+    expect(await readPreview()).toEqual([])
     expect((await moderate(message.id, 'APPROVE', 1, 'https://other.example.invalid')).status).toBe(403)
     const pendingSearch = view + '&q=' + encodeURIComponent(message.body)
     expect(await (await call(pendingSearch + '&queue=1')).json()).toMatchObject({ total: 1, items: [{ id: message.id, canApprove: true }] })
@@ -126,6 +132,8 @@ test('gates moderation on Access and valid consent and immediately enforces the 
       call(base + '/' + message.id + '/moderation', { method: 'POST', jwt: runtime().credentials.second, body: { action: 'APPROVE', version: 1 } })])
     expect(race.map(response => response.status).sort()).toEqual([204, 409])
     expect(await readWall()).toEqual([{ id: message.id, body: message.body, author: 'P.', likes: 0, likedByInvitation: false }])
+    expect(await readPreview()).toEqual([{ id: message.id, body: message.body, author: 'P.', likes: 0 }])
+    expect(await readPreview(fixture('contentOther').eventId)).toEqual([])
     const deniedLive = new URL(MURAL_API, 'https://test.example.invalid')
     expect((await mural(new Request(deniedLive), deniedLive, { DB: db })).status).toBe(404)
     const revoke = async (receipt: string) => {
@@ -137,6 +145,7 @@ test('gates moderation on Access and valid consent and immediately enforces the 
     expect(await readWall()).toHaveLength(1)
     expect(await (await revoke(message.receipt)).json()).toEqual({ status: 'PROCESSED' })
     expect(await readWall()).toEqual([])
+    expect(await readPreview()).toEqual([])
     expect((await revoke(message.receipt)).status).toBe(200)
     expect(await (await call(pendingSearch)).json()).toMatchObject({ items: [{ id: message.id, canApprove: false, revokedAt: expect.any(Number) }] })
     expect(await (await call(pendingSearch + '&queue=1')).json()).toMatchObject({ total: 0, items: [] })

@@ -44,7 +44,7 @@ function Review({ item, fresh, fetching, trigger, close, completed, ...ops }: Op
     : item.status === 'PENDING_REVIEW' ? [...(item.canApprove ? ['APPROVE'] as const : []), 'REJECT']
       : item.status === 'APPROVED' ? ['UNPUBLISH', 'REJECT'] : []
   return <MuralAdminDrawer title={'Mensagem · ' + item.sender} trigger={trigger} close={close} footer="Voltar à fila" busy={ops.pending}>
-    <p className="mural-admin-quiet">Presente associado: {item.title}</p>
+    <p className="mural-admin-quiet mural-admin-review-gift">Presente associado: {item.title}</p>
     <p><MessageStatus item={item} /></p>
     <p className="mural-admin-notice" data-authorized={allowed}>{item.revokedAt !== null ? 'Autorização retirada pelo remetente.'
       : allowed ? 'Publicação autorizada pelo remetente.' : 'Mensagem privada: não pode ser publicada sem autorização.'}</p>

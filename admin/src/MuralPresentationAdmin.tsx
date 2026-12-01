@@ -23,7 +23,7 @@ function LayoutPreview({ path, revision, trigger, close }: { path: string; revis
       {sample.data && <>
         <p>Prévia do estilo: {muralLabels[sample.data.settings.draftLayout]} (rascunho salvo)</p>
         {!sample.data.items.length && <p className="mural-admin-quiet">Exemplo de layout para um mural sem recados publicados.</p>}
-        <MuralEntries layout={sample.data.settings.draftLayout} items={sample.data.items.length ? sample.data.items : [previewExample]} />
+        <MuralEntries layout={sample.data.settings.draftLayout} items={sample.data.items.length ? sample.data.items : [previewExample]} editorialCards />
       </>}
     </div>
   </MuralAdminDrawer>
