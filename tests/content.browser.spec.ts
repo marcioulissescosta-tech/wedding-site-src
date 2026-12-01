@@ -12,23 +12,42 @@ test('renders the published story and pending facts, then presents ordered FAQ a
   await page.reload()
   await expect(page.getByRole('heading', { name: syntheticStory.blocks[0].title })).toBeVisible()
   await page.goto('/evento')
-  await expect(page.getByText('A definir', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('A definir', { exact: true })).toHaveCount(3)
   await expect(page.getByRole('link', { name: /Abrir endereço no mapa/ })).toHaveCount(0)
   await page.route(`**${INVITED_CONTENT_API}`, route => route.fulfill({ json: {
+    event: { notice: 'Aviso fictício.', instructions: '', details: {
+      eventAt: Date.UTC(2032, 0, 10, 18), timeZone: 'UTC', venue: 'Local fictício', address: 'Endereço fictício',
+      mapUrl: 'https://example.com/mapa',
+    } },
     lodging: { items: [{ kind: 'TRANSPORT', title: 'Operador fictício', body: 'Orientação de demonstração para transporte.', url: 'https://example.com/' }] },
     faq: { items: [{ question: 'Primeira pergunta de teste?', answer: 'Resposta com acentuação.' }, { question: 'Segunda pergunta?', answer: 'Resposta sintética.' }] },
   } }))
   await page.goto('/evento')
-  await expect(page.getByRole('heading', { name: 'Orientações de transporte' })).toBeVisible()
+  const map = page.getByRole('link', { name: /Abrir endereço no mapa/ })
+  await expect(map).toHaveAttribute('href', 'https://example.com/mapa')
+  await expect(map).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(map).toHaveAttribute('target', '_blank')
+  await expect(page.locator('main time')).toHaveAttribute('datetime', '2032-01-10T18:00:00.000Z')
+  const openLodging = page.locator('#hospedagem button').first()
+  if (hasTouch) await openLodging.tap()
+  else { await openLodging.focus(); await page.keyboard.press('Enter') }
+  const lodging = page.getByRole('dialog', { name: 'Hospedagem · O evento' })
+  await expect(lodging.getByRole('heading', { name: 'Orientações de transporte' })).toBeVisible()
+  await expect(lodging.getByRole('button', { name: 'Fechar hospedagem' })).toBeFocused()
   const link = page.getByRole('link', { name: 'Abrir site de Operador fictício (link externo)' })
   await expect(link).toHaveAttribute('href', 'https://example.com/')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  if (hasTouch) await lodging.getByRole('button', { name: 'Fechar', exact: true }).tap()
+  else await page.keyboard.press('Escape')
+  await expect(lodging).not.toBeVisible()
+  await expect(openLodging).toBeFocused()
   const summary = page.getByText('Primeira pergunta de teste?', { exact: true })
+  await expect(page.getByText('Resposta com acentuação.')).toBeHidden()
   if (hasTouch) await summary.tap()
   else { await summary.focus(); await page.keyboard.press('Enter') }
   await expect(page.getByText('Resposta com acentuação.')).toBeVisible()
   await expect(page.locator('.faq summary')).toHaveText(['Primeira pergunta de teste?', 'Segunda pergunta?'])
-  for (const width of [320, 375, 390, 768, 1280]) {
+  for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
@@ -98,6 +117,21 @@ test('withholds story chapters while checking access and when no publication is 
   await expect(page.locator('.story-chapter, .story-ending')).toHaveCount(0)
 })
 
+test('keeps the event cards and their catalog requests behind the invitation gate', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith(INVITED_CONTENT_API)) requests.push(path)
+  })
+  await page.goto('/evento')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fevento$/)
+  await expect(page.locator('.event-card, .event-faq, .event-dialog')).toHaveCount(0)
+  expect(requests).toEqual([])
+  for (const section of ['playlist', 'dress-code'] as const) {
+    expect((await page.request.get(eventExtraPath(section))).status()).toBe(404)
+  }
+})
+
 test('loads only the opened event catalog, then clears and rechecks it on reopen', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await openFixture(page)
@@ -115,9 +149,11 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await page.route('**' + music, route => status === 200 ? route.continue() : route.fulfill({ status }))
   const response = await page.goto('/evento')
   expect(await response!.text()).not.toContain('Primeira faixa fictícia')
-  const playlist = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Playlist da festa$/ }) })
-  const dress = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Dress-code$/ }) })
+  const playlist = page.locator('details[data-catalog=playlist]')
+  const dress = page.locator('details[data-catalog=dress-code]')
   await expect(playlist).toBeVisible()
+  await expect(playlist.locator('summary')).toHaveAccessibleName('Ver músicas · Playlist da festa')
+  await expect(dress.locator('summary')).toHaveAccessibleName('Ver orientações · Dress-code')
   await expect(dress).not.toHaveAttribute('open', '')
   await expect(playlist).not.toHaveAttribute('open', '')
   expect(reads).toEqual([])
@@ -145,6 +181,10 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await page.reload()
   await expect(playlist).not.toHaveAttribute('open', '')
   await expect(dress).not.toHaveAttribute('open', '')
+  status = 404
+  await activate(playlist.locator('summary'))
+  await expect(playlist.getByText('Conteúdo indisponível para esta sessão.')).toBeVisible()
+  await expect(playlist.getByRole('listitem')).toHaveCount(0)
 })
 
 test('fits published Home content to mobile and falls back when the cover fails', async ({ page }) => {

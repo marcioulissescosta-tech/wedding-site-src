@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
-import { EventExtras } from './EventExtras'
+import { EventCards } from './EventCards'
 import { RsvpPanel } from './rsvp/RsvpPanel'
 import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
 import { Mural } from './Mural'
-import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
+import { FaqItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
 import { INVITED_CONTENT_API, type SiteContent, type StoryContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
@@ -14,6 +14,7 @@ import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
 import './photo-journey.css'
 import './home.css'
 import './story.css'
+import './event.css'
 import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
@@ -126,29 +127,18 @@ function StoryPage() {
 
 function EventPage() {
   const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
-  const lodgingAnchor = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (access.status !== 'allowed' || location.hash !== '#hospedagem') return
-    lodgingAnchor.current?.focus({ preventScroll: true })
-    lodgingAnchor.current?.scrollIntoView()
-  }, [access.status])
   if (access.status !== 'allowed') return <InvitationGate title="O evento" status={access.status} />
   const { event, lodging, faq } = access.data
   return (
-    <Page title="O evento" intro={event?.notice || 'Consulte aqui os detalhes da celebração quando forem confirmados.'}>
-      <div className="event-sections">
-        <EventInformation content={event} />
-        <section ref={lodgingAnchor} id="hospedagem" tabIndex={-1} className="content-panel" aria-labelledby="hospedagem-titulo">
-          <h2 id="hospedagem-titulo">Hospedagem e transporte</h2>
-          {lodging?.items.length ? <LodgingItems content={lodging} /> : <p>As orientações serão publicadas após revisão.</p>}
-        </section>
-        <section className="content-panel faq" aria-labelledby="perguntas">
-          <h2 id="perguntas">Perguntas frequentes</h2>
-          {faq?.items.length ? <FaqItems content={faq} /> : <p>As respostas serão publicadas após revisão.</p>}
-        </section>
-        <EventExtras />
-      </div>
-    </Page>
+    <div className="event-page">
+      <EditorialHeading title="O evento" intro="Tudo o que você precisa saber para comemorar com a gente." />
+      <p className="event-lead editorial-text">{event?.notice || 'Um dia preparado com carinho para compartilharmos histórias, encontros e muitos sorrisos.'}</p>
+      <EventCards event={event} lodging={lodging} />
+      <section className="event-faq faq" aria-labelledby="perguntas">
+        <h2 id="perguntas">Perguntas frequentes</h2>
+        {faq?.items.length ? <FaqItems content={faq} /> : <p>As respostas serão publicadas após revisão.</p>}
+      </section>
+    </div>
   )
 }
 
