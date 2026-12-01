@@ -53,8 +53,9 @@
 .guest-status-filters button[aria-pressed=true] { background: #e8f3fb; border-color: #4084b4; color: var(--guest-blue); box-shadow: inset 0 0 0 1px #4084b4; }
 .guest-quantity { font-size: 11px; margin-left: 5px; background: #e4ebf1; border-radius: 13px; padding: 2px 7px; }
 .guest-table { overflow-x: auto; }
-.guest-table table { border-collapse: collapse; width: 100%; min-width: 600px; overflow-wrap: anywhere; }
+.guest-table table { border-collapse: collapse; width: 100%; min-width: 600px; }
 .guest-table :is(th, td) { padding: 14px 17px; border-bottom: 1px solid #e4eaee; text-align: left; vertical-align: middle; }
+.guest-table td:is([data-label="Grupo"], [data-label="Nome do convidado"], [data-label="Grupo do convite"]) { overflow-wrap: anywhere; }
 .guest-table th { color: #607184; background: #f9fbfc; font-size: 12px; text-transform: uppercase; }
 .guest-table :is(th, td):last-child { text-align: right; }
 .guest-table td .guest-row-actions { justify-content: end; }
