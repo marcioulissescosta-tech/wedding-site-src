@@ -7,12 +7,13 @@ import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
 import { Mural } from './Mural'
 import { EventInformation, FaqItems, LodgingItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
-import { INVITED_CONTENT_API, type SiteContent } from '../shared/siteContent'
+import { INVITED_CONTENT_API, type SiteContent, type StoryContent } from '../shared/siteContent'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
 import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
 import './photo-journey.css'
 import './home.css'
+import './story.css'
 import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
@@ -98,16 +99,28 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
   )
 }
 
+function PublishedStory({ content }: { content: StoryContent }) {
+  const { home } = useSiteContent()
+  return <>
+    <StoryBlocks content={content} illustration={<div className="story-photo"><HomeArtwork hero={home?.hero} /></div>} />
+    <section className="story-ending">
+      <h2>O melhor ainda está por vir</h2>
+      <p>Vamos celebrar juntos</p>
+    </section>
+  </>
+}
+
 function StoryPage() {
   const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
   if (access.status !== 'allowed') return <InvitationGate title="Nossa história" status={access.status} />
   const { story } = access.data
   return (
-    <Page title="Nossa história">
-      {story?.blocks.length ? <StoryBlocks content={story} /> : <Placeholder title="Texto provisório">
+    <div className="story-page">
+      <EditorialHeading title="Nossa história" intro="Alguns capítulos que nos trouxeram até aqui." />
+      {story?.blocks.length ? <PublishedStory content={story} /> : <Placeholder title="Texto provisório">
         <p>Este espaço está reservado à história de Luzia e Marcio. O texto será publicado depois da revisão dos noivos.</p>
       </Placeholder>}
-    </Page>
+    </div>
   )
 }
 
@@ -145,12 +158,16 @@ function GalleryPage() {
   </PhotoJourney>
 }
 
+function EditorialHeading({ title, intro }: { title: string; intro: string }) {
+  return <header className="photo-journey-heading">
+    <span className="photo-journey-eyebrow">Luzia &amp; Marcio</span>
+    <h1>{title}</h1><p>{intro}</p>
+  </header>
+}
+
 function PhotoJourney({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return <div className="photo-journey">
-    <header className="photo-journey-heading">
-      <span className="photo-journey-eyebrow">Luzia &amp; Marcio</span>
-      <h1>{title}</h1><p>{intro}</p>
-    </header>
+    <EditorialHeading title={title} intro={intro} />
     {children}
   </div>
 }

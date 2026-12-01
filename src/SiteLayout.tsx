@@ -11,8 +11,8 @@ export function SiteLink(props: SiteLinkProps) {
   return <a tabIndex={0} {...props} />
 }
 
-function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
-  const themed = invitation || photoJourney
+function SiteHeader({ current, invitation, editorial }: { current: PublicPath | undefined; invitation: boolean; editorial: boolean }) {
+  const themed = invitation || editorial
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
 
@@ -69,10 +69,11 @@ function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath
   )
 }
 
-function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
-  if (invitation || photoJourney || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
+function SiteFooter({ current, invitation, editorial }: { current: PublicPath | undefined; invitation: boolean; editorial: boolean }) {
+  if (invitation || editorial || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
     <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
     {current === '/' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>}
+    {current === '/historia' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios.</p>}
     <EventCountdown />
   </footer>
   return (
@@ -90,19 +91,19 @@ function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath
 
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
   const invitation = current === '/convite' || current === '/rsvp'
-  const photoJourney = current === '/galeria' || current === '/enviar-fotos'
+  const editorial = current === '/historia' || current === '/galeria' || current === '/enviar-fotos'
   const home = current === '/'
-  const topNotice = invitation || photoJourney || home
+  const topNotice = invitation || editorial || home
   const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{topNotice
     ? 'DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS'
     : 'DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS'}</p>
   return (
-    <div className="site-layout" data-home={home || undefined} data-invitation-journey={invitation || undefined} data-photo-journey={photoJourney || undefined}>
+    <div className="site-layout" data-home={home || undefined} data-invitation-journey={invitation || undefined} data-editorial-layout={editorial || undefined}>
       <a className="skip-link" href="#conteudo" tabIndex={0}>Pular para o conteúdo</a>
       {topNotice && demo}
-      <SiteHeader current={current} invitation={invitation} photoJourney={photoJourney} />
+      <SiteHeader current={current} invitation={invitation} editorial={editorial} />
       <main id="conteudo" tabIndex={-1}>{!topNotice && demo}{children}</main>
-      <SiteFooter current={current} invitation={invitation} photoJourney={photoJourney} />
+      <SiteFooter current={current} invitation={invitation} editorial={editorial} />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
+import { CONTENT_API, HOME_MEDIA_API } from '../../shared/siteContent'
 import { fixture, runtime } from './helpers'
 
 test('previews, reorders, approves and withdraws FAQ using the Access-protected editor', async ({ page, hasTouch }, info) => {
@@ -140,4 +141,32 @@ test('edits, moves and previews both independent catalogs with draft protection'
   await expect(preview.getByText('Faixa de ensaio', { exact: true })).toHaveCount(0)
   await activate(dialog.getByRole('button', { name: 'Fechar', exact: true }))
   await expect(panel.getByText('Versão publicada 1')).toBeVisible()
+})
+
+test('keeps the story draft preview independent of the public cover and closing strip', async ({ page }, info) => {
+  const { origin, credentials } = runtime()
+  const publicReads: string[] = []
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    if (pathname === CONTENT_API || pathname.startsWith(HOME_MEDIA_API)) publicReads.push(pathname)
+  })
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.goto(origin + '/conteudo')
+  const panel = page.getByRole('region', { name: 'Conteúdo do site' })
+  await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
+  await panel.getByLabel('Seção do site').selectOption('story')
+  await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
+  await panel.getByLabel('Título do bloco').fill('Capítulo em rascunho')
+  await panel.getByLabel('Texto da história').fill('Trecho fictício de prévia.')
+  await panel.getByRole('button', { name: 'Salvar rascunho' }).click()
+  await expect(panel.getByText('Rascunho disponível · revisão 1')).toBeVisible()
+  await panel.getByRole('button', { name: 'Pré-visualizar rascunho' }).click()
+  const preview = panel.getByRole('region', { name: 'Prévia do rascunho' })
+  await expect(preview.getByRole('heading', { name: 'Capítulo em rascunho' })).toBeVisible()
+  await expect(preview.getByText('Trecho fictício de prévia.')).toBeVisible()
+  await expect(preview.locator('img, .story-ending')).toHaveCount(0)
+  await expect(panel.getByText('Sem versão pública')).toBeVisible()
+  expect(publicReads).toEqual([])
 })

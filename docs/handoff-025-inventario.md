@@ -95,3 +95,20 @@ Arquivos de regressão e evidência: `tests/home.spec.ts`, `tests/content.browse
 Para reproduzir, execute `node scripts/demo/compare-ux-025a.ts <diretório-do-protótipo> depois` no commit sob revisão. O script grava capturas individuais e lado a lado, quatro capturas da capa clara, o manifesto e as medições em `.wrangler/handoff-025a-visual`. O pacote para revisão contém apenas PNGs e relatórios.
 
 Home em **PENDING-REVIEW**. Estados sem referência permanecem **BLOCKED**. Nossa história fica para depois do aceite visual das quatro correções.
+
+## 025A.2 · Nossa história
+
+Base `e09211ec72b8e34b9ce7c73ba60624aa01e2a2df`, merge do PR #32. SDD `main` em `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. Esta etapa cobre RF-001, RF-002, RNF-004, RNF-011, CA-085 e a entrada de Nossa história no menu aprovado em UX-CA-002.
+
+**Contrato de tela.** `/historia` abre em sessão de convite válido do evento editorial selecionado. O Worker e a consulta de conteúdo convidado validam o acesso. O carregamento apresenta o estado de verificação e a negativa direciona à entrada do convite ou mostra a mensagem de acesso restrito. A abertura com publicação mostra capa, capítulos na ordem editorial e faixa de encerramento. Com o CMS vazio permanece o aviso de texto provisório. As ações são os links e o menu padrão do site. O editor mantém as ações de salvar, pré-visualizar e publicar. Um teste verifica que a prévia do rascunho contém o texto do editor e faz zero leituras da capa pública.
+
+| Elemento | Estado na base | Referência P `#historia` e correção |
+| --- | --- | --- |
+| Abertura | Título à esquerda e largura editorial de 896 px em viewport de 1440 px. Cabeçalho e rodapé genéricos. | Área de 1130 px, título central em Georgia até 76 px e introdução do protótipo. Em 768 px, 18 px de margem interna lateral. Em celular, título de 46 px e espaçamento vertical de 32/55 px. |
+| Primeiro capítulo | Painel com borda e título de 30 px em desktop, sem imagem. | Grade de duas colunas com intervalo de 22 px e imagem de 300 px de altura, recortada em `50% 58%`. Capítulo em Georgia itálica de 50 px, em uma coluna abaixo da imagem até 760 px com título de 38 px. |
+| Capítulos adicionais | Um painel por bloco, na ordem publicada. | Capítulos seguintes vêm abaixo do primeiro, na coluna editorial em desktop e em sequência no celular. A quebra de palavras longas e os parágrafos preservam o conteúdo e evitam overflow. |
+| Encerramento | Faixa ausente. | Faixa de fundo `#eaece6`, padding de 44 px e título central em Georgia de 40 px. A chamada usa o texto do protótipo aplicável ao site. |
+
+**Exceções para homologação.** O CMS publica capítulos de texto. O protótipo usa na história a mesma foto da Home. O aplicativo reaproveita a capa com autorização de uso público e publicação ativa, entregue pela API existente. Na ausência da foto há arte floral decorativa do site. A referência tem texto de maquete, data ilustrativa e um capítulo. O comparador substitui o capítulo pela publicação de teste e usa a mesma imagem geométrica fictícia dos dois lados. Textos e datas exclusivos da maquete ficam fora da página. A marca e a introdução mantêm cores com maior contraste. A faixa da demo e o contador condicionado à sessão mantêm suas funções e podem alterar a altura total da captura. Para conteúdo ausente, múltiplos capítulos e acesso negado inexiste estado equivalente no protótipo. Esses casos têm cobertura funcional.
+
+**Evidências e status.** [ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-2-story-v1/HANDOFF-025A-2-Nossa-historia.zip) com pares em 320×780, 390×844, 768×1024 e 1440×900, medições, estado de acesso negado e manifestos por revisão. Para reproduzir localmente, execute `node scripts/demo/compare-ux-025a-story.ts <diretório-do-protótipo> depois`. Os resultados técnicos do HEAD são registrados no PR. A página publicada está em **PENDING-REVIEW** e os estados sem referência estão **BLOCKED** para homologação visual. A revisão de O evento depende do aceite de Nossa história.
