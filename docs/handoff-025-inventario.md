@@ -149,3 +149,18 @@ O catálogo passa a usar a abertura editorial, a grade de três ou duas colunas 
 Catálogo e composição da janela estão **PENDING-REVIEW** para homologação visual, com as exceções registradas. Pix operacional, Pix indisponível/revogado, remetente de grupo, IA, comprovante, paginação e falhas permanecem **BLOCKED — REFERÊNCIA AUSENTE** para homologação visual dos estados específicos.
 
 [ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4a-gifts-v1/HANDOFF-025A-4A-Presentes-e-Pix.zip). Catálogo e abertura do detalhe antes e depois em 320×780, 390×844, 768×1024 e 1440×900. O conjunto final inclui formulário e confirmação com comprovante mascarado. O script `node scripts/demo/compare-ux-025a-gifts.ts <diretório-do-protótipo> depois` gera PNGs, comparações e manifestos em estado local isolado.
+
+## HANDOFF-025A.4B — Mural público
+
+Base `085f267128dcb6c8ad3251261bcfcd32f62833ff` (PR #35). [Contrato de tela, referência e exceções](handoff-025a-4b-mural-contrato.md).
+
+| Estado | Diferença na base e resultado | Evidência e status visual |
+| --- | --- | --- |
+| Abertura e Cards | A abertura genérica e o painel interno deram lugar ao título central, à introdução e à grade de 3, 2 ou 1 coluna em cartões brancos com citações em Georgia. A assinatura visual usa somente a inicial autorizada. | Comparação normativa em quatro resoluções. **PENDING-REVIEW**. |
+| Reação e ação final | O coração permanece abaixo da assinatura, agora sem a moldura redonda no estado inicial. Mantém alvo de 44 px com foco visível e total real por convite. Restaurado o CTA “Deixar um recado”, que encaminha a Presentes. | Comparação normativa para posição e composição. Contador real e estado pressionado têm exceção funcional, com captura do React. **PENDING-REVIEW** para os elementos comparáveis. |
+| Balões e Quotes | Presets e sua publicação administrativa conservam o comportamento existente. | Capturas React. **BLOCKED — REFERÊNCIA AUSENTE** para a página pública nesses presets. |
+| Carregamento, vazio, erro e paginação | Estados existentes preservados. Links do cursor ficam abaixo dos recados e o título recebe foco ao navegar entre páginas. | Capturas React. **BLOCKED — REFERÊNCIA AUSENTE** para os quatro estados. |
+
+As diferenças residuais incluem o aviso e os créditos da maquete, o maior contraste do texto editorial, a altura mínima compartilhada da área principal e a área maior do controle real de reação. Os recados, corpos das citações e iniciais da fixture são os mesmos nos dois lados. As comparações medem a largura das colunas, o alinhamento do primeiro cartão, a fonte da citação e o overflow. A aprovação visual cabe aos noivos.
+
+[ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4b-mural-v1/HANDOFF-025A-4B-Mural.zip). PNGs e manifestos da base e do HEAD em 320×780, 390×844, 768×1024 e 1440×900. Para reproduzir, execute `node scripts/demo/compare-ux-025a-mural.ts <diretório-do-protótipo> depois`. As capturas e os testes usam um D1/R2 isolado da demonstração persistente.

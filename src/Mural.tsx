@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { MURAL_API, type MuralPage, type MuralReaction } from '../shared/messages'
 import { MuralEntries } from './MuralEntries'
+import { SiteLink } from './SiteLayout'
 import { invitationFetch } from './rsvp/client'
 
 function readPageLocation() {
@@ -35,10 +36,17 @@ export function Mural() {
     }
   }
 
-  return <section className="content-panel gift-form" aria-labelledby="mural-title">
-    <h2 id="mural-title" ref={title} tabIndex={-1}>Mural de votos</h2>
-    <p>Cada curtida representa um convite, compartilhado pelo grupo.</p>
+  return <section className="photo-journey mural-page" aria-labelledby="mural-title" aria-describedby="mural-reaction-scope">
+    <header className="photo-journey-heading">
+      <span className="photo-journey-eyebrow">Luzia &amp; Marcio</span>
+      <h1 id="mural-title" ref={title} tabIndex={-1}>Mural de carinho</h1>
+      <p>Palavras dos convidados que autorizaram sua publicação e foram aprovadas pelos noivos.</p>
+    </header>
+    <p className="sr-only" id="mural-reaction-scope">Cada curtida representa um convite, compartilhado pelo grupo.</p>
     <MuralPageContent key={current.cursor ?? ''} cursor={current.cursor} previous={current.previous} navigate={navigate} />
+    <div className="mural-call-to-action">
+      <SiteLink href="/presentes" className="photo-journey-button photo-journey-primary">Deixar um recado</SiteLink>
+    </div>
   </section>
 }
 
@@ -110,20 +118,20 @@ function MuralPageContent({ cursor, previous, navigate }: {
 
   return <>
     {failed ? <div><p role="alert">O mural está indisponível no momento.</p>
-      <button className="rsvp-button" onClick={() => { setFailed(false); reload(value => value + 1) }}>Tentar novamente</button></div>
+      <button className="photo-journey-button" onClick={() => { setFailed(false); reload(value => value + 1) }}>Tentar novamente</button></div>
       : !list ? <p role="status">Carregando mural…</p>
         : !list.items.length ? <p>Ainda não há recados publicados.</p>
-          : <MuralEntries items={list.items} layout={list.layout} actions={item =>
+          : <MuralEntries items={list.items} layout={list.layout} editorialCards actions={item =>
             <button type="button" aria-pressed={item.likedByInvitation} aria-disabled={pending.has(item.id)}
               aria-label={item.likedByInvitation ? 'Desfazer curtida' : 'Curtir recado'}
               onClick={() => void change(item.id, item.likedByInvitation)}>
               <span aria-hidden="true">{item.likedByInvitation ? '♥' : '♡'}</span>
             </button>} />}
     {reactionError && <p role="alert">{reactionError}</p>}
-    {(cursor !== null || list?.nextCursor) && <nav className="gift-pagination" aria-label="Paginação do mural">
-      {previous && <a className="rsvp-button" href={previous} onClick={event => navigate(event, true)}>Anterior no mural</a>}
-      {cursor !== null && (!previous || failed) && <a className="rsvp-button" href="/mural">Início do mural</a>}
-      {list?.nextCursor && <a className="rsvp-button" href={nextPageUrl(list.nextCursor)}
+    {(cursor !== null || list?.nextCursor) && <nav className="mural-pagination" aria-label="Paginação do mural">
+      {previous && <a className="photo-journey-button" href={previous} onClick={event => navigate(event, true)}>Anterior no mural</a>}
+      {cursor !== null && (!previous || failed) && <a className="photo-journey-button" href="/mural">Início do mural</a>}
+      {list?.nextCursor && <a className="photo-journey-button photo-journey-primary" href={nextPageUrl(list.nextCursor)}
         onClick={event => navigate(event, false)}>Próxima no mural</a>}
     </nav>}
   </>

@@ -1,8 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { GIFT_AI_API, MURAL_API, muralLabels } from '../shared/messages'
-import { fixture } from './rsvp-fixtures'
+import { databaseRuntime, fixture, openFixture } from './rsvp-fixtures'
 import { giftFixture } from './gift-fixtures'
-import { openFixture } from './rsvp-fixtures'
 
 test('reviews or discards suggestions, falls back to writing, and explicitly submits the edited text', async ({ page, hasTouch }) => {
   const activate = (target: Locator) => hasTouch ? target.tap() : target.click()
@@ -51,10 +50,10 @@ test('reviews or discards suggestions, falls back to writing, and explicitly sub
   const receipt = await page.getByLabel('comprovante privado', { exact: true }).inputValue()
   expect(receipt.length).toBe(64)
   expect(page.url().includes(receipt)).toBe(false)
-  await expect(page.getByRole('region', { name: 'Mural de votos' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Mural de carinho' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Ir ao mural de votos' })).toHaveCount(0)
   await page.goto('/mural')
-  const mural = page.getByRole('region', { name: 'Mural de votos' })
+  const mural = page.getByRole('region', { name: 'Mural de carinho' })
   await expect(mural.getByText('Votos fictícios revisados e enviados explicitamente.')).toHaveCount(0)
   await expect(page.getByLabel('Mensagem de votos (opcional)')).toHaveCount(0)
   await page.goto('/privacidade')
@@ -65,18 +64,21 @@ test('reviews or discards suggestions, falls back to writing, and explicitly sub
   await expect(page.getByLabel('Comprovante privado', { exact: true })).toHaveValue('')
 })
 
-test('returns to the private wall and supports hearts, retry and the three layouts', async ({ page, hasTouch }, info) => {
+test('returns to the private wall and supports hearts, retry and the three layouts', async ({ browser, page, hasTouch }, info) => {
   await page.setViewportSize({ width: 320, height: 760 })
   await page.goto('/mural')
   await expect(page).toHaveURL(/\/convite\?destino=%2Fmural$/)
   const group = fixture('mural-' + info.project.name)
   await page.goto('/convite#' + group.token)
   await expect(page).toHaveURL(/\/mural$/)
-  const region = page.getByRole('region', { name: 'Mural de votos' })
+  const region = page.getByRole('region', { name: 'Mural de carinho' })
   const list = region.getByRole('list', { name: 'Recados publicados' })
   await expect(list).toHaveAttribute('data-layout', 'CARDS')
   await expect(list.getByText('Recado fictício <b>em texto</b>.', { exact: true })).toBeVisible()
   await expect(list.locator('blockquote b')).toHaveCount(0)
+  await expect(list.locator('figcaption')).toContainText('Inicial do remetente P.')
+  await expect(list).not.toContainText('Pessoa fictícia')
+  await expect(region.getByRole('link', { name: 'Deixar um recado' })).toHaveAttribute('href', '/presentes')
   const heart = list.getByRole('button', { name: 'Curtir recado' })
   if (hasTouch) await heart.tap()
   else { await heart.focus(); await page.keyboard.press('Enter') }
@@ -91,7 +93,18 @@ test('returns to the private wall and supports hearts, retry and the three layou
   await expect(region.getByRole('alert')).toContainText('atualizar a curtida')
   await expect(undo).toHaveAttribute('aria-pressed', 'true')
   await page.unroute('**' + MURAL_API + '/*/like', failure)
-  await undo.click()
+  const peer = await browser.newContext()
+  try {
+    const otherTab = await peer.newPage()
+    const origin = new URL(page.url()).origin
+    await otherTab.goto(origin + '/convite?destino=%2Fmural#' + group.token)
+    await expect(otherTab).toHaveURL(origin + '/mural')
+    const sharedHeart = otherTab.getByRole('button', { name: 'Desfazer curtida' })
+    await expect(sharedHeart).toHaveAttribute('aria-pressed', 'true')
+    await sharedHeart.click()
+    await expect(otherTab.getByRole('button', { name: 'Curtir recado' })).toHaveAttribute('aria-pressed', 'false')
+  } finally { await peer.close() }
+  await page.reload()
   await expect(heart).toHaveAttribute('aria-pressed', 'false')
 
   for (const layout of Object.keys(muralLabels)) {
@@ -110,6 +123,17 @@ test('returns to the private wall and supports hearts, retry and the three layou
   await page.unroute('**' + MURAL_API, failure)
   await region.getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(list).toBeVisible()
+
+  const runtime = databaseRuntime()
+  try {
+    const db = await runtime.getD1Database('DB')
+    await db.prepare("UPDATE invitations SET state='REVOKED' WHERE id=?").bind(group.invitationId).run()
+  } finally { await runtime.dispose() }
+  await page.bringToFront()
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow')))
+  await expect(list).toHaveCount(0)
+  await page.reload()
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fmural$/)
 })
 
 test('follows cursor links and preserves navigation on reload, back and forward', async ({ page, hasTouch }) => {
@@ -119,9 +143,11 @@ test('follows cursor links and preserves navigation on reload, back and forward'
   const list = page.getByRole('list', { name: 'Recados publicados' })
   const next = page.getByRole('link', { name: 'Próxima no mural' })
   const previous = page.getByRole('link', { name: 'Anterior no mural' })
+  const title = page.getByRole('heading', { name: 'Mural de carinho', level: 1 })
   await expect(list.getByRole('listitem')).toHaveCount(24)
   await activate(next)
   await expect(page).toHaveURL(/\/mural\?cursor=[\w-]+$/)
+  await expect(title).toBeFocused()
   const continuation = page.url()
   const checkSecond = async () => {
     await expect(list.getByRole('listitem')).toHaveCount(2)
@@ -134,9 +160,11 @@ test('follows cursor links and preserves navigation on reload, back and forward'
   await checkSecond()
   await activate(previous)
   await expect(page).toHaveURL(/\/mural$/)
+  await expect(title).toBeFocused()
   await expect(list.getByRole('listitem')).toHaveCount(24)
   await page.goForward()
   await expect(page).toHaveURL(continuation)
+  await expect(title).toBeFocused()
   await checkSecond()
   await page.goBack()
   await expect(page).toHaveURL(/\/mural$/)

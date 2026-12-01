@@ -4,14 +4,19 @@ import './mural.css'
 
 type Entry = Omit<MuralEntry, 'likedByInvitation'>
 
-export function MuralEntries<T extends Entry>({ items, layout, actions }: {
-  items: T[]; layout: MuralLayout; actions?: (item: T) => ReactNode
+export function MuralEntries<T extends Entry>({ items, layout, actions, editorialCards = false }: {
+  items: T[]; layout: MuralLayout; actions?: (item: T) => ReactNode; editorialCards?: boolean
 }) {
-  return <ul className="mural-entries" data-layout={layout} aria-label="Recados publicados">
+  const editorial = editorialCards && layout === 'CARDS'
+  return <ul className="mural-entries" data-layout={layout} data-editorial-cards={editorial || undefined} aria-label="Recados publicados">
     {items.map(item => <li key={item.id} className="mural-entry">
+      {editorial && <div className="photo-journey-eyebrow">Com carinho</div>}
       <figure>
         <blockquote>{item.body}</blockquote>
-        <figcaption>Inicial do remetente {item.author}</figcaption>
+        <figcaption>
+          {editorial && <span aria-hidden="true">— </span>}
+          <span className={editorial ? 'sr-only' : undefined}>Inicial do remetente </span>{item.author}
+        </figcaption>
       </figure>
       <div className="mural-reaction">
         {actions?.(item)}
