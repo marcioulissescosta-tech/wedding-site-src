@@ -53,3 +53,54 @@
 .mural-reaction button[aria-pressed="true"] { background: #793827; color: #fffaf3; }
 .mural-reaction button:focus-visible { outline: 3px solid #39291f; outline-offset: 2px; }
 .mural-reaction button[aria-disabled="true"] { cursor: progress; }
+
+.mural-pagination, .mural-call-to-action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-block-start: 30px;
+}
+
+.mural-entries[data-editorial-cards] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin: 0;
+}
+
+[data-editorial-cards] .mural-entry {
+  padding: 26px;
+  border: 1px solid #e5e4dc;
+  border-radius: 0;
+  background: #fff;
+  color: #31342f;
+}
+
+[data-editorial-cards] .mural-entry blockquote {
+  margin: 10px 0;
+  font: italic 21px / 1.5 Georgia, serif;
+}
+
+[data-editorial-cards] blockquote::before { content: '“' / ''; }
+[data-editorial-cards] blockquote::after { content: '”' / ''; }
+[data-editorial-cards] figcaption { margin-block: 1em; color: #61665a; font-size: inherit; }
+[data-editorial-cards] .mural-reaction { margin: 0; gap: 4px; font-size: smaller; }
+[data-editorial-cards] .mural-reaction button {
+  margin-block: -12px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #33423c;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+[data-editorial-cards] .mural-reaction button[aria-pressed="true"] { background: #f0f4ee; color: #33423c; }
+[data-editorial-cards] .mural-reaction button[aria-disabled="true"] { cursor: progress; }
+
+@media (max-width: 980px) {
+  .mural-entries[data-editorial-cards] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .mural-entries[data-editorial-cards] { grid-template-columns: minmax(0, 1fr); }
+}

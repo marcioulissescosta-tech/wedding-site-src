@@ -222,7 +222,7 @@ export const pages = {
   '/galeria': GalleryPage,
   '/enviar-fotos': SendPhotosPage,
   '/presentes': GiftsPage,
-  '/mural': () => <Page title="Mural"><Mural /></Page>,
+  '/mural': Mural,
   '/privacidade': PrivacyPage,
   '/convite': InvitationPage,
   '/rsvp': () => <div className="site-container invitation-journey">

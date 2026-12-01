@@ -250,7 +250,7 @@ export async function smoke(root: string, headed: boolean) {
       await page.getByLabel('Código do convite').fill(` ${links[0].shortCode.replace('-', '').toLowerCase()} `)
       await page.getByRole('button', { name: 'Acessar convite' }).click()
       await expect(page).toHaveURL(origin + '/mural')
-      await expect(page.getByRole('heading', { name: 'Mural de votos' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Mural de carinho', level: 1 })).toBeVisible()
       await expect(page.getByRole('contentinfo').getByRole('timer')).toBeVisible()
       assert.equal(new URL(page.url()).hash, '')
       const otherTab = await page.context().newPage()
