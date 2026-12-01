@@ -167,10 +167,6 @@
   .rsvp-secondary { @apply mt-3 border border-accent bg-panel text-accent hover:bg-sage; }
 
   .gift-stack { @apply grid min-w-0 gap-5; overflow-wrap: anywhere; }
-  .gift-grid { @apply grid gap-4 sm:grid-cols-2; }
-  .gift-grid > li { @apply min-w-0; }
-  .gift-grid button { @apply mt-4; }
-  .gift-photo { @apply mb-4 aspect-[4/3] w-full rounded-sm bg-sage object-cover; }
   .gift-form { @apply mt-3 grid min-w-0 gap-2; }
   .gift-form legend, .gift-field label { @apply font-semibold text-ink; }
   .gift-choice { @apply flex min-h-11 items-center gap-2; }

@@ -6,6 +6,7 @@ import { invitationContext, invitationFetch } from '../rsvp/client'
 import { giftChallenge } from './challenge'
 import { fetchGift } from './client'
 import { MessageComposer } from './Messages'
+import './editorial.css'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messages: Record<string, string> = {
@@ -50,10 +51,10 @@ function PixInstructions({ pix }: { pix: PixPublic | null }) {
     if (!payload || !code.current) return
     void QRCode.toCanvas(code.current, payload, { width: 240, margin: 4, errorCorrectionLevel: 'M' }).catch(() => setQrFailed(true))
   }, [payload])
-  if (!pix) return <section className="content-panel"><h2>Pix indisponível para este presente</h2></section>
+  if (!pix) return <section className="gift-payment"><h3>Pix indisponível para este presente</h3></section>
   const simulation = pix.kind === 'SIMULATION'
-  return <section className="content-panel" aria-labelledby="gift-pix-instructions">
-    <h2 id="gift-pix-instructions">{simulation ? 'Simulação de Pix' : 'Instruções de Pix'}</h2>
+  return <section className="gift-payment" aria-labelledby="gift-pix-instructions">
+    <h3 id="gift-pix-instructions">{simulation ? 'Simulação de Pix' : 'Instruções de Pix'}</h3>
     {simulation && <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>}
     <p>Recebedor cadastrado {pix.receiver} · {currency.format(pix.cents / 100)}</p>
     {simulation ? <p>O QR contém apenas texto de demonstração.</p>
@@ -64,7 +65,7 @@ function PixInstructions({ pix }: { pix: PixPublic | null }) {
   </section>
 }
 
-function Declaration({ giftId, protection }: { giftId: string; protection: GiftProtection }) {
+function Declaration({ giftId, protection, onClose }: { giftId: string; protection: GiftProtection; onClose: () => void }) {
   const context = invitationContext()
   const [mode, setMode] = useState<'invited' | 'free'>(context ? 'invited' : 'free')
   const [people, setPeople] = useState<Sender[]>()
@@ -123,8 +124,8 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
     })
   }
 
-  return <section className="content-panel" aria-labelledby="gift-declare">
-    <h2 id="gift-declare">Recado para os Noivos</h2>
+  return <section className="gift-declaration" aria-labelledby="gift-declare">
+    <h3 id="gift-declare">Recado para os Noivos</h3>
     <p>Identifique-se para registrar sua declaração de presente e, se quiser, deixe uma mensagem de votos. A declaração não confirma o recebimento do Pix.</p>
     {protection.mode === 'disabled' && <p role="status">O registro de contribuições está temporariamente indisponível.</p>}
     {error && <p role="alert" className="rsvp-message">{error}</p>}
@@ -163,8 +164,11 @@ function Declaration({ giftId, protection }: { giftId: string; protection: GiftP
           <input id="gift-name" value={name} maxLength={120} required onChange={event => setName(event.target.value)} /></div>}
         {(mode === 'free' || !!people?.length) && <>
           <MessageComposer value={message} onChange={setMessage} giftId={giftId} protection={protection} setGenerating={setGenerating} />
-          <button className="rsvp-button" disabled={generating}>Registrar declaração</button>
         </>}
+        <div className="gift-dialog-actions">
+          <button className="photo-journey-button" type="button" onClick={onClose}>Cancelar</button>
+          {(mode === 'free' || !!people?.length) && <button className="rsvp-button" disabled={generating}>Registrar declaração</button>}
+        </div>
       </fieldset>
     </form>}
     <div ref={captcha} />
@@ -189,15 +193,23 @@ function GiftPhoto({ id, alt }: { id: string; alt: string }) {
   return source && <img className="gift-photo" src={source} alt={alt} />
 }
 
+function GiftImage({ gift }: { gift: Gift }) {
+  return <div className="gift-image">
+    {gift.mediaId ? <GiftPhoto key={gift.mediaId} id={gift.mediaId} alt={gift.alt ?? ''} /> : <span aria-hidden="true">🎁</span>}
+  </div>
+}
+
 function GiftCatalog() {
   const [items, setItems] = useState<Gift[]>()
   const [more, setMore] = useState(false)
-  const [selected, select] = useState('')
+  const [selected, select] = useState<Gift>()
   const [detail, setDetail] = useState<GiftDetail>()
   const [offset, setOffset] = useState(0)
   const [error, setError] = useState('')
+  const [detailError, setDetailError] = useState('')
   const [protection, setProtection] = useState<GiftProtection>({ mode: 'disabled' })
-  const focus = useRef<HTMLHeadingElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let active = true
     void fetchGift<{ items: Gift[]; hasMore: boolean }>(`${GIFTS_API}/catalog?offset=${offset}`).then(result => {
@@ -208,41 +220,57 @@ function GiftCatalog() {
   useEffect(() => {
     let active = true
     if (selected) {
-      void fetchGift<GiftDetail>(`${GIFTS_API}/${selected}`).then(gift => { if (active) setDetail(gift) }, failure => { if (active) setError(errorMessage(failure)) })
+      dialog.current?.showModal()
+      void fetchGift<GiftDetail>(`${GIFTS_API}/${selected.id}`).then(gift => { if (active) setDetail(gift) }, failure => { if (active) setDetailError(errorMessage(failure)) })
       void fetchGift<GiftProtection>(`${GIFTS_API}/protection`).then(config => { if (active) setProtection(config) }, () => undefined)
     }
     return () => { active = false }
   }, [selected])
-  useEffect(() => { if (detail) focus.current?.focus() }, [detail])
-  if (selected) return <div className="gift-stack">
-    <button className="rsvp-button rsvp-secondary" onClick={() => { select(''); setDetail(undefined); setError('') }}>Voltar ao catálogo</button>
-    {error && <p role="alert">{error}</p>}
-    {!detail && !error && <p role="status">Carregando presente…</p>}
-    {detail && <>
-      <section className="content-panel">
-        <h2 tabIndex={-1} ref={focus}>{detail.title}</h2>
-        <p>{detail.description}</p><p>Valor do presente {currency.format(detail.suggestedCents / 100)}</p>
-      </section>
-      <Declaration key={detail.id} giftId={detail.id} protection={protection} />
-      <PixInstructions key={detail.id} pix={detail.pix} />
-    </>}
-  </div>
-  return <div className="gift-stack">
+  function closeDetail() {
+    dialog.current?.close()
+  }
+
+  return <div className="editorial-gifts">
     {error && <p role="alert">{error}</p>}
     {!items && !error && <p role="status">Carregando catálogo…</p>}
     {items?.length === 0 && <section className="content-panel"><h2>Em preparação</h2><p>Ainda não há presentes publicados.</p></section>}
-    {items && items.length > 0 && <ul className="gift-grid">{items.map(gift => <li className="content-panel" key={gift.id}>
-      {gift.mediaId && <GiftPhoto key={gift.mediaId} id={gift.mediaId} alt={gift.alt ?? ''} />}
-      <h2>{gift.title}</h2><p>{gift.description}</p><p>Valor do presente {currency.format(gift.suggestedCents / 100)}</p>
-      <button className="rsvp-button" onClick={() => { setError(''); setDetail(undefined); select(gift.id) }} aria-label={`Ver presente ${gift.title}`}>Ver presente</button>
+    {items && items.length > 0 && <ul className="gift-grid">{items.map(gift => <li className="gift-card" key={gift.id}>
+      <GiftImage gift={gift} />
+      <h2>{gift.title}</h2><p>Valor simbólico: {currency.format(gift.suggestedCents / 100)}</p>
+      <button className="photo-journey-button photo-journey-primary" onClick={event => {
+        trigger.current = event.currentTarget
+        setDetailError('')
+        setDetail(undefined)
+        setProtection({ mode: 'disabled' })
+        select(gift)
+      }} aria-label={`Ver presente ${gift.title}`} aria-haspopup="dialog">Ver presente</button>
     </li>)}</ul>}
     {(offset > 0 || more) && <div className="gift-pagination">
       <button className="rsvp-button" disabled={!offset} onClick={() => { setItems(undefined); setError(''); setOffset(offset - 24) }}>Anterior</button>
       <button className="rsvp-button" disabled={!more || offset + 24 > 10000} onClick={() => { setItems(undefined); setError(''); setOffset(offset + 24) }}>Próxima</button>
     </div>}
+    {items && items.length > 0 && <p className="gift-catalog-notice">Registrar um recado ou uma contribuição não confirma pagamento Pix. Os dados reais de pagamento deverão ser apresentados e conferidos no aplicativo bancário.</p>}
+    {selected && <dialog className="gift-dialog" ref={dialog} aria-labelledby="gift-detail-title" onClose={() => {
+      select(undefined)
+      trigger.current?.focus({ preventScroll: true })
+    }}>
+      <header className="gift-dialog-head">
+        <h2 id="gift-detail-title">{detail?.title ?? selected.title}</h2>
+        <button className="gift-dialog-close" type="button" autoFocus onClick={closeDetail} aria-label="Fechar">×</button>
+      </header>
+      {detailError && <p role="alert">{detailError}</p>}
+      {!detail && !detailError && <p role="status">Carregando presente…</p>}
+      {detail && <>
+        <GiftImage gift={detail} />
+        <p><strong>Valor simbólico:</strong> {currency.format(detail.suggestedCents / 100)}</p>
+        <p>{detail.description}</p>
+        <PixInstructions key={detail.id} pix={detail.pix} />
+        <Declaration key={detail.id} giftId={detail.id} protection={protection} onClose={closeDetail} />
+      </>}
+    </dialog>}
   </div>
 }
 
 export function GiftsPanel() {
-  return <div className="gift-stack"><GiftCatalog /></div>
+  return <GiftCatalog />
 }
