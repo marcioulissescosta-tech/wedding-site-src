@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventExtras } from './EventExtras'
 import { RsvpPanel } from './rsvp/RsvpPanel'
@@ -12,48 +12,66 @@ import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
 import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
 import './photo-journey.css'
+import './home.css'
 import { HomeArtwork } from './HomeArtwork'
 
 const highlights = [
-  { href: '/historia', description: 'O espaço dedicado à história de Luzia e Marcio.' },
-  { href: '/evento', description: 'A celebração, hospedagem, transporte e perguntas frequentes.' },
-  { href: '/presentes', description: 'Informações sobre a lista simbólica.' },
-  { href: '/mural', description: 'Recados publicados para os noivos.' },
-  { href: '/galeria', description: 'As fotografias aprovadas do evento.' },
-  { href: '/convite', description: 'Use o código ou o link para consultar seu grupo e responder.' },
+  { href: '/historia', title: 'Nossa história', label: 'Conheça', description: 'De onde viemos e para onde vamos.' },
+  { href: '/evento', title: 'O evento', label: 'Planeje', description: 'Cerimônia, recepção e hospedagem.' },
+  { href: '/galeria', title: 'Nosso álbum', label: 'Recorde', description: 'As fotos e memórias desse dia.' },
 ] as const
 
 export function HomePage() {
   const { home } = useSiteContent()
+  const welcome = home?.welcome || 'Que alegria ter você aqui!'
+  const welcomeTitle = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    const heading = welcomeTitle.current
+    if (!heading) return
+    const text = document.createRange()
+    text.selectNodeContents(heading)
+    const fitWelcome = () => {
+      // Keep the prototype's natural wrapping unless the published title would leave the viewport.
+      heading.removeAttribute('data-wrap-long-word')
+      const width = document.documentElement.clientWidth
+      const right = heading.getBoundingClientRect().left + heading.scrollWidth
+      heading.toggleAttribute('data-wrap-long-word', text.getBoundingClientRect().left < 0 || right > width)
+    }
+    fitWelcome()
+    const observer = new ResizeObserver(fitWelcome)
+    observer.observe(heading)
+    return () => observer.disconnect()
+  }, [welcome])
   return (
     <>
-      <section className="site-container hero" aria-labelledby="nomes">
-        <div className="hero-copy">
-          <p className="eyebrow editorial-text">{home?.headline || 'Nosso casamento'}</p>
-          <h1 id="nomes" aria-label="Luzia e Marcio">
-            <span>Luzia</span>
-            <span><em>&amp;</em> Marcio</span>
-          </h1>
-          <p className="hero-welcome editorial-text">{home?.welcome || 'Que alegria ter você aqui!'}</p>
-          <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
-          <SiteLink href="/evento" className="button-primary">Informações do evento</SiteLink>
-        </div>
+      <section className="home-hero" aria-labelledby="nomes">
         <HomeArtwork hero={home?.hero} />
-      </section>
-      <section className="home-overview" aria-labelledby="explorar">
-        <div className="site-container">
-          <h2 id="explorar">Explore o site</h2>
-          <ul className="overview-grid">
-            {highlights.map(({ href, description }) => (
-              <li key={href}>
-                <SiteLink href={href} className="overview-link">
-                  <strong>{publicRoutes[href]}</strong>
-                  <span>{description}</span>
-                </SiteLink>
-              </li>
-            ))}
-          </ul>
+        <div className="hero-copy">
+          <p className="home-eyebrow editorial-text">{home?.headline || 'Nosso casamento'}</p>
+          <h1 id="nomes" aria-label="Luzia e Marcio">Luzia <em>&amp;</em><br />Marcio</h1>
+          <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
+          <div className="home-hero-actions">
+            <SiteLink href="/convite">Abrir meu convite</SiteLink>
+            <SiteLink href="/evento">Conhecer o evento</SiteLink>
+          </div>
         </div>
+      </section>
+      <section className="home-overview" aria-labelledby="boas-vindas">
+        <div className="home-welcome">
+          <span className="home-eyebrow">Com carinho</span>
+          <h2 id="boas-vindas" ref={welcomeTitle}>{welcome}</h2>
+        </div>
+        <ul className="overview-grid">
+          {highlights.map(({ href, title, label, description }, index) => (
+            <li key={href}>
+              <SiteLink href={href} className="overview-link">
+                <span aria-hidden="true">{String(index + 1).padStart(2, '0')} / {label}</span>
+                <strong>{title}</strong>
+                <small>{description}</small>
+              </SiteLink>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   )

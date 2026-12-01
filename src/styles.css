@@ -91,60 +91,11 @@
     @apply mt-2 w-fit border border-accent px-3 font-semibold text-accent lg:mt-0 lg:ml-2;
   }
 
-  .hero {
-    @apply grid items-center gap-11 pt-12 pb-14 md:grid-cols-[1fr_0.9fr] md:gap-12 md:py-18 lg:gap-20 lg:py-20;
-  }
-
-  .hero-copy { @apply min-w-0; }
-
   .eyebrow {
     @apply mb-5 text-sm font-semibold text-accent uppercase;
     letter-spacing: 0.2em;
   }
 
-  .hero h1 {
-    font-size: clamp(3.1rem, 8.6vw + 0.5rem, 7.4rem);
-    line-height: 0.98;
-    letter-spacing: -0.065em;
-  }
-
-  .hero h1 span { @apply block; }
-  .hero h1 em { @apply font-normal text-accent; }
-  .hero-welcome { @apply mt-7 text-xl text-ink sm:mt-8 sm:text-2xl; }
-  .hero-note { @apply mt-1 text-sm text-muted; }
-
-  .button-primary {
-    @apply mt-6 inline-flex min-h-12 items-center justify-center rounded-sm bg-accent px-5 py-3 text-center text-sm font-semibold text-panel hover:bg-ink;
-  }
-
-  .hero-art {
-    @apply relative mx-auto w-full max-w-[28rem] p-2.5;
-  }
-
-  .hero-art::before {
-    @apply pointer-events-none absolute inset-0 border border-line;
-    content: '';
-    border-radius: 50% 50% 2px 2px / 36% 36% 2px 2px;
-  }
-
-  .hero-art img {
-    @apply aspect-[4/4.6] h-auto w-full bg-sage object-cover;
-    border-radius: 50% 50% 1px 1px / 35% 35% 1px 1px;
-  }
-  .hero-art img.home-photo { object-position: center 44%; }
-
-  .home-overview { @apply border-y border-line bg-sage py-12 sm:py-16; }
-  .home-overview h2 { @apply mb-6 text-3xl sm:text-4xl; }
-  .overview-grid { @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3; }
-  .overview-grid li { @apply min-w-0; }
-
-  .overview-link {
-    @apply flex h-full flex-col gap-1 rounded-sm border border-line bg-panel px-5 py-4;
-  }
-
-  .overview-link strong { @apply font-serif text-xl font-normal text-ink; }
-  .overview-link span { @apply text-sm leading-relaxed; }
-  .overview-link:hover strong { @apply underline underline-offset-4; }
 
   .inner-page { @apply max-w-4xl pt-12 pb-18 sm:pt-16 sm:pb-24; }
   .page-heading { @apply mb-8 border-b border-line pb-7 sm:mb-10 sm:pb-9; }
