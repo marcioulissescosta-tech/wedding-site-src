@@ -69,22 +69,14 @@ function SiteHeader({ current, invitation, editorial }: { current: PublicPath | 
   )
 }
 
-function SiteFooter({ current, invitation, editorial }: { current: PublicPath | undefined; invitation: boolean; editorial: boolean }) {
-  if (invitation || editorial || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
-    <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
-    {current === '/' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>}
-    {current === '/historia' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios.</p>}
-    <EventCountdown />
-  </footer>
+function SiteFooter() {
   return (
-    <footer className="site-footer">
-      <div className="site-container footer-inner">
-        <p className="wordmark">Luzia <span>&amp;</span> Marcio</p>
-        <EventCountdown />
-        <SiteLink href="/privacidade" aria-current={current === '/privacidade' ? 'page' : undefined}>
-          Privacidade
-        </SiteLink>
-      </div>
+    <footer className="site-public-footer">
+      <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
+      {import.meta.env.MODE === 'demo-local' && (
+        <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>
+      )}
+      <EventCountdown />
     </footer>
   )
 }
@@ -104,7 +96,7 @@ export function SiteLayout({ current, children }: { current: PublicPath | undefi
       {topNotice && demo}
       <SiteHeader current={current} invitation={invitation} editorial={editorial} />
       <main id="conteudo" tabIndex={-1}>{!topNotice && demo}{children}</main>
-      <SiteFooter current={current} invitation={invitation} editorial={editorial} />
+      <SiteFooter />
     </div>
   )
 }
