@@ -179,3 +179,15 @@ Base `5330bfab0c8d19835a3ce545e279c840705b8e29` (PR #36). [Contrato de tela](han
 Os comprovantes têm entrada mascarada e os endpoints preservam a validação, as proteções e o comportamento anônimo. Os campos usam fonte de 16 px para evitar ampliação involuntária de entrada no iOS. A referência tem aviso de maquete e data ilustrativa no rodapé. Os textos do cartão real preservam a política vigente de encerramento e retenção. O aviso definitivo, o atendimento a terceiros e a revisão jurídica continuam pendentes.
 
 [ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4c-privacy-v1/HANDOFF-025A-4C-Privacidade.zip). PNGs e manifestos da base e do HEAD em 320×780, 390×844, 768×1024 e 1440×900. Reproduza com `node scripts/demo/compare-ux-025a-privacy.ts <diretório-do-protótipo> depois`. O comparador usa D1/R2 separados da demonstração persistente e mascara as entradas preenchidas nas capturas.
+
+## Correção transversal pós-HANDOFF-025A.4C — Cabeçalho e rodapé públicos (01/12/2026)
+
+**Motivação:** na Home os links do cabeçalho apresentavam peso maior que nas demais telas; o rodapé usava duas estruturas/classes diferentes, com texto da demonstração local aparecendo apenas em Home e Nossa história.
+
+**Implementação proposta em PR separado:** uniformização do peso `600` dos links de navegação em Home, páginas editoriais e Meu Convite/RSVP; um componente de rodapé público com a mesma identidade visual, link de privacidade/retirada e contador condicionado a sessão autorizado, preservando aviso de demonstração em todas as páginas apenas no modo local.
+
+**Escopo e exceções:** manter links de navegação e atalhos contextualizados por jornada, menu móvel, estados `aria-current`, foco e controle de sessão. Igualdade exigida para tipografia do menu, identidade visual e composição do rodapé — não forçar que páginas com permissões diferentes exponham as mesmas ações ou informações. Não altera o aviso de privacidade, endpoints, Pix nem RSVP.
+
+**Correção no PR #38.** Home, Convite/RSVP e páginas editoriais passaram a usar o mesmo componente, as mesmas regras de tamanho e peso e o mesmo rodapé. As variações por rota ficam no indicador de página atual e na autorização do conteúdo. A faixa de 761–800 px tem espaçamento mais compacto para manter a navegação desktop dentro da viewport no WebKit. O teste da moldura foi incluído nos projetos Playwright.
+
+**Evidências.** [ZIP do HEAD do PR #38](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/ux-002d-public-shell-v1/PR-38-moldura-publica.zip). As pranchas confrontam as dez rotas em 320×780, 390×844, 768×1024 e 1440×900, com menu aberto em mobile e rodapés com e sem convite. Reproduza com `node scripts/demo/compare-public-shell.ts`. **PENDING-REVIEW** para homologação visual.

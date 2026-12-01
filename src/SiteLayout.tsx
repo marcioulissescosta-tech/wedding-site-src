@@ -1,18 +1,17 @@
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import { primaryLinks, publicRoutes, type PublicPath } from '../shared/publicRoutes'
+import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { EventCountdown } from './EventCountdown'
+import './site-shell.css'
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
-const invitationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/privacidade'] as const
-const homeLinks = [...invitationLinks, '/convite'] as const
+const navigationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/privacidade', '/convite'] as const
 
 export function SiteLink(props: SiteLinkProps) {
   // Explicit tabindex keeps native links in WebKit's default keyboard navigation.
   return <a tabIndex={0} {...props} />
 }
 
-function SiteHeader({ current, invitation, editorial }: { current: PublicPath | undefined; invitation: boolean; editorial: boolean }) {
-  const themed = invitation || editorial
+function SiteHeader({ current }: { current: PublicPath | undefined }) {
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
 
@@ -44,11 +43,11 @@ function SiteHeader({ current, invitation, editorial }: { current: PublicPath | 
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {themed && <span aria-hidden="true">☰</span>} Menu {!themed && <span className="menu-glyph" aria-hidden="true" />}
+          <span aria-hidden="true">☰</span> Menu
         </button>
         <nav id="site-navigation" className="site-nav" data-open={open} aria-label="Principal">
           <ul>
-            {(current === '/' ? homeLinks : themed ? invitationLinks : primaryLinks).map((href) => (
+            {navigationLinks.map((href) => (
               <li key={href}>
                 <SiteLink
                   href={href}
@@ -62,29 +61,20 @@ function SiteHeader({ current, invitation, editorial }: { current: PublicPath | 
             ))}
           </ul>
         </nav>
-        {themed && <SiteLink href="/convite" className={invitation ? 'invitation-shortcut' : 'photo-journey-shortcut'} aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>}
-        {current === '/' && <SiteLink href="/convite" className="home-invitation-shortcut">Meu Convite</SiteLink>}
+        <SiteLink href="/convite" className="site-invitation-shortcut" aria-current={current === '/convite' ? 'page' : undefined}>Meu Convite</SiteLink>
       </div>
     </header>
   )
 }
 
-function SiteFooter({ current, invitation, editorial }: { current: PublicPath | undefined; invitation: boolean; editorial: boolean }) {
-  if (invitation || editorial || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
-    <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
-    {current === '/' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>}
-    {current === '/historia' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios.</p>}
-    <EventCountdown />
-  </footer>
+function SiteFooter() {
   return (
-    <footer className="site-footer">
-      <div className="site-container footer-inner">
-        <p className="wordmark">Luzia <span>&amp;</span> Marcio</p>
-        <EventCountdown />
-        <SiteLink href="/privacidade" aria-current={current === '/privacidade' ? 'page' : undefined}>
-          Privacidade
-        </SiteLink>
-      </div>
+    <footer className="site-public-footer">
+      <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
+      {import.meta.env.MODE === 'demo-local' && (
+        <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>
+      )}
+      <EventCountdown />
     </footer>
   )
 }
@@ -94,17 +84,15 @@ export function SiteLayout({ current, children }: { current: PublicPath | undefi
   const editorial = current === '/historia' || current === '/evento' || current === '/galeria' || current === '/enviar-fotos'
     || current === '/presentes' || current === '/mural' || current === '/privacidade'
   const home = current === '/'
-  const topNotice = invitation || editorial || home
-  const demo = import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">{topNotice
-    ? 'DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS'
-    : 'DEMONSTRAÇÃO LOCAL — DADOS FICTÍCIOS'}</p>
   return (
     <div className="site-layout" data-home={home || undefined} data-invitation-journey={invitation || undefined} data-editorial-layout={editorial || undefined}>
       <a className="skip-link" href="#conteudo" tabIndex={0}>Pular para o conteúdo</a>
-      {topNotice && demo}
-      <SiteHeader current={current} invitation={invitation} editorial={editorial} />
-      <main id="conteudo" tabIndex={-1}>{!topNotice && demo}{children}</main>
-      <SiteFooter current={current} invitation={invitation} editorial={editorial} />
+      {import.meta.env.MODE === 'demo-local' && <p className="demo-notice" role="status">
+        DEMONSTRAÇÃO LOCAL · DADOS E IMAGENS FICTÍCIOS · NENHUM DADO É ENVIADO PARA SERVIÇOS EXTERNOS
+      </p>}
+      <SiteHeader current={current} />
+      <main id="conteudo" tabIndex={-1}>{children}</main>
+      <SiteFooter />
     </div>
   )
 }
