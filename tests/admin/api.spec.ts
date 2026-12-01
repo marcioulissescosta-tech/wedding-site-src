@@ -56,6 +56,13 @@ test('guards HTML, built assets, data and CSV with real signed Access assertions
 })
 
 test('lists individual participants across groups with protected search, totals and pagination', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    await seedGroup(db, 'Exportação <grupo> & síntese', {
+      guests: [{ name: 'Convidado <nominal> & síntese', type: 'REGISTERED', status: 'CONFIRMED' }],
+    })
+  } finally { await local.dispose() }
   const first = await call('/participants?limit=2')
   expect(first.status).toBe(200)
   expect(first.headers.get('cache-control')).toBe('private, no-store')
@@ -74,6 +81,14 @@ test('lists individual participants across groups with protected search, totals 
   }
   expect((await call('/participants?status=INVALID')).status).toBe(400)
   expect((await call('/participants?limit=2&limit=3')).status).toBe(400)
+  const full: AdminParticipantsPage['items'] = []
+  for (let offset = 0; offset < listing.matching; offset += 50) {
+    const page = await (await call('/participants?limit=50&offset=' + offset)).json() as AdminParticipantsPage
+    full.push(...page.items)
+  }
+  expect(new Set(full.map(row => row.invitationId)).size).toBeGreaterThan(1)
+  const logs = async () => (await (await call('/audit?source=ADMIN&limit=50')).json() as AdminAuditPage).items
+  const before = await logs()
   const exported = await call('/export-table', { method: 'POST', body: {} })
   expect(exported.status).toBe(200)
   expect(exported.headers.get('cache-control')).toBe('private, no-store')
@@ -81,6 +96,14 @@ test('lists individual participants across groups with protected search, totals 
   const html = await exported.text()
   expect([...html.matchAll(/<th scope="col">([^<]+)/g)].map(match => match[1])).toEqual([...RSVP_TABLE_COLUMNS])
   expect([...html.matchAll(/<td data-label="Nome do convidado">/g)]).toHaveLength(listing.matching)
+  const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  expect([...html.matchAll(/<td data-label="Nome do convidado">([^<]*)<\/td>\s*<td data-label="Grupo do convite">([^<]*)/g)]
+    .map(([, name, group]) => [name, group])).toEqual(full.map(row => [escape(row.name ?? 'Acompanhante sem nome'), escape(row.groupName)]))
+  expect([...html.matchAll(/<span class="status ([^"]+)">/g)].map(([, status]) => status)).toEqual(full.map(row => row.status.toLowerCase()))
+  expect(html).toContain('Convidado &lt;nominal&gt; &amp; síntese')
+  expect(html).not.toMatch(/<(?:script|a|input|form|button)\b|\/convite[#?/]/i)
+  const after = await logs()
+  expect(after.filter(entry => !before.some(old => old.id === entry.id))[0]).toMatchObject({ action: 'RSVP_EXPORT', result: 'SUCCESS' })
   expect(html).not.toContain('Código do participante')
   expect((await call('/export-table', { method: 'POST', body: {}, jwt: null })).status).toBe(403)
   expect((await call('/export-table', { method: 'POST', body: { status: 'CONFIRMED' } })).status).toBe(400)
