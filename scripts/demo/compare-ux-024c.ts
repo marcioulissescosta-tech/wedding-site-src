@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -6,7 +7,7 @@ import { expect } from '@playwright/test'
 import type { AdminGuest, AdminInvitation, AdminParticipant, AdminParticipantsPage, Page } from '../../shared/admin.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
 
-const [file, stage] = process.argv.slice(2)
+const [file, stage, auditRoot] = process.argv.slice(2)
 if (!file || !['antes', 'depois', 'rsvp'].includes(stage)) throw new Error('Informe o HTML original e a etapa antes, depois ou rsvp.')
 const original = await readFile(file)
 if (createHash('sha256').update(original).digest('hex') !== 'd189ac024bca43c0a46c0316bf7403ec276b1b619fe8363100ee74f57faf6115') {
@@ -20,7 +21,7 @@ window.addEventListener('guests-fixture', event => {
   render();
 });
 render();})();`)
-const output = resolve('.wrangler/handoff-024c-visual', stage)
+const output = resolve(auditRoot ?? '.wrangler/handoff-024c-visual', stage)
 await mkdir(output, { recursive: true })
 const scratch = await mkdtemp(join(output, 'cenario-'))
 const db = join(scratch, 'state')
@@ -37,6 +38,7 @@ try {
   const app = await (await demoContext(browser, workers, undefined, 0)).newPage()
   const montage = await browser.newPage()
   const target = workers.admin.origin + '/convidados'
+  const sizes = [[320, 780], [390, 844], [768, 1024], [1440, 900]]
   await Promise.all([ref.goto(origin), app.goto(target)])
   const seed = await app.evaluate(async globalList => {
     const path = '/api/admin/invitations'
@@ -67,7 +69,7 @@ try {
   })
 
   async function capture(state: string, selectors: [string, string]) {
-    for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
+    for (const [width, height] of sizes) {
       const prefix = join(output, `${state}-${width}x${height}`)
       const images: string[] = []
       for (const [page, selector, label] of [[ref, selectors[0], 'prototipo'], [app, selectors[1], 'react']] as const) {
@@ -76,7 +78,8 @@ try {
         if (label === 'react' && stage !== 'antes') {
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         }
-        const options = { path: `${prefix}-${label}.png`, animations: 'disabled' as const }
+        const mask = state === 'auditoria' && label === 'react' ? [app.locator('.audit-rows p').filter({ hasText: /^(Convite|Alvo|Ator) / })] : []
+        const options = { path: `${prefix}-${label}.png`, animations: 'disabled' as const, mask }
         const png = selector ? await page.locator(selector).last().screenshot(options) : await page.screenshot(options)
         images.push(png.toString('base64'))
       }
@@ -150,6 +153,55 @@ try {
     await ref.getByRole('button', { name: 'RSVP e participantes', exact: true }).click()
     await expect(app.getByRole('button', { name: /^Editar / }).first()).toBeVisible()
     await capture('rsvp', ['.content', '#painel'])
+    if (auditRoot) {
+      const search = app.getByRole('searchbox', { name: 'Buscar participante ou grupo' })
+      const group = seed.participants.find(guest => guest.status === 'CONFIRMED')!.groupName
+      await ref.locator('#search').fill(group)
+      await search.fill(group)
+      await app.getByRole('button', { name: 'Confirmado', exact: true }).click()
+      await ref.locator('#statusTabs button').filter({ hasText: /^Confirmado/ }).click()
+      const list = app.getByRole('region', { name: 'RSVP individual — participantes' })
+      await expect(list.locator('tbody tr').first()).toContainText(group)
+      await capture('rsvp-filtros', ['.content', '#painel'])
+
+      const exportButton = app.getByRole('button', { name: 'Exportar Respostas', exact: true })
+      await exportButton.click()
+      const confirmation = app.getByRole('dialog', { name: 'Exportar respostas?' })
+      for (const [width, height] of sizes) {
+        await app.setViewportSize({ width, height })
+        await confirmation.screenshot({ path: join(output, `exportar-confirmacao-${width}x${height}-react.png`) })
+      }
+      await confirmation.getByRole('button', { name: 'Cancelar', exact: true }).click()
+      await exportButton.click()
+      const exporting = app.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/export-table')
+      const download = app.waitForEvent('download')
+      await confirmation.getByRole('button', { name: 'Confirmar', exact: true }).click()
+      const response = await exporting
+      const exported = await download
+      const html = await readFile(await exported.path(), 'utf8')
+      expect(exported.suggestedFilename()).toBe('respostas-rsvp.html')
+      expect(html).toBe(await response.text())
+      expect(html).not.toMatch(/<(?:script|a|input|form|button)\b|\/convite[#?/]/i)
+      expect((html.match(/<td data-label="Nome do convidado">/g) ?? []).length).toBe(seed.participants.length)
+      const report = await (await demoContext(browser, workers)).newPage()
+      await report.setContent(html)
+      await report.emulateMedia({ media: 'print' })
+      await expect(report.locator('tbody tr')).toHaveCount(seed.participants.length)
+      for (const [width, height] of sizes) {
+        await report.setViewportSize({ width, height })
+        await report.screenshot({ path: join(output, `exportar-impressao-${width}x${height}-react.png`), fullPage: true })
+      }
+      await report.close()
+      await search.fill('')
+      await app.getByRole('button', { name: 'Todos', exact: true }).click()
+      await app.getByRole('button', { name: /^Excluir / }).first().click()
+      const remove = app.getByRole('dialog', { name: 'Excluir participante?' })
+      for (const [width, height] of sizes) {
+        await app.setViewportSize({ width, height })
+        await remove.screenshot({ path: join(output, `exclusao-confirmacao-${width}x${height}-react.png`) })
+      }
+      await remove.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    }
     await app.getByRole('button', { name: /^Editar / }).first().click()
     await expect(app.getByRole('dialog', { name: 'Editar participante', exact: true })).toBeVisible()
     for (const width of [320, 390, 768, 1440]) {
@@ -164,6 +216,28 @@ try {
     await ref.getByRole('button', { name: 'Novo convite' }).click()
     await app.getByRole('button', { name: 'Novo convite' }).click()
     await capture('novo-convite', ['.drawer', 'dialog[open]'])
+    if (auditRoot) {
+      const route = '**/api/admin/participants?*'
+      await app.route(route, request => request.fulfill({ status: 503, json: {} }))
+      await app.goto(target + '?tab=respostas')
+      await expect(app.getByRole('alert').first()).toBeVisible()
+      const denied = await (await demoContext(browser, workers)).newPage()
+      expect((await denied.goto(target))?.status()).toBe(403)
+      for (const [width, height] of sizes) {
+        for (const page of [app, denied]) await page.setViewportSize({ width, height })
+        await app.locator('#painel').screenshot({ path: join(output, `rsvp-erro-${width}x${height}-react.png`) })
+        await denied.screenshot({ path: join(output, `access-negado-${width}x${height}-react.png`) })
+      }
+      await denied.close()
+      const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+      await writeFile(join(output, 'manifesto.md'), `# HANDOFF-025B.2 — Convidados e RSVP
+
+- HEAD \`${head}\`, Chromium, ${new Date().toISOString()}. HTML B v0.3 SHA-256 \`d189ac024bca43c0a46c0316bf7403ec276b1b619fe8363100ee74f57faf6115\`.
+- 320×780, 390×844, 768×1024 e 1440×900. Fixture local de demonstração com Operador A e ${seed.participants.length} participantes ativos na listagem global. B recebe os mesmos dados sintéticos.
+- Pares normativos da moldura, tabelas, controles e drawers de grupo. Abas e filtros quebram linha no React para preservar o acesso. Ações e textos de RSVP seguem o adendo 024C. Registros da auditoria não compõem a comparação normativa.
+- Edição de participante, exclusão, confirmação de exportação, impressão, falha injetada e Access negado são evidências funcionais. O download real após filtro ativo contém todas as ${seed.participants.length} linhas previstas, corresponde à resposta do Worker e foi renderizado em modo print. As capturas não incluem diálogos de emissão de credenciais. A auditoria tem identificadores mascarados.
+`)
+    }
   }
   }
   console.log(`Capturas geradas em ${output}`)

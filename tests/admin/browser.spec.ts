@@ -10,9 +10,11 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   const { origin, credentials } = runtime()
   const synthetic = fixture(info.project.name)
   const reads: string[] = []
+  const exports: string[] = []
   page.on('request', request => {
     const url = new URL(request.url())
     if (request.method() === 'GET' && (/^\/api\/admin\/invitations\/[^/]+\/guests$/.test(url.pathname) || url.pathname === '/api/admin/audit')) reads.push(url.pathname + url.search)
+    if (request.method() === 'POST' && url.pathname === '/api/admin/export-table') exports.push(request.postData() ?? '')
   })
   await page.route(url => url.origin === origin, route => route.continue({
     headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
@@ -154,6 +156,16 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   const tabs = page.getByRole('navigation', { name: 'Subáreas de Convidados' })
   await activate(tabs.getByRole('link', { name: 'RSVP e participantes' }))
   const search = page.getByRole('searchbox', { name: 'Buscar participante ou grupo' })
+  const area = page.getByRole('region', { name: 'RSVP individual — participantes' })
+  await expect(search).toHaveCount(1)
+  for (const width of [320, 390, 768, 860, 1440]) {
+    await page.setViewportSize({ width, height: 840 })
+    for (const container of [tabs, area.getByRole('group', { name: 'Filtrar por estado' }), area.locator('.guest-table')]) {
+      expect(await container.evaluate(element => element.scrollWidth <= element.clientWidth), String(width)).toBe(true)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 780 })
   await expect(page.getByLabel('Grupo para consultar')).toHaveCount(0)
   await search.fill(groupName.toUpperCase())
   await expect(page.getByRole('row').filter({ hasText: 'Nominal síntese A' })).toContainText('Confirmado')
@@ -166,11 +178,20 @@ test('manages a group and RSVP with keyboard or touch and responsive forms', asy
   await expect(page.getByRole('button', { name: 'Gerenciar grupos' })).toHaveCount(0)
   await activate(page.getByRole('button', { name: 'Exportar Respostas' }))
   await expect(dialog.getByRole('heading')).toHaveText('Exportar respostas?')
+  await activate(dialog.getByRole('button', { name: 'Cancelar' }))
+  expect(exports).toEqual([])
+  await activate(page.getByRole('button', { name: 'Exportar Respostas' }))
   const download = page.waitForEvent('download')
+  const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/export-table')
   await activate(dialog.getByRole('button', { name: 'Confirmar' }))
   const exported = await download
   expect(exported.suggestedFilename()).toBe('respostas-rsvp.html')
   const html = await readFile(await exported.path(), 'utf8')
+  expect(html).toBe(await (await response).text())
+  expect(exports).toEqual(['{}'])
+  expect((html.match(/<td data-label="Nome do convidado">/g) ?? []).length).toBeGreaterThan(8)
+  expect(html).toContain('@media print')
+  expect(html).not.toMatch(/<(?:script|a|input|form|button)\b/i)
   expect(html).toContain('Nominal síntese A')
   expect(html).toContain('Nominal síntese B')
   expect(html).toContain('Não irá')
