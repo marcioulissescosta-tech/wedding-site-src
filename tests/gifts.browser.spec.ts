@@ -11,12 +11,26 @@ test('opens, decodes and copies synthetic Pix with fallback and registers an ind
   await page.goto('/presentes')
   const gift = giftFixture('active')
   await expect(page.getByRole('heading', { name: gift.title })).toBeVisible()
-  await activate(page.getByRole('button', { name: `Ver presente ${gift.title}` }))
+  const open = page.getByRole('button', { name: `Ver presente ${gift.title}` })
+  if (hasTouch) await open.tap()
+  else { await open.focus(); await page.keyboard.press('Enter') }
+  const dialog = page.getByRole('dialog', { name: gift.title, exact: true })
+  const close = dialog.getByRole('button', { name: 'Fechar', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(close).toBeFocused()
+  await open.evaluate(button => button.focus())
+  await expect(close).toBeFocused()
+  if (hasTouch) await close.tap()
+  else await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toBeFocused()
+  await activate(open)
   await expect(page.getByText(/SIMULAÇÃO — NÃO REALIZAR PAGAMENTO/)).toBeVisible()
   await expect(page.getByRole('region', { name: 'Recado para os Noivos', exact: true })).toBeVisible()
   for (const width of [320, 375, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 760 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   }
   await page.setViewportSize({ width: 390, height: 780 })
   const canvas = await page.getByRole('img', { name: 'QR de simulação' }).evaluate(element => {
@@ -36,6 +50,10 @@ test('opens, decodes and copies synthetic Pix with fallback and registers an ind
   await expect(page.getByText('Declaração registrada.', { exact: true })).toBeVisible()
   await expect(page.getByText(/O recebimento do Pix não foi confirmado/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Registrar outra declaração' })).toBeVisible()
+  await activate(close)
+  await expect(open).toBeFocused()
+  await activate(open)
+  await expect(dialog.getByText('Declaração registrada.', { exact: true })).toHaveCount(0)
 })
 
 test('reuses the invitation in the same tab and offers explicit recovery for an unavailable session', async ({ page }) => {

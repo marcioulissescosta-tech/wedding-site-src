@@ -182,9 +182,9 @@ function GiftsPage() {
   const access = useInvitationData<GiftProtection>(`${GIFTS_API}/protection`)
   if (access.status !== 'allowed') return <InvitationGate title="Presentes" status={access.status} />
   return (
-    <Page title="Presentes" intro="Escolha um presente simbólico. O mesmo item pode ser escolhido por mais de uma pessoa.">
+    <PhotoJourney title="Presentes" intro="Nossa lista é simbólica e feita com carinho. Você pode escolher um presente e deixar um recado para os noivos.">
       <GiftsPanel />
-    </Page>
+    </PhotoJourney>
   )
 }
 

@@ -140,3 +140,12 @@ Base `4a92f6c49bea049c84812c33dfe93080fc021b04`, merge do PR #33. SDD `main` em 
 **Evidência.** [ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-3-event-v1/HANDOFF-025A-3-O-evento.zip). Abertura lado a lado antes e depois, e janela de Hospedagem lado a lado após a correção com a mesma fixture em 320×780, 390×844, 768×1024 e 1440×900. A abertura inclui FAQ e catálogos fechados. Há capturas React de FAQ, Playlist e Dress-code abertos e de dados publicados. Esses estados permanecem **BLOCKED — REFERÊNCIA AUSENTE**. O pacote contém somente PNGs e manifestos, inclusive medidas CSS e SHAs. Para reproduzir, execute `node scripts/demo/compare-ux-025a-event.ts <diretório-do-protótipo> depois`.
 
 **Status.** Verificações técnicas do HEAD registradas no PR. Os estados comparáveis ficam em **PENDING-REVIEW** até o aceite técnico e visual. A próxima página aguarda essa homologação.
+## HANDOFF-025A.4A — Presentes e Pix
+
+Base `08ce18a2f75e6a30074687ab1bf0e7a7e730b13a` (PR #34). O [contrato de tela](handoff-025a-4a-presentes-contrato.md) registra as divergências anteriores, as ações e as exceções por estado.
+
+O catálogo passa a usar a abertura editorial, a grade de três ou duas colunas e a faixa de aviso do HTML. O detalhe abre sobre o catálogo, com título, mídia, valor, descrição, Pix e formulário nessa ordem. O diálogo oferece retorno de foco ao cartão, fechamento por toque e Escape, e rolagem própria. A apresentação usa os dados autorizados e preserva a distinção entre registrar declaração e confirmar pagamento.
+
+Catálogo e composição da janela estão **PENDING-REVIEW** para homologação visual, com as exceções registradas. Pix operacional, Pix indisponível/revogado, remetente de grupo, IA, comprovante, paginação e falhas permanecem **BLOCKED — REFERÊNCIA AUSENTE** para homologação visual dos estados específicos.
+
+[ZIP de revisão no GitHub](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025a-4a-gifts-v1/HANDOFF-025A-4A-Presentes-e-Pix.zip). Catálogo e abertura do detalhe antes e depois em 320×780, 390×844, 768×1024 e 1440×900. O conjunto final inclui formulário e confirmação com comprovante mascarado. O script `node scripts/demo/compare-ux-025a-gifts.ts <diretório-do-protótipo> depois` gera PNGs, comparações e manifestos em estado local isolado.
