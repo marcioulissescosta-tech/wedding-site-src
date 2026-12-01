@@ -38,9 +38,19 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
     await page.setViewportSize({ width: 1440, height: 900 })
     const original = catalog.getByRole('row').filter({ hasText: `Referência ${info.project.name}` })
     const moved = catalog.getByRole('row').filter({ hasText: 'Rascunho de teste 0' })
-    const position = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/position'))
-    await moved.locator('[draggable=true]').dragTo(original)
-    expect((await position).status()).toBe(204)
+    const handle = moved.locator('[draggable=true]')
+    await expect(original).toBeVisible()
+    await handle.hover()
+    const [response] = await Promise.all([
+      page.waitForResponse(result => result.request().method() === 'PATCH' && new URL(result.url()).pathname.endsWith('/position')),
+      (async () => {
+        await page.mouse.down()
+        await original.hover({ position: { x: 30, y: 12 } })
+        await original.hover({ position: { x: 40, y: 12 } })
+        await page.mouse.up()
+      })(),
+    ])
+    expect(response.status()).toBe(204)
     await search.fill('Rascunho de teste 0')
     await expect(moved).toBeVisible()
     await search.fill('')
