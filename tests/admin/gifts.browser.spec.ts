@@ -117,6 +117,7 @@ test('operates the gift editor and protected image with keyboard or touch', asyn
     await activate(editing.getByRole('button', { name: action, exact: true }))
     await activate(page.getByRole('dialog', { name: action + '?' }).getByRole('button', { name: 'Confirmar' }))
   }
+  await expect(editing).toHaveCount(0)
   await expect(row).toHaveCount(0)
   await expect(catalog.getByRole('searchbox')).toBeFocused()
   await activate(page.getByRole('link', { name: 'Recados aos noivos' }))

@@ -425,6 +425,7 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
   const searchInput = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<(typeof catalogFilters)[number][0]>('')
   const [editor, setEditor] = useState<{ id: string; trigger: HTMLElement }>()
+  const archived = useRef<string | null>(null)
   const [auditTrigger, setAuditTrigger] = useState<HTMLElement>()
   const [dragged, setDragged] = useState<AdminCatalogGift>()
   const audit = useGiftAction(ops.run)
@@ -432,6 +433,12 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
   if (search.trim()) params.set('q', search.trim())
   if (filter) params.set('published', filter)
   const catalog = useQuery<AdminCatalog>('/gifts/catalog?' + params, ops.revision)
+  useEffect(() => {
+    if (!archived.current || editor || catalog.refreshing || (!catalog.data && !catalog.error)
+      || catalog.data?.items.some(item => item.id === archived.current)) return
+    archived.current = null
+    searchInput.current?.focus()
+  }, [editor, catalog.refreshing, catalog.data, catalog.error])
   const dragEnabled = !search.trim() && !filter && !ops.pending && !catalog.refreshing
   return <>
     <GiftMetrics data={catalog.data?.metrics} />
@@ -475,8 +482,8 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
     </section>
     {editor && <GiftEditor {...ops} id={editor.id} trigger={editor.trigger} events={events} close={() => setEditor(undefined)}
       onArchived={() => {
+        archived.current = editor.id
         setEditor(undefined)
-        requestAnimationFrame(() => searchInput.current?.focus())
       }} />}
     {auditTrigger && <GiftDrawer title="Auditoria de presentes e Pix" close={() => setAuditTrigger(undefined)} busy={ops.pending} trigger={auditTrigger}>
       {audit.feedback}
@@ -518,6 +525,7 @@ function GiftMessages(ops: Operations) {
   const searchInput = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<(typeof reportFilters)[number][0]>('')
   const [review, setReview] = useState<{ message: AdminMessage; trigger: HTMLElement }>()
+  const restoreSearch = useRef(false)
   const [contributions, setContributions] = useState<HTMLElement>()
   const reviewAction = useGiftAction(ops.run)
   const params = new URLSearchParams({ limit: String(catalogSize), offset: String(offset), view: 'reports' })
@@ -528,6 +536,11 @@ function GiftMessages(ops: Operations) {
   const metrics = useQuery<AdminCatalog['metrics']>('/gifts/catalog/metrics', ops.revision)
   const reviewed = review && (rows.data?.items.find(row => row.id === review.message.id) ?? review.message)
   const changed = reviewed && !rows.data?.items.some(row => row.id === reviewed.id)
+  useEffect(() => {
+    if (review || !restoreSearch.current) return
+    restoreSearch.current = false
+    searchInput.current?.focus()
+  }, [review])
   return <>
     <GiftMetrics data={metrics.data} />
     <section className="gift-surface" aria-labelledby="gift-reports-title">
@@ -559,8 +572,8 @@ function GiftMessages(ops: Operations) {
     </section>
     {review && reviewed && <GiftDrawer title={'Mensagem · ' + reviewed.sender} closeLabel="Voltar à fila"
       close={() => {
+        restoreSearch.current = !review.trigger.isConnected
         setReview(undefined)
-        requestAnimationFrame(() => { if (!review.trigger.isConnected) searchInput.current?.focus() })
       }} busy={ops.pending || rows.refreshing} trigger={review.trigger}>
       {reviewAction.feedback}
       <div className="gift-review">
