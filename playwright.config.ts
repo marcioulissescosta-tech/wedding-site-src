@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path'
 
 const baseURL = 'http://127.0.0.1:4173'
 const browserProject = { dependencies: ['api'] }
-const giftBrowsers = ['rsvp.browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts', 'countdown.browser.spec.ts']
+const giftBrowsers = ['rsvp.browser.spec.ts', 'gifts.browser.spec.ts', 'messages.browser.spec.ts', 'gallery.browser.spec.ts', 'content.browser.spec.ts', 'countdown.browser.spec.ts', 'privacy.browser.spec.ts']
 const localRoot = resolve('.wrangler')
 mkdirSync(localRoot, { recursive: true })
 process.env.RSVP_TEST_STATE ??= mkdtempSync(join(localRoot, 'rsvp-test-'))

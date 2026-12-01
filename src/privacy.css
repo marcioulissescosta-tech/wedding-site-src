@@ -1,0 +1,24 @@
+.privacy-panels, .privacy-protection {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
+.privacy-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.privacy-panels .photo-input { display: block; width: 100%; min-width: 0; font-size: 16px; }
+.privacy-panels .photo-input::placeholder { color: #61665a; }
+.privacy-panels .privacy-feedback { font-size: 13px; }
+.privacy-panels #retirar-autorizacao {
+  scroll-margin-block-start: 10rem;
+}
+
+.privacy-protection { margin-block-start: 20px; }
+.privacy-protection h3 { margin-block: 20px 0; font: normal 23px Georgia, serif; }
+
+@media (max-width: 760px) {
+  .privacy-panels { grid-template-columns: minmax(0, 1fr); }
+}

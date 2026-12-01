@@ -1,0 +1,16 @@
+# HANDOFF-025A.4C — Contrato da página Privacidade
+
+Base SRC `5330bfab0c8d19835a3ce545e279c840705b8e29` (PR #36). SDD `main` em `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. Referência P `#privacidade` do HTML público v0.2, SHA-256 `7a95bb3ef2a3f6d8989fece5127b52fb4ca4b0095577611bce2100f670bba05b`. Aplicam-se RNF-004/011, CA-058/059/085/103, DEC-011/017/032 e UX-CA-002/012.
+
+| Local e ordem | Dados, controles e efeito | Referência e diferença inicial |
+| --- | --- | --- |
+| Abertura | Página pública mínima de direitos, sem consulta a dados pessoais ou registros de retirada. Abertura editorial e título único. | P centraliza título e introdução em fundo claro, na moldura compartilhada do site. A base usa abertura genérica alinhada à esquerda. |
+| Primeiro cartão, fotografia | Campo do comprovante, orientação e ação primária. GET em `/api/gallery/withdraw/protection` na submissão, seguido de POST `/api/gallery/withdraw` sob proteção. Um recibo correto retira a autorização da foto e registra a operação. Visa impedir exibição, sem aprovação ou restauração de conteúdo. | P exibe o formulário aberto. A base o recolhe dentro da seção de retenção. O campo real oculta caracteres e admite colagem. |
+| Segundo cartão, recado | Campo do comprovante individual, orientação e ação secundária. Checagem local do formato, GET `/api/gifts/messages/revoke-protection` e POST `/api/gifts/messages/revoke`. Um pedido válido que corresponda a um registro revoga o consentimento e despublica a mensagem. A âncora `#retirar-autorizacao` continua apontando para este cartão. | P exibe outro formulário aberto, lado a lado em telas amplas. A base tem um segundo controle recolhido no mesmo painel. |
+| Resultado, dentro do cartão da ação | Anúncio de espera e retorno na região de status do próprio cartão. Resposta bem-sucedida é genérica, limpa o campo e tem o mesmo texto para comprovante existente, inexistente ou repetido. A falha conserva o campo oculto para nova tentativa. Validação de formato indica somente erro de entrada. | P simula um resultado e a falta de preenchimento. Resultado real, falha/validação, espera e proteção contra abuso não têm referência completa. |
+| Proteção de dados, abaixo dos cartões | Texto provisório existente sobre publicação do aviso. A orientação de atendimento a terceiros e pessoas sem comprovante permanece provisória. | P mostra um cartão de proteção de dados de até 1000 px. Na base, o aviso aparece na introdução. |
+| Encerramento e retenção | Texto aprovado sobre desligamento e retenção máxima de três meses de calendário, com observância de obrigações legais aplicáveis. | Informação real exigida pela DEC-011. Mantida no bloco de proteção de dados abaixo dos formulários. |
+
+## Limites da comparação
+
+A página e os dois cartões em repouso são comparáveis. O HTML simula preenchimento, confirmação e aviso de campo vazio. As capturas identificam quais estados são demonstrativos e quais são operacionais. Os estados reais de sucesso genérico, validação, erro, espera e recusa de proteção ficam **BLOCKED — REFERÊNCIA AUSENTE** para homologação visual específica. A interface usa comprovantes mascarados e não usa dados de produção. O aviso, o canal para terceiros e a avaliação jurídica dos consentimentos ainda requerem revisão.

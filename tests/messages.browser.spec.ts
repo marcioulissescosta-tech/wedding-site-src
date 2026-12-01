@@ -57,7 +57,6 @@ test('reviews or discards suggestions, falls back to writing, and explicitly sub
   await expect(mural.getByText('Votos fictícios revisados e enviados explicitamente.')).toHaveCount(0)
   await expect(page.getByLabel('Mensagem de votos (opcional)')).toHaveCount(0)
   await page.goto('/privacidade')
-  await activate(page.getByText('Retirar autorização de publicação', { exact: true }))
   await page.getByLabel('Comprovante privado', { exact: true }).fill(receipt)
   await activate(page.getByRole('button', { name: 'Retirar autorização', exact: true }))
   await expect(page.getByText(/Pedido processado/)).toBeVisible()

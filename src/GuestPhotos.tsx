@@ -166,15 +166,18 @@ export function GuestPhotoWithdrawal() {
     } catch { tell('A retirada está indisponível. Guarde o comprovante para tentar novamente.') }
     finally { setBusy(false) }
   }
-  return <details className="message-suggestions">
-    <summary>Retirar autorização de uma foto</summary>
-    <form className="gift-form" onSubmit={event => void submit(event)}>
-      <p>Use o comprovante da fotografia. O canal de atendimento para terceiros ou pessoas sem comprovante será definido na revisão do aviso de privacidade.</p>
-      <label className="gift-field">Comprovante privado da foto<input type="password" autoComplete="off" value={receipt}
-        maxLength={64} required disabled={busy} onChange={event => setReceipt(event.target.value)} /></label>
+  return <section className="photo-journey-card" aria-labelledby="retirar-autorizacao-foto">
+    <h2 id="retirar-autorizacao-foto">Retirar autorização de uma foto</h2>
+    <p>Use o comprovante da fotografia. A retirada pode ser solicitada sem convite válido.</p>
+    <form onSubmit={event => void submit(event)} aria-busy={busy}>
+      <label className="photo-input-label" htmlFor="photo-withdraw-receipt">Comprovante privado da foto</label>
+      <input className="photo-input" id="photo-withdraw-receipt" type="password" autoComplete="off" placeholder="Cole o comprovante privado"
+        value={receipt} maxLength={64} required disabled={busy} onChange={event => setReceipt(event.target.value)} />
       <div ref={widget} />
-      <button className="rsvp-button" disabled={busy}>Solicitar retirada da foto</button>
+      <div className="photo-journey-actions">
+        <button className="photo-journey-button photo-journey-primary" disabled={busy}>Solicitar retirada da foto</button>
+      </div>
     </form>
-    {feedback && <p role="status">{feedback}</p>}
-  </details>
+    <p className="privacy-feedback" role="status">{busy ? 'Processando a retirada…' : feedback}</p>
+  </section>
 }

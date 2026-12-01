@@ -94,16 +94,18 @@ export function Revocation() {
     } catch { setFeedback('A retirada está indisponível no momento. Guarde o comprovante para tentar novamente.') }
     finally { setBusy(false) }
   }
-  return <details id="retirar-autorizacao" className="message-suggestions">
-    <summary>Retirar autorização de publicação</summary>
-    <form className="gift-form" onSubmit={event => void withdraw(event)}>
-      <p>Use o comprovante privado que você guardou no envio. Se perdeu o comprovante, peça ajuda aos noivos.</p>
-      <div className="gift-field"><label htmlFor="mural-receipt">Comprovante privado</label>
-        <input id="mural-receipt" type="password" autoComplete="off" value={receipt} maxLength={64} required disabled={busy}
-          onChange={event => setReceipt(event.target.value)} /></div>
-      <button className="rsvp-button" disabled={busy}>Retirar autorização</button>
+  return <section className="photo-journey-card" aria-labelledby="retirar-autorizacao">
+    <h2 id="retirar-autorizacao" tabIndex={-1}>Retirar autorização de um recado</h2>
+    <p>Use o comprovante privado que você guardou no envio. Se perdeu o comprovante, peça ajuda aos noivos.</p>
+    <form onSubmit={event => void withdraw(event)} aria-busy={busy}>
+      <label className="photo-input-label" htmlFor="mural-receipt">Comprovante privado</label>
+      <input className="photo-input" id="mural-receipt" type="password" autoComplete="off" placeholder="Cole seu comprovante"
+        value={receipt} maxLength={64} required disabled={busy} onChange={event => setReceipt(event.target.value)} />
+      <div ref={widget} />
+      <div className="photo-journey-actions">
+        <button className="photo-journey-button" disabled={busy}>Retirar autorização</button>
+      </div>
     </form>
-    <div ref={widget} />
-    {feedback && <p role="status">{feedback}</p>}
-  </details>
+    <p className="privacy-feedback" role="status">{busy ? 'Processando a retirada…' : feedback}</p>
+  </section>
 }
