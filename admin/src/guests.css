@@ -39,7 +39,8 @@
 .guest-metrics div { background: #fff; border: 1px solid var(--guest-line); border-radius: 11px; padding: 16px; display: flex; flex-direction: column-reverse; }
 .guest-metrics dd { margin: 0; font-size: 26px; font-weight: 700; }
 .guest-metrics dt { font-size: 13px; color: var(--guest-muted); }
-.guest-surface { container-type: inline-size; background: #fff; border: 1px solid var(--guest-line); border-radius: 12px; overflow: hidden; margin: 16px 0; }
+.guest-surface { background: #fff; border: 1px solid var(--guest-line); border-radius: 12px; overflow: hidden; margin: 16px 0; }
+.guests-workspace .guest-surface { container: guest-list / inline-size; }
 .guest-surface-head { display: block; padding: 19px 20px; border-bottom: 1px solid var(--guest-line); }
 .guest-surface h2, .guests-workspace h3, .guests-drawer h3 { font: 700 19px/1.45 system-ui, sans-serif; margin: 0; }
 .guest-surface-head p { font-size: 13px; color: var(--guest-muted); margin: 1em 0; }
@@ -55,7 +56,8 @@
 .guest-table { overflow-x: auto; }
 .guest-table table { border-collapse: collapse; width: 100%; min-width: 600px; }
 .guest-table :is(th, td) { padding: 14px 17px; border-bottom: 1px solid #e4eaee; text-align: left; vertical-align: middle; }
-.guest-table td:is([data-label="Grupo"], [data-label="Nome do convidado"], [data-label="Grupo do convite"]) { overflow-wrap: anywhere; }
+.guests-workspace .guest-table :is(th, td) { overflow-wrap: normal; }
+.guests-workspace .guest-table td:is([data-label="Grupo"], [data-label="Nome do convidado"], [data-label="Grupo do convite"]) { overflow-wrap: anywhere; }
 .guest-table th { color: #607184; background: #f9fbfc; font-size: 12px; text-transform: uppercase; }
 .guest-table :is(th, td):last-child { text-align: right; }
 .guest-table td .guest-row-actions { justify-content: end; }
@@ -98,18 +100,28 @@
   .guest-metrics div { padding: 12px; }
   .guest-metrics dd { font-size: 23px; }
   .guest-title-actions button { width: 100%; }
-  .guest-tabs { flex-wrap: wrap; gap: 0 4px; }
-  .guest-tabs a { padding: 10px 12px; min-height: 44px; }
-  .guest-status-filters { padding: 8px 14px 14px; }
-  .guest-status-filters button { min-height: 44px; padding-inline: 10px; }
-  .guest-surface-head { padding: 16px 17px; }
-  .guest-surface-head p { margin: 6px 0 0; }
+  .guest-status-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 15px; scroll-snap-type: x proximity; }
+  .guest-status-filters button { flex: none; scroll-snap-align: start; }
+  .guest-table { overflow: visible; }
+  .guest-table table { min-width: 0; }
+  .guest-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .guest-table :is(tbody, tr) { display: block; }
+  .guest-table tr { border-bottom: 1px solid var(--guest-line); padding: 11px 15px; }
+  .guest-table tr td { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border: 0; text-align: right; }
+  .guest-table td::before { content: attr(data-label); font-size: 12px; font-weight: 700; color: var(--guest-muted); text-align: left; min-width: 70px; }
+  .guests-workspace .guest-tabs { flex-wrap: wrap; gap: 0 4px; }
+  .guests-workspace .guest-tabs a { padding: 10px 12px; min-height: 44px; }
+  .guests-workspace .guest-status-filters { flex-wrap: wrap; overflow: visible; padding: 8px 14px 14px; }
+  .guests-workspace .guest-status-filters button { min-height: 44px; padding-inline: 10px; }
+  .guests-workspace .guest-surface-head { padding: 16px 17px; }
+  .guests-workspace .guest-surface-head p { margin: 6px 0 0; }
   .guests-drawer > h2 { padding: 17px 95px 17px 17px; }
-  .guests-drawer .guest-drawer-close { right: 17px; top: 17px; min-height: 44px; }
+  .guests-drawer .guest-drawer-close { right: 17px; top: 17px; }
+  .guests-workspace .guest-drawer-close { min-height: 44px; }
   .guest-drawer-body, .guest-drawer-foot { padding: 17px; }
 }
 
-@container (width < 600px) {
+@container guest-list (width < 600px) {
   .guest-table { overflow: visible; }
   .guest-table table { min-width: 0; }
   .guest-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
