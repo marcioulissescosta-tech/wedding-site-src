@@ -23,6 +23,7 @@
 }
 [data-home] .header-inner { grid-template-rows: minmax(72px, auto); max-width: 1240px; padding-inline: 24px; }
 [data-home] .header-inner .wordmark { color: #536050; font: italic 30px Georgia, serif; letter-spacing: normal; }
+[data-home] .site-nav a { font-weight: 600; }
 [data-home] .site-nav .invitation-link { border-color: #33423c; background: #33423c; color: #fff; }
 .home-invitation-shortcut { display: none; }
 
