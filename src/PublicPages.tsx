@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventExtras } from './EventExtras'
@@ -23,6 +23,25 @@ const highlights = [
 
 export function HomePage() {
   const { home } = useSiteContent()
+  const welcome = home?.welcome || 'Que alegria ter você aqui!'
+  const welcomeTitle = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    const heading = welcomeTitle.current
+    if (!heading) return
+    const text = document.createRange()
+    text.selectNodeContents(heading)
+    const fitWelcome = () => {
+      // Keep the prototype's natural wrapping unless the published title would leave the viewport.
+      heading.removeAttribute('data-wrap-long-word')
+      const width = document.documentElement.clientWidth
+      const right = heading.getBoundingClientRect().left + heading.scrollWidth
+      heading.toggleAttribute('data-wrap-long-word', text.getBoundingClientRect().left < 0 || right > width)
+    }
+    fitWelcome()
+    const observer = new ResizeObserver(fitWelcome)
+    observer.observe(heading)
+    return () => observer.disconnect()
+  }, [welcome])
   return (
     <>
       <section className="home-hero" aria-labelledby="nomes">
@@ -40,13 +59,13 @@ export function HomePage() {
       <section className="home-overview" aria-labelledby="boas-vindas">
         <div className="home-welcome">
           <span className="home-eyebrow">Com carinho</span>
-          <h2 id="boas-vindas" className="editorial-text">{home?.welcome || 'Que alegria ter você aqui!'}</h2>
+          <h2 id="boas-vindas" ref={welcomeTitle}>{welcome}</h2>
         </div>
         <ul className="overview-grid">
-          {highlights.map(({ href, title, label, description }) => (
+          {highlights.map(({ href, title, label, description }, index) => (
             <li key={href}>
               <SiteLink href={href} className="overview-link">
-                <span aria-hidden="true">{label}</span>
+                <span aria-hidden="true">{String(index + 1).padStart(2, '0')} / {label}</span>
                 <strong>{title}</strong>
                 <small>{description}</small>
               </SiteLink>

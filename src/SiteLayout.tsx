@@ -72,6 +72,7 @@ function SiteHeader({ current, invitation, photoJourney }: { current: PublicPath
 function SiteFooter({ current, invitation, photoJourney }: { current: PublicPath | undefined; invitation: boolean; photoJourney: boolean }) {
   if (invitation || photoJourney || current === '/') return <footer className={invitation ? 'invitation-footer' : 'photo-journey-footer'}>
     <p>Luzia &amp; Marcio · <SiteLink href="/privacidade">Privacidade e retirada de autorização</SiteLink></p>
+    {current === '/' && import.meta.env.MODE === 'demo-local' && <p>Demonstração local com dados e imagens fictícios. As imagens são usadas apenas para homologação.</p>}
     <EventCountdown />
   </footer>
   return (

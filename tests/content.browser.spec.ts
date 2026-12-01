@@ -83,18 +83,21 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await expect(dress).not.toHaveAttribute('open', '')
 })
 
-test('adapts the approved Home picture to mobile and falls back on load failure', async ({ page }) => {
+test('fits published Home content to mobile and falls back when the cover fails', async ({ page }) => {
   const id = crypto.randomUUID()
   const alt = 'Ilustração fictícia de homologação'
+  let welcome = 'Bem-vindos à demonstração do casamento'
   let available = true
   await page.route('**' + CONTENT_API, route => route.fulfill({ json: { home: {
-    headline: '', welcome: '', introduction: '', hero: { id, alt, width: 480, height: 320 },
+    headline: '', welcome, introduction: '', hero: { id, alt, width: 480, height: 320 },
   } } }))
   await page.route('**' + HOME_MEDIA_API + '/' + id, route => available
     ? route.fulfill({ contentType: 'image/png', body: Buffer.from(abstractImage(1)) })
     : route.fulfill({ status: 404 }))
   await page.goto('/')
   const photo = page.getByRole('img', { name: alt })
+  const welcomeTitle = page.getByRole('heading', { name: welcome })
+  await expect(welcomeTitle).toBeVisible()
   await expect(photo).toHaveAttribute('width', '480')
   await expect(photo).toHaveCSS('object-fit', 'cover')
   for (const width of [320, 390, 768, 1280]) {
@@ -103,6 +106,12 @@ test('adapts the approved Home picture to mobile and falls back on load failure'
     expect((await photo.boundingBox())?.width).toBe(width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+  welcome = 'Fictício'.repeat(8)
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.reload()
+  const longTitle = page.getByRole('heading', { name: welcome })
+  await expect(longTitle).toHaveCSS('overflow-wrap', 'anywhere')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   available = false
   await page.reload()
   await expect(page.locator('.hero-art img')).toHaveAttribute('src', '/visual/floral-960.webp')
