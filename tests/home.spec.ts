@@ -9,7 +9,7 @@ const pages = [
   ['/galeria', 'Nosso álbum de recordações'],
   ['/enviar-fotos', 'Enviar fotos'],
   ['/presentes', 'Presentes'],
-  ['/mural', 'Mural'],
+  ['/mural', 'Mural de carinho'],
   ['/privacidade', 'Privacidade'],
   ['/convite', 'Meu Convite'],
 ] as const
