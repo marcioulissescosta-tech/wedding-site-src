@@ -203,3 +203,7 @@ O ajuste elimina o recorte de abas e filtros e adapta a tabela à largura útil 
 ## HANDOFF-025B.3 — Presentes e Pix administrativo
 
 Catálogo, filtros, edição e revisão de recados estão em revisão nas quatro larguras. O editor distingue a configuração Pix vigente, a proposta pendente e o formulário de nova proposta. As operações financeiras reais e as contribuições avulsas têm evidência funcional e ficam **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b3--presentes-e-pix) vincula contrato, divergências, repertório de estados e evidências.
+
+## HANDOFF-025B.4 — Galeria administrativa
+
+Envios, Álbuns e Apresentação têm comparações no mesmo evento e estado fictícios. A página e o drawer adaptam tabelas à largura útil. O carrossel de prévia opera sem gravar a escolha. Operações reais de mídia, moderação, auditoria e presets completos têm evidência funcional e ficam **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b4--galeria) vincula o contrato e as capturas.

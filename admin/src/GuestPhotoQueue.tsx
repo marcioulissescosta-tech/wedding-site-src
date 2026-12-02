@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Page } from '../../shared/admin'
 import { ADMIN_GALLERY_API, type GalleryAdminPage } from '../../shared/gallery'
 import { guestPhotoStatuses, type GalleryAdminSummary, type GuestPhotoReview, type GuestPhotoStatus } from '../../shared/guestPhotos'
@@ -16,7 +16,9 @@ const labels: Record<GuestPhotoStatus, string> = {
 const actions = { APPROVE: 'Aprovar e publicar', REJECT: 'Rejeitar', UNPUBLISH: 'Despublicar', DELETE: 'Excluir' } as const
 type Action = keyof typeof actions
 
-function Review({ photo, trigger, close, ops }: { photo: GuestPhotoReview; trigger: HTMLElement; close: () => void; ops: Ops }) {
+function Review({ photo, trigger, close, onModerated, ops }: {
+  photo: GuestPhotoReview; trigger: HTMLElement; close: () => void; onModerated: () => void; ops: Ops
+}) {
   const id = useId()
   const [dirty, mark] = useState(false)
   const [error, setError] = useState('')
@@ -33,7 +35,7 @@ function Review({ photo, trigger, close, ops }: { photo: GuestPhotoReview; trigg
         try { await request('/gallery/submissions/' + photo.id, 'PATCH', { version: photo.version, action, ...fields }) }
         catch (cause) { setError(messageFor(cause)); throw cause }
       }, 'Moderação atualizada.')
-      if (saved) close()
+      if (saved) onModerated()
     })
   }
   function approve(event: FormEvent<HTMLFormElement>) {
@@ -101,13 +103,20 @@ export function GuestPhotoQueue({ event, ops, summary }: { event: string; ops: O
   const [search, setSearch] = useState('')
   const [offset, move] = useState(0)
   const [review, open] = useState<{ photo: GuestPhotoReview; trigger: HTMLElement }>()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const lastModerated = useRef<string | null>(null)
   const params = new URLSearchParams({ view: 'editorial', eventId: event, limit: String(galleryPageSize), offset: String(offset) })
   if (status !== 'all') params.set('status', status)
   if (search.trim()) params.set('q', search.trim())
   const queue = useQuery<GalleryAdminPage<GuestPhotoReview>>('/gallery/submissions?' + params, ops.revision)
   const photo = queue.data?.items.find(item => item.id === review?.photo.id)
+  useEffect(() => {
+    if (!lastModerated.current || review || queue.refreshing || (!queue.data && !queue.error)) return
+    if (!queue.data?.items.some(item => item.id === lastModerated.current)) searchInput.current?.focus()
+    lastModerated.current = null
+  }, [review, queue.refreshing, queue.data, queue.error])
   return <GallerySurface title="Envios aguardando e já revisados" hint="Uma decisão por foto; nada é publicado automaticamente.">
-    <GallerySearch label="Buscar foto" value={search} change={value => { setSearch(value); move(0) }} />
+    <GallerySearch inputRef={searchInput} label="Buscar foto" value={search} change={value => { setSearch(value); move(0) }} />
     <GuestStatusFilters values={[['all', 'Todos', summary?.submissions.all], ...guestPhotoStatuses.map(state =>
       [state, labels[state], summary?.submissions[state]] as const)]} active={status} select={value => { select(value); move(0) }} />
     <QueryFeedback {...queue} />
@@ -125,7 +134,10 @@ export function GuestPhotoQueue({ event, ops, summary }: { event: string; ops: O
       <GalleryPager offset={offset} {...queue.data} move={move} />
     </>}
     <div className="gallery-secondary"><Audit event={event} revision={ops.revision} /></div>
-    {review && <Review photo={photo ?? review.photo} trigger={review.trigger} close={() => open(undefined)}
+    {review && <Review photo={photo ?? review.photo} trigger={review.trigger} close={() => open(undefined)} onModerated={() => {
+      lastModerated.current = review.photo.id
+      open(undefined)
+    }}
       ops={{ ...ops, pending: ops.pending || Boolean(queue.refreshing) }} />}
   </GallerySurface>
 }

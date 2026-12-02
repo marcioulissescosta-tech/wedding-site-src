@@ -5,6 +5,11 @@ import { fixture, runtime } from './helpers'
 
 test('manages albums and private photos in drawers and previews the event preset', async ({ page, hasTouch }, info) => {
   const { origin, credentials } = runtime()
+  const eventId = fixture(info.project.name).eventId
+  const saves: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/admin/gallery/settings/' + eventId) saves.push(request.url())
+  })
   const activate = (target: Locator) => hasTouch ? target.tap() : target.click()
   await page.route(url => url.origin === origin, route => route.continue({
     headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
@@ -12,7 +17,7 @@ test('manages albums and private photos in drawers and previews the event preset
   await page.setViewportSize({ width: 320, height: 780 })
   await page.goto(origin + '/galeria')
   const event = page.getByLabel('Evento da galeria')
-  await event.selectOption(fixture(info.project.name).eventId)
+  await event.selectOption(eventId)
   const queue = page.getByRole('region', { name: 'Envios aguardando e já revisados' })
   await expect(queue.getByRole('button', { name: 'Todos', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await queue.getByRole('searchbox', { name: 'Buscar foto' }).fill('Arquivo sem correspondência')
@@ -49,6 +54,15 @@ test('manages albums and private photos in drawers and previews the event preset
   await activate(page.getByRole('dialog', { name: 'Publicar na galeria?' }).getByRole('button', { name: 'Confirmar' }))
   await expect(detail.getByRole('button', { name: 'Ocultar', exact: true })).toBeVisible()
   await activate(detail.getByRole('button', { name: 'Fechar painel' }))
+  await expect(photos.getByRole('row').filter({ hasText: 'Imagem de teste' })).toBeVisible()
+  for (const width of [320, 390, 768, 860, 1440]) {
+    await page.setViewportSize({ width, height: 780 })
+    for (const container of [editor, photos.locator('.gallery-table')]) {
+      const [scroll, client] = await container.evaluate(node => [node.scrollWidth, node.clientWidth])
+      expect(scroll, String(width)).toBeLessThanOrEqual(client)
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 780 })
   await activate(editor.getByRole('button', { name: 'Fechar painel' }))
   await albums.getByRole('searchbox', { name: 'Buscar álbum' }).fill(albumTitle)
   await activate(albums.getByRole('button', { name: 'Rascunho', exact: true }))
@@ -63,12 +77,23 @@ test('manages albums and private photos in drawers and previews the event preset
   await activate(page.getByRole('link', { name: 'Apresentação', exact: true }))
   const settings = page.getByRole('region', { name: 'Apresentação da galeria' })
   await settings.getByLabel('Preset provisório').selectOption('CAROUSEL')
-  await activate(settings.getByRole('button', { name: 'Pré-visualizar' }))
   const presentation = page.getByRole('dialog', { name: 'Prévia da galeria' })
-  await expect(presentation.getByText('Nenhum álbum com fotos disponíveis para convidados neste evento.')).toBeVisible()
-  await activate(presentation.getByRole('button', { name: 'Fechar painel' }))
+  const previewButton = settings.getByRole('button', { name: 'Pré-visualizar' })
+  await activate(previewButton)
+  await expect(presentation.getByText('1 de 2')).toBeVisible()
+  await expect(presentation.getByRole('img', { name: 'Pixels sintéticos 2-1' })).toBeVisible()
+  const next = presentation.getByRole('button', { name: 'Próxima foto' })
+  if (hasTouch) await next.tap()
+  else { await next.focus(); await page.keyboard.press('Enter') }
+  await expect(presentation.getByText('2 de 2')).toBeVisible()
+  await expect(presentation.getByRole('img', { name: 'Pixels sintéticos 2-2' })).toBeVisible()
+  expect(saves).toEqual([])
+  if (hasTouch) await activate(presentation.getByRole('button', { name: 'Fechar painel' }))
+  else await page.keyboard.press('Escape')
+  await expect(previewButton).toBeFocused()
   await activate(settings.getByRole('button', { name: 'Salvar layout' }))
   await expect(settings.getByText('Carrossel', { exact: true }).last()).toBeVisible()
+  expect(saves).toHaveLength(1)
   await page.goBack()
   await expect(albums).toBeVisible()
   await page.goForward()

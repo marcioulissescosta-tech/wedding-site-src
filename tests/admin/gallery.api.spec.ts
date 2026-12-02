@@ -193,20 +193,36 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
     expect(uploads.map(response => response.status).sort()).toEqual([204, 409])
     expect((await publicRequest(`/media/${first.mediaId}`)).status).toBe(404)
     expect(await bucket.head(`gallery/${first.mediaId}.png`)).toBeNull()
+    expect((await call('/gallery/media/' + first.mediaId)).status).toBe(404)
     const replacement = (await list(album)).find(item => item.id === first.id)!
     expect(replacement.published).toBe(false)
     expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(404)
     expect((await post(first.path + '/publication', { version: replacement.version, published: true })).status).toBe(204)
-    expect((await post(albumPath + '/visibility', { version: 4, visibility: 'PRIVATE' })).status).toBe(204)
+    expect((await post(albumPath + '/publication', { version: 4, published: false })).status).toBe(204)
+    expect((await list(album)).find(item => item.id === first.id)?.published).toBe(true)
+    expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(404)
+    expect(await (await call(previewPath)).json()).toBeNull()
+    expect((await post(albumPath + '/publication', { version: 5, published: true })).status).toBe(204)
+    expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(200)
+    expect((await post(albumPath + '/visibility', { version: 6, visibility: 'PRIVATE' })).status).toBe(204)
     expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(404)
     expect((await call('/gallery/preview-media/' + replacement.mediaId + '?eventId=' + eventId)).status).toBe(404)
     expect(await (await call(previewPath)).json()).toBeNull()
-    expect((await call('/gallery/' + albumPath, { method: 'DELETE', body: { version: 5 } })).status).toBe(204)
+    expect((await call('/gallery/' + albumPath, { method: 'DELETE', body: { version: 7 } })).status).toBe(204)
     expect(await bucket.head(`gallery/${second.mediaId}.png`)).toBeNull()
     expect((await call(`/gallery/media/${replacement.mediaId}`)).status).toBe(404)
     const audit = await (await call('/gallery/audit?limit=50')).json() as { items: { action: string; result: string }[] }
     expect(audit.items).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'ALBUM_ARCHIVE', result: 'SUCCESS' }),
       expect.objectContaining({ action: 'MEDIA_ATTACH', result: 'REJECTED' }), expect.objectContaining({ action: 'SETTINGS', result: 'SUCCESS' })]))
+    const prefix = 'Coleção fictícia para paginação'
+    for (let order = 0; order < 9; order++) {
+      expect((await post('albums', { ...input, title: prefix + ' ' + order, sortOrder: order })).status).toBe(201)
+    }
+    const drafts = '/gallery/albums?view=editorial&eventId=' + eventId + '&published=0&limit=8&q=' + encodeURIComponent(prefix)
+    const firstPage = await (await call(drafts)).json() as { total: number; hasMore: boolean; items: AlbumAdmin[] }
+    expect(firstPage).toMatchObject({ total: 9, hasMore: true })
+    expect(firstPage.items.map(item => item.title)).toEqual(Array.from({ length: 8 }, (_, index) => prefix + ' ' + index))
+    expect(await (await call(drafts + '&offset=8')).json()).toMatchObject({ total: 9, hasMore: false, items: [{ title: prefix + ' 8' }] })
   } finally { await local.dispose() }
 })
 

@@ -117,3 +117,16 @@ O [contrato de tela](handoff-025b-3-presentes-contrato.md) registra a referênci
 | Recados e contribuições | Filtros podiam ficar recortados. Confirmação e dados privados excedem a simulação | Controles e ações visíveis em mobile. Revisão preserva busca e devolve foco ao acionador ou à busca quando o recado sai do filtro | Moldura, fila e drawer **PENDING-REVIEW**. Consentimento revogado, concorrência, erro e contribuições sem mensagem **BLOCKED — REFERÊNCIA AUSENTE** |
 
 Evidências com dados fictícios em 320×780, 390×844, 768×1024 e 1440×900. O manifesto separa pares comparáveis e evidências funcionais. Reproduza com `node scripts/demo/compare-ux-024d.ts <HTML-v03> depois .wrangler/handoff-025b-3-visual`. [ZIP de homologação do 025B.3](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-3-presentes-pix-v3/HANDOFF-025B-3-Presentes-Pix.zip)
+
+## 025B.4 — Galeria
+
+O [contrato de tela](handoff-025b-4-galeria-contrato.md) registra o inventário anterior, as ações e os critérios CA-043–054, CA-062–066, CA-084 e CA-099–105.
+
+| Estado | Antes | Depois e classificação visual |
+| --- | --- | --- |
+| Envios, busca e vazio | Controles de estado e tabela dependiam em parte do breakpoint da janela | A Galeria usa sua própria largura disponível para abas, controles e linhas rotuladas. A fixture é congelada antes da aprovação. **PENDING-REVIEW** |
+| Revisão | Prévia real e metadados adicionais em relação a B. Uma decisão podia remover o acionador da lista filtrada | Espaçamento e leitura dos metadados ajustados. Fechar volta à origem. Após moderação que remove a linha, o foco volta à busca sem redefinir o filtro. Moldura em **PENDING-REVIEW**. Ampliação, confirmações e retirada reais são **BLOCKED — REFERÊNCIA AUSENTE** |
+| Álbuns e fotos | Tabela interna fora da superfície responsiva | Tabela de fotos responde à largura do drawer. O resumo, a listagem e a criação comparável ficam **PENDING-REVIEW**. Upload protegido, edição, visibilidade combinada, publicação e arquivamento são **BLOCKED — REFERÊNCIA AUSENTE** |
+| Apresentação | Controles do carrossel dentro do formulário de salvamento | Prévia fora do formulário e navegação sem persistência. A moldura fica **PENDING-REVIEW**. Presets completos, falhas, conflito de versão, Access e auditoria são **BLOCKED — REFERÊNCIA AUSENTE** |
+
+O comparador gera PNGs individuais, pares e evidências funcionais nas quatro resoluções com o evento fictício explícito. Reproduza com `node scripts/demo/compare-ux-024f.ts <HTML-v03> depois .wrangler/handoff-025b-4-visual --auditoria`. [ZIP de homologação do 025B.4](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-4-galeria-v1/HANDOFF-025B-4-Galeria.zip)
