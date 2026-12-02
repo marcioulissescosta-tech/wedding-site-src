@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { GuestDrawer } from './GuestPresentation'
 
 export const galleryPageSize = 8
@@ -23,13 +23,13 @@ export function GallerySurface({ title, hint, children }: { title: string; hint:
   </section>
 }
 
-export function GallerySearch({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {
-  return <div className="guest-filters"><input type="search" aria-label={label} placeholder={label + '...'} value={value} maxLength={120}
+export function GallerySearch({ label, value, change, inputRef }: { label: string; value: string; change: (value: string) => void; inputRef?: Ref<HTMLInputElement> }) {
+  return <div className="guest-filters"><input ref={inputRef} type="search" aria-label={label} placeholder={label + '...'} value={value} maxLength={120}
     onChange={event => change(event.target.value)} /></div>
 }
 
 export function GalleryTable({ columns, children }: { columns: string[]; children: ReactNode }) {
-  return <div className="guest-table"><table role="table">
+  return <div className="guest-table gallery-table"><table role="table">
     <thead role="rowgroup"><tr role="row">{columns.map(column => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
     <tbody role="rowgroup">{children}</tbody>
   </table></div>

@@ -45,7 +45,7 @@ function LayoutForm({ event, settings, ops }: { event: string; settings: Version
   const [layout, setLayout] = useState(settings.layout)
   const [displayLabels, setLabels] = useState(settings.displayLabels)
   const [preview, open] = useState<HTMLElement>()
-  return <form className="gallery-layout-form" onSubmit={eventAction => {
+  return <><form className="gallery-layout-form" onSubmit={eventAction => {
     eventAction.preventDefault()
     void ops.run(async () => {
       await request('/gallery/settings/' + encodeURIComponent(event), 'PATCH', { version: settings.version, layout, displayLabels })
@@ -63,8 +63,9 @@ function LayoutForm({ event, settings, ops }: { event: string; settings: Version
         <button className="primary">Salvar layout</button>
       </div>
     </fieldset>
-    {preview && <Preview event={event} revision={ops.revision} layout={layout} displayLabels={displayLabels} trigger={preview} close={() => open(undefined)} />}
   </form>
+    {preview && <Preview event={event} revision={ops.revision} layout={layout} displayLabels={displayLabels} trigger={preview} close={() => open(undefined)} />}
+  </>
 }
 
 export function GalleryLayoutAdmin({ event, ops }: { event: string; ops: Ops }) {

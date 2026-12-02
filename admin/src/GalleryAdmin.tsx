@@ -170,7 +170,7 @@ function Photos({ album, ops }: { album: AlbumAdmin; ops: Ops }) {
   const path = '/gallery/albums/' + album.id + '/items'
   const photos = useQuery<Page<PhotoAdmin>>(path + '?limit=' + pageSize + '&offset=' + offset, ops.revision)
   const page = photos.data
-  return <section aria-label="Fotos do álbum" className="gallery-editor-section">
+  return <section aria-label="Fotos do álbum" className="gallery-editor-section gallery-photo-inventory">
     <div className="gallery-editor-heading"><h3>Fotos do álbum</h3>
       <button type="button" onClick={event => { mark(false); add(event.currentTarget) }}>Nova foto</button></div>
     <QueryFeedback {...photos} />
@@ -324,9 +324,10 @@ export function GalleryAdmin({ events, notice, ...ops }: Ops & { events: EventOp
     </div>
     {notice}
     <div className="guest-context gallery-context">
-      {event ? <label>Evento da galeria <select value={event} disabled={ops.pending} onChange={change => { selectEvent(change.target.value); open(undefined) }}>
+      {event ? <div className="gallery-event"><label htmlFor="gallery-event">Evento da galeria</label>
+        <select id="gallery-event" value={event} disabled={ops.pending} onChange={change => { selectEvent(change.target.value); open(undefined) }}>
         {events.map(item => <option key={item.id} value={item.id}>{dateLabel(item.deadline)} · {item.id}</option>)}
-      </select></label> : <p>Configure um evento para gerenciar a galeria.</p>}
+      </select></div> : <p>Configure um evento para gerenciar a galeria.</p>}
       {import.meta.env.MODE === 'demo-local' && <span className="guest-pill">Dados fictícios</span>}
     </div>
     <nav className="guest-tabs" aria-label="Subáreas da Galeria">

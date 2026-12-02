@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { localAdmin, migrateLocal } from '../../scripts/admin-local'
-import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
+import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { seedGift, seedGiftMessage } from '../../scripts/gifts-fixtures'
+import { seedGallery } from '../../scripts/gallery-fixtures'
 
 export default async function setup() {
   const root = resolve('.wrangler')
@@ -38,9 +39,11 @@ export default async function setup() {
     process.env.ADMIN_TEST_FIXTURES = JSON.stringify(fixtures)
     const messageGift = await seedGift(db, fixtures.messages.eventId, 'Presente fictício para moderação')
     const browserMessages: Record<string, string> = {}
-    for (const name of Object.keys(fixtures).filter(name => name.startsWith('admin-'))) {
+    const galleryBucket = await fixtureGiftBucket(fixtureRuntime, 'GALLERY_MEDIA')
+    for (const [name, group] of Object.entries(fixtures).filter(([name]) => name.startsWith('admin-'))) {
       browserMessages[name] = `Votos sintéticos para ${name}.`
       await seedGiftMessage(db, messageGift.id, browserMessages[name], true)
+      await seedGallery(db, galleryBucket, group.eventId)
     }
     const privateBody = 'Mensagem privada de teste administrativo.'
     await seedGiftMessage(db, messageGift.id, privateBody, false)
