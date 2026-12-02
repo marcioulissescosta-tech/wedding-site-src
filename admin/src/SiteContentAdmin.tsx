@@ -253,7 +253,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
           <p className="editorial-muted">Salve o rascunho e revise a prévia antes de publicar a foto.</p>
           <HomeMedia value={value} update={update} path={path} ops={ops} />
           <p className="editorial-muted">A foto usa a posição vertical definida para a Home.</p>
-          <div className="actions">{discardButton}{saveButton}{previewButton}{publishButton}{unpublish}{remove}</div>
+          <div className="actions editorial-home-actions">{discardButton}{saveButton}{previewButton}{publishButton}{unpublish}{remove}</div>
           <div className="editorial-home-status" role="status">
             <p>{dirty ? 'Há alterações ainda sem salvar.' : draftLabel}</p><p>{published}</p>
             {heroUnapproved && <p>Para publicar a foto, informe o texto alternativo e confirme a autorização de uso público.</p>}
