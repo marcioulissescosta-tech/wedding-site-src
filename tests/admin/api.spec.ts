@@ -218,6 +218,12 @@ test('summarizes nominal responses, companion capacity and confirmed attendance 
       { type: 'ADDITIONAL', name: 'Adicional Removido' },
     ] })
     await seedGroup(db, 'Resumo sintético vazio', { maxAdditional: 2, guests: [] })
+    const outside = await seedGroup(db, 'Resumo sintético fora da retenção', { maxAdditional: 3, guests: [
+      { type: 'REGISTERED', name: 'Nominal fora da retenção', status: 'CONFIRMED' },
+    ] })
+    const now = Date.now()
+    await db.prepare('UPDATE events SET rsvp_deadline_at = ?, event_at = ?, purge_deadline_at = ? WHERE id = ?')
+      .bind(now - 3 * HOUR, now - 2 * HOUR, now - HOUR, outside.eventId).run()
     expect((await call(`/invitations/${group.invitationId}/guests/${group.guests.at(-1)!.id}`, {
       method: 'PATCH', body: { action: 'remove', version: 1 },
     })).status).toBe(204)

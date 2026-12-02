@@ -26,6 +26,7 @@ a { color: var(--accent); }
   color: #15283c;
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+.admin-shell[hidden] { display: none; }
 .admin-sidebar { background: #112e48; color: #fff; padding: 27px 15px; }
 .admin-brand { font: 25px Georgia, serif; margin: 0 10px 3px; }
 .admin-subtitle { font-size: 12px; color: #c5d6e3; margin: 0 10px 27px; }
@@ -62,7 +63,19 @@ a { color: var(--accent); }
 
 @media (max-width: 850px) {
   .admin-shell { display: block; }
-  .admin-sidebar { display: flex; gap: 12px; align-items: center; overflow: auto; padding: 12px; }
+  .admin-sidebar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    overflow: auto;
+    padding: 12px;
+    /* The covers scroll away with the links to reveal the fixed edge shadows. */
+    --nav-edge-cover-start: linear-gradient(to right, #112e48 55%, transparent) left center / 22px 100% no-repeat local;
+    --nav-edge-cover-end: linear-gradient(to left, #112e48 55%, transparent) right center / 22px 100% no-repeat local;
+    --nav-edge-shadow-start: radial-gradient(ellipse at left, #75b2f5a6, transparent 75%) left center / 11px 100% no-repeat scroll;
+    --nav-edge-shadow-end: radial-gradient(ellipse at right, #75b2f5a6, transparent 75%) right center / 11px 100% no-repeat scroll;
+    --nav-edges: var(--nav-edge-cover-start), var(--nav-edge-cover-end), var(--nav-edge-shadow-start), var(--nav-edge-shadow-end);
+  }
   .admin-brand { font-size: 19px; white-space: nowrap; }
   .admin-subtitle, .admin-nav-label { display: none; }
   .admin-nav { display: flex; flex: none; gap: 5px; }
@@ -72,9 +85,13 @@ a { color: var(--accent); }
   .frame > h1 { font-size: 30px; }
 }
 
+@media (min-width: 541px) and (max-width: 850px) {
+  .admin-sidebar { background: var(--nav-edges), #112e48; }
+}
+
 @media (max-width: 540px) {
   .admin-sidebar { display: block; }
-  .admin-nav { overflow: auto; }
+  .admin-nav { overflow: auto; background: var(--nav-edges); }
 }
 
 .panel { padding: clamp(.9rem, 3vw, 1.6rem); border: 1px solid var(--line); background: var(--paper); border-radius: .45rem; margin-block: 1rem; }

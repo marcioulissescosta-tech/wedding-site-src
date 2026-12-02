@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { runtime } from './helpers'
+import { ACCESS_ASSERTION_HEADER, ADMIN_API, type AdminSummary } from '../../shared/admin'
+import { fixture, runtime } from './helpers'
 
 const pages = [
   { path: '/resumo', label: 'Resumo', requests: [/^\/summary$/] },
@@ -67,6 +67,7 @@ test('loads one protected section per URL with accessible navigation and browser
       const response = await open()
       expect(response?.status()).toBe(200)
       await expect(heading).toHaveText(item.label)
+      await expect(page).toHaveTitle(item.label + ' | Administração do casamento')
       await expect(context).toHaveText('Administração / ' + item.label)
       await expect(nav.locator('[aria-current=page]')).toHaveText(item.label)
       await expect.poll(() => apiReads.length).toBeGreaterThan(0)
@@ -101,4 +102,166 @@ test('loads one protected section per URL with accessible navigation and browser
   await expect(page).toHaveURL(origin + '/cdn-cgi/access/logout')
   expect((await logout).method()).toBe('GET')
   await expect(page.getByRole('navigation', { name: 'Administração' })).toHaveCount(0)
+})
+
+test('reveals the mobile navigation by keyboard and preserves modified link activation', async ({ page }) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  const nav = page.getByRole('navigation', { name: 'Administração' })
+  const logout = nav.getByRole('link', { name: 'Sair' })
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(origin + '/resumo')
+    await expect(nav.getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page')
+    expect(await nav.evaluate(node => node.scrollLeft)).toBe(0)
+    await expect(nav).toHaveCSS('background-attachment', 'local, local, scroll, scroll')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Pular para o painel' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('main')).toBeFocused()
+    await page.getByRole('link', { name: 'Pular para o painel' }).focus()
+    for (const label of [...pages.map(item => item.label), 'Sair']) {
+      await page.keyboard.press('Tab')
+      const link = nav.getByRole('link', { name: label, exact: true })
+      await expect(link).toBeFocused()
+      expect(await link.evaluate(node => {
+        const parent = node.closest('nav')!
+        const box = node.getBoundingClientRect()
+        const bounds = parent.getBoundingClientRect()
+        return box.height >= 44 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+      })).toBe(true)
+    }
+    await expect(logout).toHaveCSS('outline-width', '3px')
+    expect(await nav.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    await page.goto(origin + '/galeria')
+    await expect(nav.getByRole('link', { name: 'Galeria' })).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => nav.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+    const nativeModifier = await nav.getByRole('link', { name: 'Resumo' }).evaluate(link => {
+      let allowed = false
+      document.addEventListener('click', event => {
+        allowed = !event.defaultPrevented
+        event.preventDefault()
+      }, { once: true })
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+      return allowed
+    })
+    expect(nativeModifier).toBe(true)
+    await expect(page).toHaveURL(origin + '/galeria')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await nav.evaluate(element => { element.scrollLeft = 0 })
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => nav.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+  }
+})
+
+test('keeps unsaved Mural edits and the selected subpage when leaving is canceled', async ({ page }, info) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.goto(origin + '/resumo')
+  const nav = page.getByRole('navigation', { name: 'Administração' })
+  await nav.getByRole('link', { name: 'Mural' }).click()
+  await page.getByRole('link', { name: 'Apresentação do mural' }).click()
+  const presentation = origin + '/mural?tab=apresentacao'
+  const picker = page.getByLabel('Evento do mural')
+  await picker.selectOption(fixture(info.project.name).eventId)
+  const layout = page.getByLabel('Estilo de apresentação')
+  const previous = await layout.inputValue()
+  const edited = previous === 'QUOTES' ? 'CARDS' : 'QUOTES'
+  await layout.selectOption(edited)
+  const respond = (allow: boolean) => page.once('dialog', async dialog => {
+    expect(dialog.message()).toBe('Descartar alterações sem salvar?')
+    if (allow) await dialog.accept()
+    else await dialog.dismiss()
+  })
+  respond(false)
+  await nav.getByRole('link', { name: 'Galeria' }).click()
+  await expect(page).toHaveURL(presentation)
+  await expect(layout).toHaveValue(edited)
+
+  // Skip the previous Mural subtab to exercise the shared route guard.
+  const historyPrompt = page.waitForEvent('dialog')
+  respond(false)
+  await page.evaluate(() => window.history.go(-2))
+  await historyPrompt
+  await expect(page).toHaveURL(presentation)
+  await expect(layout).toHaveValue(edited)
+  respond(true)
+  await nav.getByRole('link', { name: 'Resumo' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await page.goBack({ waitUntil: 'commit' })
+  await expect(page).toHaveURL(presentation)
+  await picker.selectOption(fixture(info.project.name).eventId)
+  await expect(layout).toHaveValue(previous)
+})
+
+test('navigates to Access logout by keyboard or touch and denies the return after session loss', async ({ page, hasTouch }) => {
+  const { origin, credentials } = runtime()
+  let authorized = true
+  await page.route(url => url.origin === origin, async route => {
+    if (new URL(route.request().url()).pathname === '/cdn-cgi/access/logout') {
+      authorized = false
+      return route.fulfill({ status: 200, contentType: 'text/plain', body: 'Sessão fictícia encerrada' })
+    }
+    const headers = { ...route.request().headers() }
+    if (authorized) headers[ACCESS_ASSERTION_HEADER] = credentials.valid
+    await route.continue({ headers })
+  })
+  for (const width of [320, 390]) {
+    authorized = true
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(origin + '/resumo')
+    await expect(page.getByRole('region', { name: 'Resumo RSVP' }).locator('dd')).toHaveCount(5)
+    await page.evaluate(() => window.addEventListener('pagehide', () => {
+      const shell = document.querySelector<HTMLElement>('.admin-shell')
+      sessionStorage.setItem('private-shell-hidden', String(!shell || shell.hidden && getComputedStyle(shell).display === 'none'))
+    }, { once: true }))
+    const link = page.getByRole('link', { name: 'Sair', exact: true })
+    const request = page.waitForRequest(origin + '/cdn-cgi/access/logout')
+    if (hasTouch) {
+      await link.scrollIntoViewIfNeeded()
+      await link.tap()
+    } else {
+      await link.focus()
+      await page.keyboard.press('Enter')
+    }
+    expect((await request).method()).toBe('GET')
+    await expect(page).toHaveURL(origin + '/cdn-cgi/access/logout')
+    expect(await page.evaluate(() => sessionStorage.getItem('private-shell-hidden'))).toBe('true')
+    const denied = page.waitForResponse(response => response.url() === origin + '/resumo' && response.status() === 403)
+    await page.goBack({ waitUntil: 'commit' })
+    expect((await denied).headers()['cache-control']).toBe('private, no-store')
+    await expect(page.getByRole('heading', { name: 'Resumo RSVP' })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Administração' })).toHaveCount(0)
+  }
+})
+
+test('renders empty totals, loading and a summary failure without stale values', async ({ page }) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  const empty: AdminSummary = { invitations: 0, nominal: 0, additionalSlots: 0, pendingNominal: 0,
+    availableAdditionalSlots: 0, declined: 0, pending: 0, confirmed: 0, confirmedNominal: 0, confirmedAdditional: 0 }
+  let release!: () => void
+  const loading = new Promise<void>(resolve => { release = resolve })
+  await page.route(origin + ADMIN_API + '/summary', async route => {
+    await loading
+    await route.fulfill({ json: empty })
+  }, { times: 1 })
+  await page.goto(origin + '/resumo')
+  const summary = page.getByRole('region', { name: 'Resumo RSVP' })
+  await expect(summary.getByRole('status')).toHaveText('Carregando…')
+  release()
+  await expect(summary.locator('dl dt')).toHaveText(['Convidados', 'Acompanhantes', 'A confirmar', 'Rejeitados', 'Confirmados'])
+  await expect(summary.locator('dl dd')).toHaveText(['0', '0', '00 vagas de acompanhante a preencher', '0', '0Nominais 0 · Acompanhantes 0'])
+  await page.route(origin + ADMIN_API + '/summary', route => route.fulfill({ status: 503, json: {} }))
+  await page.reload()
+  await expect(summary.getByRole('alert')).toBeVisible()
+  await expect(summary.locator('dl dd')).toHaveCount(0)
 })
