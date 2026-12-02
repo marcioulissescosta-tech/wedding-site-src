@@ -211,3 +211,7 @@ Envios, Álbuns e Apresentação têm comparações no mesmo evento e estado fic
 ## HANDOFF-025B.5 — Conteúdo do site administrativo
 
 Playlist, Dress-code e Capa têm comparações em quatro larguras. O diagnóstico distinguiu o expansor público da Playlist do drawer administrativo e registrou a revalidação após `toggle` agrupado. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b5--conteúdo-do-site) reúne diferenças, evidências e estados **BLOCKED — REFERÊNCIA AUSENTE** para avaliação visual.
+
+## HANDOFF-025B.6 — Navegação e Resumo administrativo
+
+A moldura das seis rotas tem comparações em quatro larguras, com pares de faixa inicial e foco em Galeria. A pista de continuidade móvel e a rolagem do item atual preservam a faixa horizontal do protótipo. As verificações funcionais cobrem a URL da subaba ao cancelar saída, o destino do Access, o retorno após perder autenticação e os totais do Resumo. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b6--navegação-e-resumo) vincula o contrato e as capturas. A moldura aguarda homologação. O interior do Resumo permanece **BLOCKED — REFERÊNCIA AUSENTE**.

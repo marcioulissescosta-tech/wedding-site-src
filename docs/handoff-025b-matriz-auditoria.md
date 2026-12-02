@@ -144,3 +144,16 @@ O [contrato de tela](handoff-025b-5-conteudo-contrato.md) registra referências,
 | Editores textuais de Home, História, Evento, Hospedagem, Transporte e FAQ | Sem HTML normativo completo | **BLOCKED — REFERÊNCIA AUSENTE** |
 
 Para reproduzir os pares e evidências funcionais, execute `node scripts/demo/compare-ux-024b.ts <HTML-A> <HTML-Capa> depois .wrangler/handoff-025b-5-visual --auditoria` com Chromium Playwright. [ZIP de homologação do 025B.5](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-5-conteudo-v1/HANDOFF-025B-5-Conteudo.zip)
+
+## 025B.6 · Navegação e Resumo
+
+Base SRC `99028fc00c7a0c8cdae9ba2b1c300fe2233f480b` (PR #44). SDD `880ddc537c3bbec2d0840740423fe6bfb96bceeb`. O [contrato de navegação e Resumo](handoff-025b-6-navegacao-contrato.md) registra a referência B, as divergências na base, os critérios e os riscos.
+
+| Estado | Antes e depois | Evidência e status |
+| --- | --- | --- |
+| Moldura e item atual | Sidebar de 244 px, tipografia e contexto preservados. Acesso direto e navegação interna revelam o item atual em telas estreitas. | As seis rotas têm pares em quatro resoluções. **PENDING-REVIEW** para a moldura. Títulos e trilhas de Convidados e Galeria são os estados completos de B. |
+| Faixa móvel | A continuação dependia do recorte de textos ou da barra nativa. Um realce na borda sinaliza conteúdo fora da vista. O foco revela o link dentro da faixa, mantendo a ordem e alvos de 44 px. | Faixa inicial e foco em Galeria lado a lado. Sair tem registro funcional. O realce é uma exceção de acessibilidade para revisão. |
+| Histórico, rascunho e Sair | Cancelar saída restabelece a URL da edição com a subaba. O documento é ocultado imediatamente em `pagehide`, inclusive no WebKit, antes da revalidação no retorno. | Cobertura de teclado, toque, descarte, retorno com e sem Access e destino de logout. Estados operacionais **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual. |
+| Conteúdo do Resumo | Cinco indicadores, subcontagens e consulta protegida preservados. | Capturas React de dados, espera, zero e erro, e teste de exclusão de dados além da retenção. **BLOCKED — REFERÊNCIA AUSENTE** para o conteúdo. |
+
+As seis rotas têm também capturas React com o módulo visível para verificar a moldura integrada. Os interiores pertencem aos respectivos HANDOFFs. Reproduza com `node scripts/demo/compare-ux-024a.ts <HTML-B> depois .wrangler/handoff-025b-6-visual`. [ZIP de homologação do 025B.6](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-6-navegacao-resumo-v1/HANDOFF-025B-6-Navegacao-e-Resumo.zip)
