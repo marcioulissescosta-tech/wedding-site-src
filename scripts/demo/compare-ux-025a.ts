@@ -8,7 +8,9 @@ import type { SiteContent } from '../../shared/siteContent.ts'
 import { MAIN_EVENT } from './constants.ts'
 import { abstractImage } from './image.ts'
 import { demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || !['antes', 'depois'].includes(stage)) throw new Error('Informe o diretório do protótipo original e antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -139,7 +141,8 @@ try {
   const photoUrl = (await photo.getAttribute('src'))!
   const measurements: string[] = []
   for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
-    const prefix = join(output, `home-${width}x${height}`)
+    const viewport = width + 'x' + height
+    const prefix = join(output, `home-${viewport}`)
     const images = []
     const layouts = []
     for (const [label, page] of [['prototipo', reference], ['react', app]] as const) {
@@ -183,22 +186,22 @@ try {
     }
     if (stage === 'depois') {
       const [ref, react] = layouts
-      expect(react.lines, `Linhas em ${width} px`).toEqual(ref.lines)
-      expect(react.title.width).toBe(ref.title.width)
-      expect(react.title.font).toBe(ref.title.font)
-      expect(react.title.lineHeight).toBe(ref.title.lineHeight)
-      expect(react.welcome.padding).toBe(ref.welcome.padding)
-      expect(react.number.text?.toUpperCase()).toBe(ref.number.text)
-      expect(react.number.color).toBe(ref.number.color)
-      expect(react.number.font).toBe(ref.number.font)
-      expect(react.number.letterSpacing).toBe(ref.number.letterSpacing)
-      expect(react.number.x - react.card.x).toBe(ref.number.x - ref.card.x)
-      expect(react.number.y - react.card.y).toBeCloseTo(ref.number.y - ref.card.y)
-      expect(react.card.y - react.welcome.y).toBeCloseTo(ref.card.y - ref.welcome.y)
+      audit.check(viewport, () => { expect(react.lines, `Linhas em ${width} px`).toEqual(ref.lines) })
+      audit.check(viewport, () => { expect(react.title.width).toBe(ref.title.width) })
+      audit.check(viewport, () => { expect(react.title.font).toBe(ref.title.font) })
+      audit.check(viewport, () => { expect(react.title.lineHeight).toBe(ref.title.lineHeight) })
+      audit.check(viewport, () => { expect(react.welcome.padding).toBe(ref.welcome.padding) })
+      audit.check(viewport, () => { expect(react.number.text?.toUpperCase()).toBe(ref.number.text) })
+      audit.check(viewport, () => { expect(react.number.color).toBe(ref.number.color) })
+      audit.check(viewport, () => { expect(react.number.font).toBe(ref.number.font) })
+      audit.check(viewport, () => { expect(react.number.letterSpacing).toBe(ref.number.letterSpacing) })
+      audit.check(viewport, () => { expect(react.number.x - react.card.x).toBe(ref.number.x - ref.card.x) })
+      audit.check(viewport, () => { expect(react.number.y - react.card.y).toBeCloseTo(ref.number.y - ref.card.y) })
+      audit.check(viewport, () => { expect(react.card.y - react.welcome.y).toBeCloseTo(ref.card.y - ref.welcome.y) })
       for (const key of ['padding', 'font', 'align', 'backgroundColor', 'borderColor'] as const) {
-        expect(react.footer[key]).toBe(ref.footer[key])
+        audit.check(viewport, () => { expect(react.footer[key]).toBe(ref.footer[key]) })
       }
-      expect(react.cover.background).toBe(ref.cover.background.split(', url(')[0])
+      audit.check(viewport, () => { expect(react.cover.background).toBe(ref.cover.background.split(', url(')[0]) })
       const geometric = await measureContrast(app, montage)
       await photo.evaluate(async (img: HTMLImageElement, src) => { img.src = src; await img.decode() }, lightPhoto)
       const light = await measureContrast(app, montage)
@@ -206,7 +209,7 @@ try {
       await photo.evaluate(async (img: HTMLImageElement, src) => { img.src = src; await img.decode() }, photoUrl)
       for (const [fixture, ratios] of Object.entries({ geométrica: geometric, clara: light })) {
         for (const [selector, ratio] of Object.entries(ratios)) {
-          expect(ratio, `Contraste da fixture ${fixture} em ${width} px, ${selector}`).toBeGreaterThanOrEqual(4.5)
+          audit.check(viewport, () => { expect(ratio, `Contraste da fixture ${fixture} em ${width} px, ${selector}`).toBeGreaterThanOrEqual(4.5) })
         }
         measurements.push(`### Contraste · ${fixture} · ${width}×${height}\n\n${Object.entries(ratios).map(([selector, ratio]) => `- \`${selector}\` ${ratio.toFixed(2)}:1`).join('\n')}\n`)
       }
@@ -229,6 +232,7 @@ try {
   }
   await writeFile(join(output, 'medicoes.md'), '# Estilos computados e retângulos em pixels CSS\n\n' + measurements.join('\n'))
   await writeFile(join(output, 'manifesto.md'), `# HANDOFF-025A — Home (${stage})\n\n- SRC \`${commit}\`\n- HTML SHA-256 \`${digest}\`\n- Chromium em 320×780, 390×844, 768×1024 e 1440×900\n- Protótipo à esquerda, React à direita\n- A foto geométrica e o texto vêm da mesma fixture publicada em D1/R2 local. O HTML recebe o CMS equivalente. Notas, legenda e foto exclusivas do protótipo foram omitidas.\n`)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()

@@ -57,14 +57,14 @@ async function compare([id, script, , , args]: Job) {
   try {
     const name = script === 'public-shell' ? 'compare-public-shell' : 'compare-ux-' + script
     const { stdout } = await execute(process.execPath, ['scripts/demo/' + name + '.ts', ...args], {
-      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, timeout: 420_000,
+      env: { ...process.env, WRANGLER_SEND_METRICS: 'false', UX_025C_AUDIT: '1' }, timeout: 420_000,
     })
     const printed = stdout.match(/^(?:Capturas geradas|Comparações disponíveis) em (.+)$/m)?.[1].trim()
     if (!printed) throw new Error('O comparador não informou o diretório de saída.')
     const output = resolve(printed)
     const files = await readdir(output, { withFileTypes: true })
     const pngs = files.filter(file => file.isFile() && file.name.endsWith('.png')).map(file => file.name).sort()
-    const reports = files.filter(file => file.isFile() && /^(manifesto|medicoes)\.md$/.test(file.name)).map(file => file.name)
+    const reports = files.filter(file => file.isFile() && /^(manifesto|medicoes|divergencias)\.md$/.test(file.name)).map(file => file.name)
     for (const size of ['320x780', '390x844', '768x1024', '1440x900']) {
       if (!pngs.some(name => name.includes(size))) throw new Error('Falta viewport ' + size)
     }
@@ -72,20 +72,21 @@ async function compare([id, script, , , args]: Job) {
     await mkdir(destination)
     for (const file of [...pngs, ...reports]) await copyFile(join(output, file), join(destination, file))
     results.set(id, { pngs, reports })
-    console.log(id + ' · ' + pngs.length + ' PNGs')
+    console.log(id + ' · ' + pngs.length + ' PNGs' + (reports.includes('divergencias.md') ? ' · FAIL em medições visuais' : ''))
   } catch (error) {
     errors.add(id)
     console.error(id + ' · falha no comparador', error instanceof Error ? error.message : error)
   }
 }
 
-for (let index = 0; index < chosen.length; index += 2) await Promise.all(chosen.slice(index, index + 2).map(compare))
+for (let index = 0; index < chosen.length; index += 3) await Promise.all(chosen.slice(index, index + 3).map(compare))
 if (git('rev-parse', 'HEAD') !== head || git('status', '--porcelain')) throw new Error('O checkout mudou durante as capturas.')
 const references = Object.entries(refs).map(([key, [file, sha]]) => '- ' + key + ' · ' + file.split(/[\\/]/).at(-1) + ' · SHA-256 ' + sha)
 const index = chosen.flatMap(([id, , routes, reference]) => {
   const result = results.get(id)
   if (!result) return ['## ' + id, '', routes + ' · BLOCKED — captura integrada indisponível.', '']
   return ['## ' + id, '', routes + ' · ' + reference + '. Fixture equivalente por comparador, D1/R2 local.',
+    ...(result.reports.includes('divergencias.md') ? ['**FAIL** nas medições listadas em divergencias.md. Todos os pares foram preservados.'] : []),
     'As classificações de cada estado estão no relatório consolidado. Os pares aguardam revisão. Capturas apenas React preservam os limites de referência registrados.',
     '', ...result.reports.map(file => '- [' + file + '](' + id + '/' + file + ')'),
     ...result.pngs.map(file => '- [' + file + '](' + id + '/' + file + ')'), '']
@@ -98,4 +99,4 @@ await writeFile(join(evidence, 'manifesto.md'), [
   ...references, '', 'Veja o [índice por rota e estado](indice.md).', '',
 ].join('\n'))
 console.log('Evidências consolidadas em ' + evidence)
-if (errors.size) process.exitCode = 1
+if (errors.size || [...results.values()].some(result => result.reports.includes('divergencias.md'))) process.exitCode = 1

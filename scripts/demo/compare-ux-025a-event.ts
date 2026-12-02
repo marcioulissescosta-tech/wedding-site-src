@@ -9,7 +9,9 @@ import { createFixtureRuntime } from '../rsvp-fixtures.ts'
 import { MAIN_EVENT } from './constants.ts'
 import { shortcuts } from './fixtures.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || (stage !== 'antes' && stage !== 'depois')) throw new Error('Informe o diretório do protótipo e a etapa antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -112,13 +114,13 @@ try {
     const react = await box(app)
     measures.push({ size, ref, react })
     if (stage === 'depois') {
-      expect(react.overflow, size).toBeFalsy()
-      expect(react.card?.x).toBe(ref.card?.x)
-      expect(react.card?.width).toBe(ref.card?.width)
-      expect(react.card?.height).toBe(ref.card?.height)
-      expect(react.heading?.width).toBe(ref.heading?.width)
-      expect(react.grid?.width).toBe(ref.grid?.width)
-      expect(Math.abs(react.card!.y - ref.card!.y), size).toBeLessThanOrEqual(2)
+      audit.check(size, () => { expect(react.overflow, size).toBeFalsy() })
+      audit.check(size, () => { expect(react.card?.x).toBe(ref.card?.x) })
+      audit.check(size, () => { expect(react.card?.width).toBe(ref.card?.width) })
+      audit.check(size, () => { expect(react.card?.height).toBe(ref.card?.height) })
+      audit.check(size, () => { expect(react.heading?.width).toBe(ref.heading?.width) })
+      audit.check(size, () => { expect(react.grid?.width).toBe(ref.grid?.width) })
+      audit.check(size, () => { expect(Math.abs(react.card!.y - ref.card!.y), size).toBeLessThanOrEqual(2) })
     }
     await pair('abertura')
     if (stage === 'antes') continue
@@ -183,6 +185,7 @@ try {
   }
   await writeFile(join(output, 'medicoes.md'), '# Retângulos comparados em pixels CSS\n\n```json\n' + JSON.stringify(measures, null, 2) + '\n```\n')
   await writeFile(join(output, 'manifesto.md'), `# HANDOFF-025A.3 · O evento (${stage})\n\n- SRC \`${commit}\`, HTML \`#evento\` SHA-256 \`${digest}\`.\n- ${new Date().toISOString()}, Chromium, 320×780, 390×844, 768×1024 e 1440×900. HTML à esquerda.\n- Sessão válida, dados sintéticos em D1/R2 local. A abertura em ambos os lados usa o mesmo aviso e dados operacionais pendentes. A janela recebe a mesma fixture de hospedagem e transporte.\n- Abertura do React inclui FAQ e catálogos recolhidos. Estados reais de dados publicados, FAQ e catálogos abertos são capturas apenas do React, BLOCKED — REFERÊNCIA AUSENTE.\n`)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()

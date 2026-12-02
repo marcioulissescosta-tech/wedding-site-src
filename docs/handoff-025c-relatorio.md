@@ -91,3 +91,7 @@ Os estados abaixo ficam **PENDING-REVIEW** quando o índice registra um par. A e
 Os noivos podem revisar cada par pelo índice, abrir o roteiro local e preencher o checklist com tela, estado, navegador, largura e decisão. Priorize convite até retirada de foto, depois Pix, privacidade e conteúdo editorial. Para cada **BLOCKED**, registre uma referência oficial ou decisão específica. Conserve o parecer técnico separado do visual. Encaminhe divergências de produto para HANDOFF/PR corretivo independente.
 
 Antes do beta, obter os aceites formais, as referências faltantes e as informações definitivas aprovadas (DEC-010), revisar avisos e direitos com o jurídico, validar acesso e logout no provedor autorizado, comprovar retenção e limpeza operacional, conferir limites de Workers/R2/IA/Turnstile e aprovação financeira. Publicação beta e produção exigem autorização específica.
+
+## Divergências na baseline integrada
+
+Na primeira rodada estrita, a Home divergiu na pilha de fontes computada do rodapé. História, Evento, Presentes, Mural e Privacidade ultrapassaram a tolerância vertical histórica de 2 px em 320 px. A severidade é visual, sem evidência de impacto de autorização ou de fluxo por essa medição. A auditoria mantém os limites originais e grava as falhas por viewport em `divergencias.md`, juntando os pares e as medidas completas. O resultado visual daquela verificação permanece **FAIL** até revisão da diferença ou correção em handoff separado. As comparações dos demais estados continuam sujeitas ao aceite formal.

@@ -10,7 +10,9 @@ import { MAIN_EVENT } from './constants.ts'
 import { shortcuts } from './fixtures.ts'
 import { abstractImage } from './image.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || (stage !== 'antes' && stage !== 'depois')) throw new Error('Informe o diretório do protótipo e antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -159,21 +161,21 @@ try {
     }
     if (stage === 'depois') {
       const [ref, react] = boxes
-      expect(react.overflow, label).toBeFalsy()
+      audit.check(label, () => { expect(react.overflow, label).toBeFalsy() })
       for (const key of ['container', 'heading', 'grid', 'photo', 'chapter', 'ending'] as const) {
         expect(react[key], `${label}: ${key}`).not.toBeNull()
-        expect(react[key]!.width, `${label}: largura de ${key}`).toBeCloseTo(ref[key]!.width, 0)
-        expect(react[key]!.x, `${label}: posição de ${key}`).toBeCloseTo(ref[key]!.x, 0)
-        expect(Math.abs(react[key]!.y - ref[key]!.y), `${label}: posição vertical de ${key}`).toBeLessThanOrEqual(2)
+        audit.check(label, () => { expect(react[key]!.width, `${label}: largura de ${key}`).toBeCloseTo(ref[key]!.width, 0) })
+        audit.check(label, () => { expect(react[key]!.x, `${label}: posição de ${key}`).toBeCloseTo(ref[key]!.x, 0) })
+        audit.check(label, () => { expect(Math.abs(react[key]!.y - ref[key]!.y), `${label}: posição vertical de ${key}`).toBeLessThanOrEqual(2) })
       }
-      expect(react.heading!.font).toBe(ref.heading!.font)
-      expect(react.chapter!.font).toBe(ref.chapter!.font)
-      expect(react.photo!.height).toBe(ref.photo!.height)
-      expect(react.container!.padding).toBe(ref.container!.padding)
-      expect(react.grid!.gap).toBe(ref.grid!.gap)
-      expect(react.ending!.padding).toBe(ref.ending!.padding)
-      expect(react.ending!.background).toBe(ref.ending!.background)
-      expect(react.ending!.height).toBe(ref.ending!.height)
+      audit.check(label, () => { expect(react.heading!.font).toBe(ref.heading!.font) })
+      audit.check(label, () => { expect(react.chapter!.font).toBe(ref.chapter!.font) })
+      audit.check(label, () => { expect(react.photo!.height).toBe(ref.photo!.height) })
+      audit.check(label, () => { expect(react.container!.padding).toBe(ref.container!.padding) })
+      audit.check(label, () => { expect(react.grid!.gap).toBe(ref.grid!.gap) })
+      audit.check(label, () => { expect(react.ending!.padding).toBe(ref.ending!.padding) })
+      audit.check(label, () => { expect(react.ending!.background).toBe(ref.ending!.background) })
+      audit.check(label, () => { expect(react.ending!.height).toBe(ref.ending!.height) })
     }
     await writeFile(`${prefix}-comparacao.png`, await compose(montage, images))
   }
@@ -187,6 +189,7 @@ try {
   }
   await writeFile(join(output, 'medicoes.md'), '# Estilos computados e posições em pixels CSS\n\n' + measures.join('\n'))
   await writeFile(join(output, 'manifesto.md'), `# HANDOFF-025A.2 · Nossa história (${stage})\n\n- SRC \`${commit}\`\n- HTML \`#historia\` SHA-256 \`${digest}\`\n- Captura ${new Date().toISOString()} · Chromium\n- Convite válido, capítulo publicado em D1 emulado e imagem geométrica publicada em R2 emulado.\n- 320×780, 390×844, 768×1024 e 1440×900. Protótipo à esquerda e React à direita.\n- Substituições de fixture no HTML limitadas a capítulo, imagem e dados ilustrativos da maquete.\n`)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()

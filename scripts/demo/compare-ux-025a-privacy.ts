@@ -7,7 +7,9 @@ import { expect, type Page } from '@playwright/test'
 import { GUEST_WITHDRAW } from '../../shared/guestPhotos.ts'
 import { REVOKE_API, REVOKE_PROTECTION_API } from '../../shared/messages.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || (stage !== 'antes' && stage !== 'depois')) throw new Error('Informe o diretório do protótipo e a etapa antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -97,9 +99,9 @@ try {
     const ref = await bounds(reference, '.privacy-panels .card')
     const react = await bounds(app, '.privacy-panels .photo-journey-card')
     measures.push({ size, ref, react })
-    expect(react.overflow, size).toBeFalsy()
-    expect(react.columns, size).toBe(ref.columns)
-    expect(Math.abs(ref.y - react.y), size).toBeLessThanOrEqual(2)
+    audit.check(size, () => { expect(react.overflow, size).toBeFalsy() })
+    audit.check(size, () => { expect(react.columns, size).toBe(ref.columns) })
+    audit.check(size, () => { expect(Math.abs(ref.y - react.y), size).toBeLessThanOrEqual(2) })
     for (const [id, action] of [['receipt', 'withdraw-photo'], ['messageReceipt', 'withdraw-message']]) {
       const input = reference.locator('#' + id)
       const submit = reference.locator(`[data-action="${action}"]`)
@@ -155,6 +157,7 @@ try {
 - Abertura e formulários têm comparação normativa. A confirmação/validação do HTML são simulações. Sucesso genérico, erro, validação, espera e proteção desabilitada têm só evidência funcional no React, BLOCKED — REFERÊNCIA AUSENTE.
 - O valor fictício completo foi mascarado. D1/R2 isolados. Erro, espera e proteção foram injetados no navegador. A resposta genérica é real no Worker local.
 `)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()
