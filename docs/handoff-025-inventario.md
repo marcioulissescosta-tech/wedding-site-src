@@ -207,3 +207,7 @@ Catálogo, filtros, edição e revisão de recados estão em revisão nas quatro
 ## HANDOFF-025B.4 — Galeria administrativa
 
 Envios, Álbuns e Apresentação têm comparações no mesmo evento e estado fictícios. A página e o drawer adaptam tabelas à largura útil. O carrossel de prévia opera sem gravar a escolha. Operações reais de mídia, moderação, auditoria e presets completos têm evidência funcional e ficam **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b4--galeria) vincula o contrato e as capturas.
+
+## HANDOFF-025B.5 — Conteúdo do site administrativo
+
+Playlist, Dress-code e Capa têm comparações em quatro larguras. O diagnóstico distinguiu o expansor público da Playlist do drawer administrativo e registrou a revalidação após `toggle` agrupado. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b5--conteúdo-do-site) reúne diferenças, evidências e estados **BLOCKED — REFERÊNCIA AUSENTE** para avaliação visual.

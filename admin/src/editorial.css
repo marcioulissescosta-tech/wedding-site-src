@@ -16,6 +16,7 @@
 .frame:has(.editorial-catalog) > dialog button.primary { border-color: #174d79; background: #174d79; color: #fff; }
 .editorial-visually-hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .frame:has(.editorial-area) > .feedback { position: static; }
+.editorial-catalog { container: editorial-catalog / inline-size; }
 .editorial-context .field { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ed-muted); font-size: 13px; max-width: 100%; }
 .editorial-context .field select { width: auto; max-width: min(182px, calc(100% - 54px)); }
 .editorial-groups > summary { padding-inline: 20px; border-bottom: 1px solid var(--ed-line); }
@@ -52,7 +53,7 @@
 .editorial-tools { padding: 14px 20px; border-bottom: 1px solid var(--ed-line); }
 .editorial-tools input { flex: 1; min-width: min(185px, 100%); }
 .editorial-tools select { width: auto; max-width: 100%; }
-.editorial-table { overflow-x: auto; }
+.editorial-table { position: relative; overflow-x: auto; }
 .editorial-table table { border-collapse: collapse; width: 100%; min-width: 550px; }
 .editorial-table :is(td, th) { padding: 13px 18px; border-bottom: 1px solid var(--ed-line); }
 .editorial-table th { color: var(--ed-muted); background: #f9fbfc; text-align: start; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
@@ -115,9 +116,12 @@
 .editorial-home .editorial-home-status { background: #f1f6ef; border-left: 3px solid #899c80; padding: 10px 12px; }
 .editorial-home button { border-color: #647365; border-radius: 3px; color: #3d5040; background: #fff; }
 .editorial-home button.primary { background: #344b3d; color: #fff; }
+.editorial-home .editorial-home-actions { flex-flow: row wrap; align-items: stretch; gap: 8px; }
+.editorial-area:has(> .editorial-home) { container: editorial-cover / inline-size; }
 .editorial-home-art { position: relative; isolation: isolate; height: 430px; display: grid; place-content: center; text-align: center; padding: 10px; background: #344b3d; color: #fff; }
 .editorial-home-art::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#1724194d, #1724197a); }
-.editorial-home-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 44%; z-index: -2; }
+/* Match the fixed vertical position in src/home.css. */
+.editorial-home-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; z-index: -2; }
 .editorial-home-art strong { font: normal clamp(45px, 5vw, 77px)/1 Georgia, serif; }
 .editorial-home-art p { font: italic 19px Georgia, serif; }
 
@@ -126,11 +130,12 @@
   .editorial-context, .editorial-tools { padding: 13px; }
   .editorial-surface-head { padding: 17px; }
 }
-@media (max-width: 760px) {
+@container editorial-cover (width <= 760px) {
   .editorial-home { grid-template-columns: 1fr; margin-top: 18px; }
   .editorial-home-art { height: 500px; }
 }
-@media (max-width: 620px) {
+@container editorial-catalog (width <= 620px) {
+  .editorial-tabs { flex-wrap: wrap; }
   .editorial-section-head button, .editorial-surface-head > button { width: 100%; }
   .editorial-strip, .editorial-section-meta { padding-inline: 14px; }
   .editorial-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); gap: 8px; }
@@ -143,6 +148,9 @@
   .editorial-table tbody td:first-child { grid-column: 1; grid-row: 1; }
   .editorial-table tbody :is(td:first-child, td:last-child) { width: auto; }
   .editorial-table tbody td:last-child .editorial-buttons { justify-content: start; }
+  .editorial-table .editorial-small { min-height: 44px; }
+}
+@media (max-width: 620px) {
   .editorial-preview-hero h3 { font-size: 29px; }
   .editorial-preview-content { padding: 22px 14px; }
   .editorial-preview-content summary { font-size: 20px; padding-inline: 16px; }
@@ -155,7 +163,8 @@
   .editorial-title .editorial-buttons { width: 100%; }
   .editorial-title .editorial-buttons button { flex: 1; }
   .editorial-list-footer { justify-content: center; }
-  .editorial-dialog-context { margin-inline-start: 18px; }
-  .editorial-drawer > h2 { padding-inline-start: 18px; }
+  .editorial-drawer .editorial-dialog-context { margin: 18px 66px 4px 18px; }
+  .editorial-drawer > h2 { padding: 0 66px 18px 18px; }
+  .editorial-drawer .editorial-close { inset: 25px 10px auto auto; min-width: 44px; min-height: 44px; }
   .editorial-drawer-body, .editorial-drawer-footer { padding: 18px; }
 }

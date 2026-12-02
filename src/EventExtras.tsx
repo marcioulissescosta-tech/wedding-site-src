@@ -70,17 +70,22 @@ function OpenExtra({ section }: { section: EventExtraSection }) {
 }
 
 function EventExtra({ section }: { section: EventExtraSection }) {
-  const [open, setOpen] = useState(false)
+  const [opening, setOpening] = useState<number | null>(null)
+  const open = opening !== null
   const playlist = section === 'playlist'
   const action = open ? (playlist ? 'Recolher músicas' : 'Recolher orientações') : (playlist ? 'Ver músicas' : 'Ver orientações')
   return <EventCard title={playlist ? 'Playlist' : 'Dress-code'} icon={playlist ? '🎵' : '🌿'}>
     <p>{playlist ? 'As músicas que vão acompanhar nossa celebração.' : 'Orientações de cores, estilo e detalhes para nossos convidados.'}</p>
-    <details className="event-extra" data-catalog={section} onToggle={event => setOpen(event.currentTarget.open)}>
+    <details className="event-extra" data-catalog={section} onToggle={event => {
+      const expanded = event.currentTarget.open
+      // The browser can deliver one toggle for a rapid close and reopen.
+      setOpening(previous => expanded ? (previous ?? 0) + 1 : null)
+    }}>
       <summary tabIndex={0} className="photo-journey-button"
         aria-label={`${action} · ${sectionNames[section]}`}>
         {action}
       </summary>
-      {open && <div className="event-catalog"><OpenExtra section={section} /></div>}
+      {open && <div className="event-catalog"><OpenExtra key={opening} section={section} /></div>}
     </details>
   </EventCard>
 }

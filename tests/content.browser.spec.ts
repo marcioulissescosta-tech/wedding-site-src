@@ -171,9 +171,19 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   status = 204
   await activate(playlist.locator('summary'))
-  await expect(playlist.getByRole('listitem')).toHaveCount(0)
+  await expect(playlist.locator('.event-catalog')).toHaveCount(0)
   await activate(playlist.locator('summary'))
   await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
+
+  status = 404
+  const reopened = page.waitForResponse(response => new URL(response.url()).pathname === music && response.status() === 404)
+  // Two native transitions in one task can be represented by a single toggle.
+  await playlist.evaluate((details: HTMLDetailsElement) => {
+    details.open = false
+    details.open = true
+  })
+  await reopened
+  await expect(playlist.getByText('Conteúdo indisponível para esta sessão.')).toBeVisible()
   await expect(dress.getByText('Azul fictício')).toBeVisible()
   await page.route('**' + eventExtraPath('dress-code'), route => route.fulfill({ json: { sections: [] } }))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

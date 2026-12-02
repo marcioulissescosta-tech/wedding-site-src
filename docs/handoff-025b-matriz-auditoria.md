@@ -130,3 +130,17 @@ O [contrato de tela](handoff-025b-4-galeria-contrato.md) registra o inventário 
 | Apresentação | Controles do carrossel dentro do formulário de salvamento | Prévia fora do formulário e navegação sem persistência. A moldura fica **PENDING-REVIEW**. Presets completos, falhas, conflito de versão, Access e auditoria são **BLOCKED — REFERÊNCIA AUSENTE** |
 
 O comparador gera PNGs individuais, pares e evidências funcionais nas quatro resoluções com o evento fictício explícito. Reproduza com `node scripts/demo/compare-ux-024f.ts <HTML-v03> depois .wrangler/handoff-025b-4-visual --auditoria`. [ZIP de homologação do 025B.4](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-4-galeria-v1/HANDOFF-025B-4-Galeria.zip)
+
+## 025B.5 — Conteúdo do site
+
+O [contrato de tela](handoff-025b-5-conteudo-contrato.md) registra referências, riscos, critérios e o diagnóstico da reabertura.
+
+| Estado | Antes | Depois e classificação |
+| --- | --- | --- |
+| Playlist e Dress-code, lista, busca e edição | Drawer cerca de 10 px mais alto na comparação de 390 px. Tabela dependente da largura da janela | Cabeçalho compacto, alvo de fechamento de 44 px e linhas responsivas à largura útil. **PENDING-REVIEW**. O filtro funcional por seção fica **BLOCKED — REFERÊNCIA AUSENTE** porque o seletor em A está vazio |
+| Edição de seção, preparo da versão e confirmação | O HTML A tem referência incompleta de seção e simula parte das transições | Mantém campos reais, rascunho, prévia da revisão salva e publicação separada. Prévia e confirmação comparáveis em **PENDING-REVIEW**. Seções completas, conflito e falha **BLOCKED — REFERÊNCIA AUSENTE** |
+| Capa da Home | Ações empilhadas e prévia com 44% de posição vertical. Home pública usa 54% | Ações em quebra de linha e posição fixa de 54%, sem novo editor de crop. Composição **PENDING-REVIEW**. Fluxos operacionais de imagem e reposicionamento **BLOCKED — REFERÊNCIA AUSENTE** |
+| Reabertura da Playlist pública | 5 falhas em 10 no teste isolado. Instrumentação mostrou fechamento/reabertura agrupados em um único toggle | Nova abertura revalida mesmo se agrupada. Teste específico cobre a sequência e o drawer administrativo tem regressão independente |
+| Editores textuais de Home, História, Evento, Hospedagem, Transporte e FAQ | Sem HTML normativo completo | **BLOCKED — REFERÊNCIA AUSENTE** |
+
+Para reproduzir os pares e evidências funcionais, execute `node scripts/demo/compare-ux-024b.ts <HTML-A> <HTML-Capa> depois .wrangler/handoff-025b-5-visual --auditoria` com Chromium Playwright. [ZIP de homologação do 025B.5](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-5-conteudo-v1/HANDOFF-025B-5-Conteudo.zip)
