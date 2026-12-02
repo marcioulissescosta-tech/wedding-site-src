@@ -8,7 +8,9 @@ import { MURAL_API, type MuralLayout } from '../../shared/messages.ts'
 import { seedGift, seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime, seedGroup } from '../rsvp-fixtures.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || (stage !== 'antes' && stage !== 'depois')) throw new Error('Informe o diretório do protótipo e a etapa antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -133,10 +135,10 @@ try {
     const react = await positions(cards, '.mural-entry')
     measures.push({ size, ref, react })
     if (stage === 'depois') {
-      expect(react.overflow, size).toBeFalsy()
-      expect(react.columns, size).toBe(ref.columns)
-      expect(react.typography, size).toBe(ref.typography)
-      expect(Math.abs(ref.y - react.y), size).toBeLessThanOrEqual(2)
+      audit.check(size, () => { expect(react.overflow, size).toBeFalsy() })
+      audit.check(size, () => { expect(react.columns, size).toBe(ref.columns) })
+      audit.check(size, () => { expect(react.typography, size).toBe(ref.typography) })
+      audit.check(size, () => { expect(Math.abs(ref.y - react.y), size).toBeLessThanOrEqual(2) })
     }
     const images = [await save(reference, 'cards-prototipo'), await save(cards, 'cards-react')]
     await writeFile(join(output, `mural-${size}-cards-comparacao.png`), Buffer.from(await compare(montage, images), 'base64'))
@@ -190,6 +192,7 @@ try {
 - Comparação normativa da abertura e Cards, incluindo a posição do coração. O estado pressionado tem evidência funcional apenas. Balões, Quotes, carregamento, vazio, erro e segunda página são BLOCKED — REFERÊNCIA AUSENTE.
 - Autorização e ambiente D1/R2 local isolados. Erro e carregamento capturados com falha e latência injetadas no navegador.
 `)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()

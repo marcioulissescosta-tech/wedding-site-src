@@ -8,7 +8,9 @@ import { GIFTS_API, type Gift } from '../../shared/gifts.ts'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
 import { shortcuts } from './fixtures.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
+import { visualAudit } from './visual-audit.ts'
 
+const audit = visualAudit()
 const [directory, stage] = process.argv.slice(2)
 if (!directory || (stage !== 'antes' && stage !== 'depois')) throw new Error('Informe o diretório do protótipo e a etapa antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
@@ -129,9 +131,9 @@ try {
     const react = await rects(app)
     measures.push({ size, ref, react })
     if (stage === 'depois') {
-      expect(react.overflow, size).toBeFalsy()
-      expect(react.columns, size).toBe(ref.columns)
-      expect(Math.abs(react.card.y - ref.card.y), size).toBeLessThanOrEqual(2)
+      audit.check(size, () => { expect(react.overflow, size).toBeFalsy() })
+      audit.check(size, () => { expect(react.columns, size).toBe(ref.columns) })
+      audit.check(size, () => { expect(Math.abs(react.card.y - ref.card.y), size).toBeLessThanOrEqual(2) })
     }
     await reference.locator('[data-action="gift-0"]').click()
     await reference.getByRole('dialog').evaluate((dialog, item) => {
@@ -189,6 +191,7 @@ try {
 - Pix não pagável. No formulário, ambos os lados usam o mesmo nome e recado sintéticos e consentimento marcado. O comprovante da confirmação React foi mascarado.
 - Não há equivalência normativa para QR, cópia, identificação de grupo, IA e comprovante. Consulte o contrato da página.
 `)
+  await audit.save(output)
   console.log(`Capturas geradas em ${output}`)
 } finally {
   await browser?.close()
