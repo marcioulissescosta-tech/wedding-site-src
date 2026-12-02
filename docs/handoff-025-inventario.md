@@ -199,3 +199,7 @@ A prévia de Cards deixa a classificação inicial **FAIL** e passa a **PENDING-
 ## HANDOFF-025B.2 — Convidados e RSVP
 
 O ajuste elimina o recorte de abas e filtros e adapta a tabela à largura útil da área de Convidados. A comparação dos estados equivalentes está em revisão. A exportação HTML foi verificada com busca e situação ativas e consulta completa no servidor. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b2--convidados-e-rsvp) registra os critérios, os estados sem referência e o pacote de evidências.
+
+## HANDOFF-025B.3 — Presentes e Pix administrativo
+
+Catálogo, filtros, edição e revisão de recados estão em revisão nas quatro larguras. O editor distingue a configuração Pix vigente, a proposta pendente e o formulário de nova proposta. As operações financeiras reais e as contribuições avulsas têm evidência funcional e ficam **BLOCKED — REFERÊNCIA AUSENTE** para aceite visual. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b3--presentes-e-pix) vincula contrato, divergências, repertório de estados e evidências.

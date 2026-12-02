@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { EventOption, Page } from '../../shared/admin'
 import { ADMIN_GIFTS_API, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, PIX_CONFIRMATION, type AdminCatalog, type AdminCatalogGift, type AdminGift, type GiftAuditRow, type GiftContributionRow, type PixAdmin } from '../../shared/gifts'
 import type { AdminMessage, AdminMessagePage } from '../../shared/messages'
@@ -74,7 +74,7 @@ function GiftForm({ gift, events, pending, run, onCreated, onSaved }: SavedForm 
           <input id={`${prefix}-amount`} name="amount" inputMode="decimal" placeholder="0,00" required maxLength={11}
             defaultValue={gift ? (gift.suggestedCents / 100).toFixed(2).replace('.', ',') : ''} /></div>
       <input name="order" type="hidden" value={gift?.sortOrder ?? 999999} />
-      {gift && <p>Alterar o valor suspende o Pix deste presente e exige nova aprovação.</p>}
+      {gift && <p className="gift-notice" data-private="true">Alterar o valor suspende o Pix deste presente e exige nova aprovação.</p>}
       <button className="primary">{gift ? 'Salvar presente' : 'Criar presente'}</button>
     </fieldset>
   </form>
@@ -169,14 +169,35 @@ function PixSettings({ gift, revision, pending, run, confirm, onSaved }: { gift:
       <p>Valor fixo {money.format(gift.suggestedCents / 100)}. Confira o destino e o valor antes de autorizar outra cobrança.</p>
       <QueryFeedback {...query} />
       {data && <>
-        <p>{data.current ? `${gift.published ? 'Pix publicado' : 'Pix oculto no catálogo'} · ${pixKinds[data.current.kind]} · ${data.current.receiver}`
-          : data.last?.state === 'SUSPENDED' ? 'Pix suspenso. Envie uma nova proposta para o valor atual.'
-            : data.last?.state === 'REVOKED' ? 'Pix revogado.' : proposal ? 'Pix aguardando aprovação.' : 'Pix não configurado.'}</p>
-        {data.current?.cents === gift.suggestedCents && <GiftQr key={data.current.id}
-          src={`${ADMIN_GIFTS_API}/${gift.id}/pix/qr?version=${data.current.version}`} simulation={data.current.kind === 'SIMULATION'} />}
+        <section className="gift-pix-step" aria-label="Situação atual do Pix">
+          <h4>Situação atual</h4>
+          <p><span className="gift-pill" data-state={data.current && gift.published ? 'ok' : 'neutral'}>
+            {data.current ? gift.published ? 'Pix publicado' : 'Pix oculto no catálogo'
+              : data.last?.state === 'SUSPENDED' ? 'Pix suspenso'
+                : data.last?.state === 'REVOKED' ? 'Pix revogado' : proposal ? 'Pix aguardando aprovação' : 'Pix não configurado'}
+          </span></p>
+          {data.current && <p>{pixKinds[data.current.kind]} · {data.current.receiver}</p>}
+          {!data.current && data.last?.state === 'SUSPENDED' && <p>Envie uma nova proposta para o valor atual.</p>}
+          {data.current?.cents === gift.suggestedCents && <GiftQr key={data.current.id}
+            src={`${ADMIN_GIFTS_API}/${gift.id}/pix/qr?version=${data.current.version}`} simulation={data.current.kind === 'SIMULATION'} />}
+        </section>
+        {proposal && <section className="gift-pix-step gift-pix-review" aria-label="Proposta pendente">
+          <h4>Proposta pendente</h4>
+          <p>{proposal.receiver} · {money.format(proposal.cents / 100)} · {pixKinds[proposal.kind]} · Expira {dateLabel(proposal.expiresAt)}</p>
+          {proposal.own ? <p>Outra identidade autorizada deve aprovar.</p> : <form key={proposal.id} onSubmit={event => submit(event, 'approval')}>
+            <fieldset disabled={busy || !gift.published}>
+              <label>Redigite o material da proposta<input name="payload" required maxLength={512} autoComplete="off" spellCheck={false} /></label>
+              <label>Digite {PIX_CONFIRMATION} para aprovar<input name="confirmation" required autoComplete="off" /></label>
+              <button className="primary">Aprovar e publicar Pix</button>
+            </fieldset>
+            {!gift.published && <p>Publique o presente antes de aprovar o Pix.</p>}
+          </form>}
+        </section>}
+        <section className="gift-pix-step" aria-label="Nova proposta Pix">
+        <h4>Nova proposta</h4>
         {data.simulation
-          ? <p><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>
-          : <p>O BR Code é conferido localmente. A confirmação de emissão e a verificação de links pelo banco aguardam integração.</p>}
+          ? <p className="gift-notice"><strong>SIMULAÇÃO — NÃO REALIZAR PAGAMENTO</strong></p>
+          : <p className="gift-notice">O BR Code é conferido localmente. A confirmação de emissão e a verificação de links pelo banco aguardam integração.</p>}
         <form key={`propose-${data.version}-${gift.suggestedCents}`} onSubmit={event => submit(event, 'proposal')}>
           <fieldset disabled={busy}>
             {!data.simulation && <label>Modalidade
@@ -194,19 +215,8 @@ function PixSettings({ gift, revision, pending, run, confirm, onSaved }: { gift:
             <button>Propor configuração Pix</button>
           </fieldset>
         </form>
-        {proposal && <section className="panel">
-          <h4>Proposta pendente</h4>
-          <p>{proposal.receiver} · {money.format(proposal.cents / 100)} · {pixKinds[proposal.kind]} · Expira {dateLabel(proposal.expiresAt)}</p>
-          {proposal.own ? <p>Outra identidade autorizada deve aprovar.</p> : <form key={proposal.id} onSubmit={event => submit(event, 'approval')}>
-            <fieldset disabled={busy || !gift.published}>
-              <label>Redigite o material da proposta<input name="payload" required maxLength={512} autoComplete="off" spellCheck={false} /></label>
-              <label>Digite {PIX_CONFIRMATION} para aprovar<input name="confirmation" required autoComplete="off" /></label>
-              <button className="primary">Aprovar e publicar Pix</button>
-            </fieldset>
-            {!gift.published && <p>Publique o presente antes de aprovar o Pix.</p>}
-          </form>}
-        </section>}
-        {(data.current || proposal) && <button disabled={busy} onClick={() => confirm('Revogar Pix deste presente?',
+        </section>
+        {(data.current || proposal) && <button className="gift-destructive" disabled={busy} onClick={() => confirm('Revogar Pix deste presente?',
           'A configuração publicada e a proposta pendente deste presente perderão efeito.', async () => {
             await run(async () => { await request(base + '/revoke', 'POST', { version: data.version, confirmation: PIX_CONFIRMATION }) }, 'Pix revogado.')
           })}>Revogar Pix</button>}
@@ -287,6 +297,7 @@ function positionGift(gift: GiftPositionOption, reference: GiftPositionOption, p
 }
 
 function GiftPosition({ gift, revision, pending, run, onSaved }: Operations & SavedForm & { gift: AdminGift }) {
+  const id = useId()
   const options = useQuery<GiftPositionOption[]>('/gifts/positions?eventId=' + encodeURIComponent(gift.eventId), revision)
   const references = options.data?.filter(row => row.id !== gift.id)
   if (!references) return <QueryFeedback {...options} />
@@ -298,11 +309,13 @@ function GiftPosition({ gift, revision, pending, run, onSaved }: Operations & Sa
     const reference = references?.find(row => row.id === fields.get('reference'))
     if (reference && await positionGift(gift, reference, fields.get('position') === 'before' ? 'before' : 'after', run)) onSaved(form)
   }
-  return <form onSubmit={event => void save(event)}><fieldset disabled={pending || options.refreshing}>
+  return <form className="gift-position" onSubmit={event => void save(event)}><fieldset disabled={pending || options.refreshing}>
     <div className="field-grid">
-      <label>Posicionar<select name="position"><option value="after">Depois de</option><option value="before">Antes de</option></select></label>
-      <label>Presente de referência<select name="reference" required><option value="">Selecione</option>
-        {references.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label>
+      <div><label htmlFor={id + '-position'}>Posicionar</label>
+        <select id={id + '-position'} name="position"><option value="after">Depois de</option><option value="before">Antes de</option></select></div>
+      <div><label htmlFor={id + '-reference'}>Presente de referência</label>
+        <select id={id + '-reference'} name="reference" required><option value="">Selecione</option>
+          {references.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></div>
     </div>
     <button type="submit">Atualizar ordem</button>
   </fieldset></form>
@@ -318,8 +331,8 @@ function GiftDrawer({ title, close, busy, trigger, children, closeLabel = 'Fecha
   </Dialog>
 }
 
-function GiftEditor({ id, events, close, trigger, ...ops }: Operations & {
-  id: string; events: EventOption[]; close: () => void; trigger: HTMLElement | null
+function GiftEditor({ id, events, close, onArchived, trigger, ...ops }: Operations & {
+  id: string; events: EventOption[]; close: () => void; onArchived: () => void; trigger: HTMLElement | null
 }) {
   const [giftId, setGiftId] = useState(id)
   const dirty = useRef(new Set<HTMLFormElement>())
@@ -350,7 +363,7 @@ function GiftEditor({ id, events, close, trigger, ...ops }: Operations & {
         gift={gift} events={events} pending={busy} run={run} onCreated={setGiftId} onSaved={onSaved} />}
       {gift && <GiftPosition gift={gift} {...ops} pending={busy} run={run} onSaved={onSaved} />}
     </section>
-    <section className="gift-editor-section">
+    <section className="gift-editor-section" aria-label="Imagem representativa">
       <h3>2 · Imagem representativa</h3>
       {gift ? <GiftImage key={gift.mediaId ?? ''} gift={gift} {...ops} pending={busy} run={run} onSaved={onSaved} /> : <p>Salve os dados para adicionar uma imagem.</p>}
     </section>
@@ -358,31 +371,32 @@ function GiftEditor({ id, events, close, trigger, ...ops }: Operations & {
       <h3>3 · Configuração Pix</h3>
       {gift ? <PixSettings gift={gift} {...ops} pending={busy} run={run} onSaved={onSaved} /> : <p>Salve os dados do presente para propor o Pix.</p>}
     </section>
-    {gift && <div className="gift-editor-section">
+    {gift && <section className="gift-publication" aria-label="Publicação do presente">
       <h3>Publicação</h3><p>O presente só aparece aos convidados após publicação explícita. A proposta Pix tem aprovação independente.</p>
       <p className="gift-code">Código do presente <code>{gift.id}</code></p>
-      <button className="primary" disabled={busy} type="button" onClick={() => ops.confirm(published ? 'Despublicar presente?' : 'Publicar presente?',
+      <button className={published ? 'gift-destructive' : 'primary'} disabled={busy} type="button" onClick={() => ops.confirm(published ? 'Despublicar presente?' : 'Publicar presente?',
         published ? 'O presente e sua imagem sairão do catálogo.' : 'O presente e a imagem vinculada ficarão disponíveis no catálogo.', async () => {
           await run(async () => { await request('/gifts/' + gift.id + '/publication', 'POST', { version: gift.version, published: !published }) },
             published ? 'Presente despublicado.' : 'Presente publicado.')
         })}>{published ? 'Despublicar presente' : 'Publicar presente'}</button>
       <div className="gift-danger"><button disabled={busy} type="button" onClick={() => ops.confirm('Excluir presente?', 'O catálogo ocultará o item e preservará as declarações anteriores.', async () => {
-        if (await run(async () => { await request('/gifts/' + gift.id + '/archive', 'POST', { version: gift.version }) }, 'Presente excluído do catálogo.')) close()
+        if (await run(async () => { await request('/gifts/' + gift.id + '/archive', 'POST', { version: gift.version }) }, 'Presente excluído do catálogo.')) onArchived()
       })}>Excluir presente</button></div>
-    </div>}
+    </section>}
     </div>
   </GiftDrawer>
 }
 
-function GiftFilters<T extends string>({ search, filter, filters, placeholder, count, updateSearch, updateFilter }: {
+function GiftFilters<T extends string>({ search, filter, filters, placeholder, count, updateSearch, updateFilter, inputRef }: {
   search: string; filter: T; filters: ReadonlyArray<readonly [T, string]>; placeholder: string
   count: (value: T) => number | undefined
   updateSearch: (text: string) => void; updateFilter: (filter: T) => void
+  inputRef: Ref<HTMLInputElement>
 }) {
   return <div className="gift-filters">
-    <div className="gift-search"><input type="search" placeholder={placeholder} aria-label={placeholder.replace(/…$/, '')} value={search}
+    <div className="gift-search"><input ref={inputRef} type="search" placeholder={placeholder} aria-label={placeholder.replace(/…$/, '')} value={search}
       maxLength={120} onChange={event => updateSearch(event.target.value)} /></div>
-    <div className="gift-filter-buttons">{filters.map(([value, label]) => <button key={value} type="button"
+    <div className="gift-filter-buttons" role="group" aria-label="Filtrar por situação">{filters.map(([value, label]) => <button key={value} type="button"
       aria-pressed={filter === value} onClick={() => updateFilter(value)}>{label}
       {count(value) !== undefined && <span aria-hidden="true">{count(value)}</span>}</button>)}</div>
   </div>
@@ -408,8 +422,10 @@ function GiftMetrics({ data }: { data?: AdminCatalog['metrics'] }) {
 function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] }) {
   const [offset, setOffset] = useState(0)
   const [search, setSearch] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<(typeof catalogFilters)[number][0]>('')
   const [editor, setEditor] = useState<{ id: string; trigger: HTMLElement }>()
+  const archived = useRef<string | null>(null)
   const [auditTrigger, setAuditTrigger] = useState<HTMLElement>()
   const [dragged, setDragged] = useState<AdminCatalogGift>()
   const audit = useGiftAction(ops.run)
@@ -417,6 +433,12 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
   if (search.trim()) params.set('q', search.trim())
   if (filter) params.set('published', filter)
   const catalog = useQuery<AdminCatalog>('/gifts/catalog?' + params, ops.revision)
+  useEffect(() => {
+    if (!archived.current || editor || catalog.refreshing || (!catalog.data && !catalog.error)
+      || catalog.data?.items.some(item => item.id === archived.current)) return
+    archived.current = null
+    searchInput.current?.focus()
+  }, [editor, catalog.refreshing, catalog.data, catalog.error])
   const dragEnabled = !search.trim() && !filter && !ops.pending && !catalog.refreshing
   return <>
     <GiftMetrics data={catalog.data?.metrics} />
@@ -427,7 +449,7 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
           <button className="primary" type="button" disabled={!events.length || ops.pending}
             onClick={event => setEditor({ id: '', trigger: event.currentTarget })}><span aria-hidden="true">+ </span>Novo presente</button></div>
       </header>
-      <GiftFilters search={search} filter={filter} filters={catalogFilters} placeholder="Buscar presente…"
+      <GiftFilters inputRef={searchInput} search={search} filter={filter} filters={catalogFilters} placeholder="Buscar presente…"
         count={value => catalog.data?.counts[value === '1' ? 'published' : value === '0' ? 'draft' : 'all']}
         updateSearch={value => { setSearch(value); setOffset(0) }} updateFilter={value => { setFilter(value); setOffset(0) }} />
       <QueryFeedback {...catalog} />
@@ -458,7 +480,11 @@ function GiftCatalog({ events, ...ops }: Operations & { events: EventOption[] })
         <GiftPager offset={offset} total={catalog.data.total} hasMore={catalog.data.hasMore} move={setOffset} />
       </>}
     </section>
-    {editor && <GiftEditor {...ops} id={editor.id} trigger={editor.trigger} events={events} close={() => setEditor(undefined)} />}
+    {editor && <GiftEditor {...ops} id={editor.id} trigger={editor.trigger} events={events} close={() => setEditor(undefined)}
+      onArchived={() => {
+        archived.current = editor.id
+        setEditor(undefined)
+      }} />}
     {auditTrigger && <GiftDrawer title="Auditoria de presentes e Pix" close={() => setAuditTrigger(undefined)} busy={ops.pending} trigger={auditTrigger}>
       {audit.feedback}
       <GiftAudit revision={ops.revision} />
@@ -487,7 +513,7 @@ function MessageActions({ message, pending, confirm, run }: { message: AdminMess
     : message.status === 'APPROVED' ? ['UNPUBLISH', 'REJECT'] as const : []
   return <>{actions.map(action => {
     const [label, title, body, success] = moderation[action]
-    return <button key={action} type="button" disabled={pending} onClick={() => confirm(title, body, async () => {
+    return <button key={action} type="button" className={action === 'APPROVE' ? undefined : 'gift-destructive'} disabled={pending} onClick={() => confirm(title, body, async () => {
       await run(async () => { await request('/gifts/messages/' + message.id + '/moderation', 'POST', { action, version: message.version }) }, success)
     })}>{label}</button>
   })}</>
@@ -496,8 +522,10 @@ function MessageActions({ message, pending, confirm, run }: { message: AdminMess
 function GiftMessages(ops: Operations) {
   const [offset, setOffset] = useState(0)
   const [search, setSearch] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<(typeof reportFilters)[number][0]>('')
   const [review, setReview] = useState<{ message: AdminMessage; trigger: HTMLElement }>()
+  const restoreSearch = useRef(false)
   const [contributions, setContributions] = useState<HTMLElement>()
   const reviewAction = useGiftAction(ops.run)
   const params = new URLSearchParams({ limit: String(catalogSize), offset: String(offset), view: 'reports' })
@@ -508,6 +536,11 @@ function GiftMessages(ops: Operations) {
   const metrics = useQuery<AdminCatalog['metrics']>('/gifts/catalog/metrics', ops.revision)
   const reviewed = review && (rows.data?.items.find(row => row.id === review.message.id) ?? review.message)
   const changed = reviewed && !rows.data?.items.some(row => row.id === reviewed.id)
+  useEffect(() => {
+    if (review || !restoreSearch.current) return
+    restoreSearch.current = false
+    searchInput.current?.focus()
+  }, [review])
   return <>
     <GiftMetrics data={metrics.data} />
     <section className="gift-surface" aria-labelledby="gift-reports-title">
@@ -515,7 +548,7 @@ function GiftMessages(ops: Operations) {
         <p>Leia o recado antes de decidir pela publicação no mural. A moderação respeita a autorização do remetente.</p></div>
         <button type="button" onClick={event => setContributions(event.currentTarget)}>Contribuições identificadas</button>
       </header>
-      <GiftFilters search={search} filter={filter} filters={reportFilters} placeholder="Buscar recado, pessoa ou presente…"
+      <GiftFilters inputRef={searchInput} search={search} filter={filter} filters={reportFilters} placeholder="Buscar recado, pessoa ou presente…"
         count={value => rows.data?.counts[value || 'all']}
         updateSearch={value => { setSearch(value); setOffset(0) }} updateFilter={value => { setFilter(value); setOffset(0) }} />
       <QueryFeedback {...rows} />
@@ -538,7 +571,10 @@ function GiftMessages(ops: Operations) {
       </>}
     </section>
     {review && reviewed && <GiftDrawer title={'Mensagem · ' + reviewed.sender} closeLabel="Voltar à fila"
-      close={() => setReview(undefined)} busy={ops.pending} trigger={review.trigger}>
+      close={() => {
+        restoreSearch.current = !review.trigger.isConnected
+        setReview(undefined)
+      }} busy={ops.pending || rows.refreshing} trigger={review.trigger}>
       {reviewAction.feedback}
       <div className="gift-review">
         <p className="gift-code">Presente associado: {reviewed.title}</p>
