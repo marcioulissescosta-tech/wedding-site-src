@@ -57,3 +57,20 @@ Use **NÃO TESTADO**, **PASSOU**, **FALHOU** ou **AJUSTAR**. Registre evidência
 
 - **CA-083 · Aceite da homologação local por Luzia e Marcio** __________
 - **Pendências para produção** __________
+
+## Revisão integrada UX-002D
+
+O [relatório integrado](handoff-025c-relatorio.md) aponta os critérios UX-CA-001–012, os bloqueios e as capturas atuais. Em cada rota use 320×780, 390×844, 768×1024 e 1440×900. Compare com a referência do mesmo estado e registre a decisão dos dois revisores. Separe avaliação técnica, visual e autorização de beta.
+
+| Revisão manual complementar | Resultado | Responsável | Evidência e comentário |
+|---|---|---|---|
+| Convite → confirmar RSVP → voltar → alterar resposta → Evento → Galeria → enviar → moderar → publicar → retirar em Privacidade → confirmar que a imagem sumiu | NÃO TESTADO | | |
+| Comparar Grupo A/B e outro evento. Conferir participantes, curtidas, mídia privada e retirada | NÃO TESTADO | | |
+| Reabrir Playlist rapidamente após despublicação. Conferir que o item anterior desaparece e Dress-code permanece independente | NÃO TESTADO | | |
+| Nas seis áreas administrativas, rever filtros, drawer, Escape, foco de retorno, confirmação, versão e auditoria | NÃO TESTADO | | |
+| Em 320/390 px, alcançar Galeria e Sair por teclado e toque. Conferir que voltar sem identidade válida não restaura conteúdo | NÃO TESTADO | | |
+| Revisar estados com referência ausente e decidir separadamente se cada estado requer maquete ou decisão normativa | NÃO TESTADO | | |
+
+- **TECH-ACCEPTED** pendente de avaliação formal.
+- **VISUAL-ACCEPTED** pendente de avaliação formal.
+- **BETA-APPROVED** sem autorização.

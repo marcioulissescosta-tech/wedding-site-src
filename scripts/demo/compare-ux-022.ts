@@ -7,11 +7,11 @@ import type { SiteContent } from '../../shared/siteContent.ts'
 import { shortcuts } from './fixtures.ts'
 import { demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
 
-const [directory, stage] = process.argv.slice(2)
+const [directory, stage, captureRoot = '.wrangler/handoff-022-fidelidade'] = process.argv.slice(2)
 if (!directory || !['antes', 'depois'].includes(stage)) throw new Error('Informe o diretório do HTML original e a etapa antes ou depois.')
 const reference = resolve(directory)
 const source = await readFile(join(reference, 'Prototipo-Publico-UX-002D-v02.html'))
-const output = resolve('.wrangler', 'handoff-022-fidelidade', stage)
+const output = resolve(captureRoot, stage)
 await mkdir(output, { recursive: true })
 const root = await mkdtemp(join(output, 'scenario-'))
 const state = join(root, 'state')

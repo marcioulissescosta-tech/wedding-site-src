@@ -157,3 +157,7 @@ Base SRC `99028fc00c7a0c8cdae9ba2b1c300fe2233f480b` (PR #44). SDD `880ddc537c3bb
 | Conteúdo do Resumo | Cinco indicadores, subcontagens e consulta protegida preservados. | Capturas React de dados, espera, zero e erro, e teste de exclusão de dados além da retenção. **BLOCKED — REFERÊNCIA AUSENTE** para o conteúdo. |
 
 As seis rotas têm também capturas React com o módulo visível para verificar a moldura integrada. Os interiores pertencem aos respectivos HANDOFFs. Reproduza com `node scripts/demo/compare-ux-024a.ts <HTML-B> depois .wrangler/handoff-025b-6-visual`. [ZIP de homologação do 025B.6](https://github.com/marcioulissescosta-tech/wedding-site-src/blob/handoff-025b-6-navegacao-resumo-v1/HANDOFF-025B-6-Navegacao-e-Resumo.zip)
+
+## Consolidação 025C
+
+Os PRs #40–45 constam na primeira linhagem da base integrada. O [relatório 025C](handoff-025c-relatorio.md) vincula checklist, evidências atuais, matriz de segurança e bloqueios por estado. As capturas dos PRs por área são históricas. Para revisar a moldura e o conteúdo integrado, use os pares do manifesto 025C quando disponíveis.

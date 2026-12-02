@@ -215,3 +215,7 @@ Playlist, Dress-code e Capa têm comparações em quatro larguras. O diagnóstic
 ## HANDOFF-025B.6 — Navegação e Resumo administrativo
 
 A moldura das seis rotas tem comparações em quatro larguras, com pares de faixa inicial e foco em Galeria. A pista de continuidade móvel e a rolagem do item atual preservam a faixa horizontal do protótipo. As verificações funcionais cobrem a URL da subaba ao cancelar saída, o destino do Access, o retorno após perder autenticação e os totais do Resumo. A [matriz 025B](handoff-025b-matriz-auditoria.md#025b6--navegação-e-resumo) vincula o contrato e as capturas. A moldura aguarda homologação. O interior do Resumo permanece **BLOCKED — REFERÊNCIA AUSENTE**.
+
+## HANDOFF-025C — Revisão do HEAD integrado
+
+O [relatório de homologação](handoff-025c-relatorio.md) registra a base após #45, o checklist de telas, UX-CA-001–012, os contratos de segurança e os bloqueios remanescentes. As classificações das seções anteriores são históricas. O índice e o manifesto do ZIP integrado identificam as imagens e os logs válidos para a revisão atual.

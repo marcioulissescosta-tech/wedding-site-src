@@ -8,9 +8,9 @@ import type { AdminInvitation, Page as PageResult } from '../../shared/admin.ts'
 import { PIX_CONFIRMATION, type AdminGift, type PixAdmin } from '../../shared/gifts.ts'
 import { eventExtraPath, HOME_MEDIA_API, type ContentState, type SiteContent } from '../../shared/siteContent.ts'
 import { EVENT_COUNTDOWN_API, type EventTiming } from '../../shared/eventCountdown.ts'
-import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp.ts'
+import { INVITATION_API, RSVP_CONTEXT_HEADER, type InvitationView } from '../../shared/rsvp.ts'
 import { GUEST_WITHDRAW, type GuestPhotoReview } from '../../shared/guestPhotos.ts'
-import type { AlbumAdmin } from '../../shared/gallery.ts'
+import { INVITED_GALLERY_API, type AlbumAdmin } from '../../shared/gallery.ts'
 import { seedGiftMessage } from '../gifts-fixtures.ts'
 import { createFixtureRuntime } from '../rsvp-fixtures.ts'
 import { MAIN_EVENT, DEMO_WARNING, adminDemoGroups } from './constants.ts'
@@ -25,6 +25,14 @@ async function api<T>(page: Page, path: string, method = 'GET', payload?: object
   }, { path, method, payload })
   assert.equal(result.status, wanted, `Resposta ${result.status} em ${method} ${path}, esperada ${wanted}.`)
   return result.value as T
+}
+
+function invitedRead(page: Page, path: string) {
+  return page.evaluate(async ({ path, contextHeader }) => {
+    const context = sessionStorage.getItem('rsvp-session-context')
+    const response = await fetch(path, { cache: 'no-store', headers: context ? { [contextHeader]: context } : {} })
+    return { status: response.status, cache: response.headers.get('cache-control') }
+  }, { path, contextHeader: RSVP_CONTEXT_HEADER })
 }
 
 async function verifyUpgrade(root: string) {
@@ -279,13 +287,45 @@ export async function smoke(root: string, headed: boolean) {
       await page.getByRole('navigation').getByRole('link', { name: 'Meu Convite', exact: true }).click()
       const card = page.locator('.invitation-card')
       await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
+      const group = await page.evaluate(async ({ path, contextHeader }) => {
+        const context = sessionStorage.getItem('rsvp-session-context') ?? ''
+        return (await fetch(path, { headers: { [contextHeader]: context } })).json() as Promise<InvitationView>
+      }, { path: INVITATION_API + '/current', contextHeader: RSVP_CONTEXT_HEADER })
+      const secondGroup = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await secondGroup.goto(links[1].url)
+        await expect(secondGroup.getByRole('heading', { name: links[1].name })).toBeVisible()
+        await secondGroup.goto(origin + '/rsvp')
+        await expect(secondGroup.getByRole('heading', { name: links[1].name })).toBeVisible()
+        const guest = group.guests.find(item => item.type === 'REGISTERED')!
+        const isolated = await secondGroup.evaluate(async ({ path, contextHeader, guest }) => {
+          const context = sessionStorage.getItem('rsvp-session-context') ?? ''
+          const headers = { [contextHeader]: context }
+          const current = await (await fetch(path + '/current', { headers })).json() as InvitationView
+          const change = await fetch(path + '/guests/' + guest.id, {
+            method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'respond', status: 'CONFIRMED', version: guest.version }),
+          })
+          return { visible: current.guests.some(item => item.id === guest.id), status: change.status }
+        }, { path: INVITATION_API, contextHeader: RSVP_CONTEXT_HEADER, guest })
+        assert.deepEqual(isolated, { visible: false, status: 404 })
+      } finally { await secondGroup.context().close() }
       await expect(card.locator('time')).toBeVisible()
       await expect(card).toContainText('Salão cenográfico fictício')
       await expect(card).toContainText('Referência fictícia sem endereço real')
       await expect(page.getByRole('radio')).toHaveCount(0)
       await page.getByRole('link', { name: 'Confirme sua presença' }).click()
       await expect(page).toHaveURL(origin + '/rsvp')
-      await expect(page.getByRole('radio').first()).toBeVisible()
+      const participant = group.guests.find(item => item.type === 'REGISTERED' && item.status === 'PENDING')!
+      const response = page.getByRole('radiogroup', { name: 'Resposta de ' + participant.name, exact: true })
+      await response.getByText('Confirmado', { exact: true }).click()
+      await expect(page.getByText('Resposta salva.', { exact: true })).toBeVisible()
+      await page.getByRole('link', { name: 'Voltar ao Meu Convite' }).click()
+      await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
+      await page.getByRole('link', { name: /Confirme sua presença|Consultar ou alterar confirmação/ }).click()
+      await expect(response.getByRole('radio', { name: 'Confirmado' })).toBeChecked()
+      await response.getByText('Pendente', { exact: true }).click()
+      await expect(page.getByText('Resposta salva.', { exact: true })).toBeVisible()
       await page.getByRole('link', { name: 'Voltar ao Meu Convite' }).click()
       await expect(card.getByRole('heading', { name: links[0].name })).toBeVisible()
       const deepLink = await (await demoContext(browser!, workers!)).newPage()
@@ -404,12 +444,18 @@ export async function smoke(root: string, headed: boolean) {
       await expect(dress.getByText('Conteúdo ainda não publicado.')).toBeVisible()
       await api(second, routes[1] + '/publish', 'POST', { revision: current[1].revision, approve: true }, 204)
       await dress.locator('summary').click()
-      await expect(dress.getByText('Conteúdo ainda não publicado.')).toHaveCount(0)
+      await expect(dress.locator('.event-catalog')).toHaveCount(0)
       await dress.locator('summary').click()
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
       await api(first, routes[0] + '/unpublish', 'POST', { revision: current[0].revision + 1 }, 204)
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      const rechecked = page.waitForResponse(response => new URL(response.url()).pathname === track)
+      await playlist.evaluate((details: HTMLDetailsElement) => {
+        details.open = false
+        details.open = true
+      })
+      assert.equal((await rechecked).status(), 204)
       await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
+      await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toHaveCount(0)
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
       await expect(page.getByRole('timer')).toBeVisible()
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
@@ -536,6 +582,9 @@ export async function smoke(root: string, headed: boolean) {
       assert.equal(items.length, 1)
       const pending = items[0]
       assert.equal(pending.published, false)
+      assert(pending.mediaId)
+      const media = INVITED_GALLERY_API + '/media/' + pending.mediaId
+      assert.equal((await invitedRead(page, media)).status, 404)
       await queue.getByRole('button', { name: 'Pendente', exact: true }).click()
       await queue.getByRole('button', { name: 'Revisar', exact: true }).click()
       const review = first.getByRole('dialog', { name: /^Revisar / })
@@ -553,6 +602,15 @@ export async function smoke(root: string, headed: boolean) {
       await page.reload()
       await page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' }).click()
       await expect(page.getByRole('img', { name: 'Formas geométricas de teste' })).toBeVisible()
+      const delivery = await invitedRead(page, media)
+      assert.equal(delivery.status, 200)
+      assert.match(delivery.cache ?? '', /no-store/)
+      const otherEvent = await (await demoContext(browser!, workers!)).newPage()
+      try {
+        await otherEvent.goto(links[2].url)
+        await expect(otherEvent.getByRole('heading', { name: links[2].name })).toBeVisible()
+        assert.equal((await invitedRead(otherEvent, media)).status, 404)
+      } finally { await otherEvent.context().close() }
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       try {
         await anonymous.goto(origin + '/privacidade')
@@ -561,6 +619,7 @@ export async function smoke(root: string, headed: boolean) {
         await expect(anonymous.getByText(/Pedido processado.*foto/)).toBeVisible()
         await api(anonymous, GUEST_WITHDRAW, 'POST', { receipt: proof, challenge: null })
       } finally { await anonymous.close() }
+      assert.equal((await invitedRead(page, media)).status, 404)
       await page.reload()
       await expect(page.getByRole('img', { name: 'Formas geométricas de teste' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Abrir álbum Fotos Enviadas' })).toHaveCount(0)

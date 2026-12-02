@@ -73,3 +73,24 @@ O estado manual fica em `.wrangler/demo/state`. Use somente os comandos da demo 
 - Se o terminal for encerrado abruptamente, execute `npm.cmd run demo:stop` antes de rodar `demo:setup` ou `demo:start`. O comando verifica o PID sem enviar sinal e libera o controle se o processo terminou. `npm.cmd run demo:recover -- --confirm` também permite liberar apenas o controle abandonado. Para um banco corrompido, mantenha uma cópia de `.wrangler/demo` com os serviços parados antes de tentar recriar um estado.
 
 O diagnóstico comprova apenas a disponibilidade local. Mantenha a demo em loopback. Acesso por celular físico via LAN, domínio, implantação, serviços Cloudflare, Google/MFA e meios de pagamento reais exigem uma decisão e configuração separadas. As suítes usam navegadores de desktop e emulação Android/iOS. A homologação visual e funcional é uma etapa dos noivos.
+
+## Reproduzir o HANDOFF-025C
+
+Use o HEAD do PR indicado no [relatório integrado](handoff-025c-relatorio.md) e confira se a árvore está limpa. Os comparadores criam suas próprias fixtures D1/R2, e o smoke usa estado temporário. Use o roteiro acima para navegação manual.
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build
+npm.cmd run build:admin
+npm.cmd run test -- --workers=3 --retries=0
+npm.cmd run test:admin -- --workers=3 --retries=0
+npm.cmd run demo:smoke
+git diff --check
+git diff origin/main HEAD --check
+node scripts/demo/compare-ux-025c.ts '<diretório-público-v02>' '<diretório-admin-v06>'
+```
+
+O comparador confere os cinco SHA-256, cria um diretório único em `.wrangler/handoff-025c` e indica o caminho de `evidencias`. Opcionalmente, informe os nomes de uma ou mais pastas do índice após os dois diretórios para repetir apenas aquelas áreas no mesmo HEAD.
+
+Para homologação pelos noivos, abra primeiro a Home anônima. Entre com o convite de Grupo A, confira a papelaria, confirme uma resposta e volte para alterá-la antes do prazo. Abra Evento e siga até Galeria e Enviar fotos. Envie uma imagem geométrica e confira os estados antes e depois de aprovação e publicação pelo operador. Use Privacidade em uma janela anônima e confirme que a imagem deixou de ser entregue. Use Grupo B para verificar isolamento de participantes e curtidas, e o convite do evento distinto para confirmar que a foto não fica disponível nesse evento. Prossiga pelos demais itens do [checklist](homologacao-checklist.md). Registre somente dados e imagens fictícios, com comprovantes e credenciais ocultos.

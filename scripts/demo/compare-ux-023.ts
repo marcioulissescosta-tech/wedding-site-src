@@ -7,10 +7,10 @@ import { shortcuts } from './fixtures.ts'
 import { abstractImage } from './image.ts'
 import { demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
 
-const [directory, stage] = process.argv.slice(2)
+const [directory, stage, captureRoot = '.wrangler/handoff-023-visual'] = process.argv.slice(2)
 if (!directory || !['antes', 'depois'].includes(stage)) throw new Error('Informe o diretório do HTML original e a etapa antes ou depois.')
 const source = await readFile(join(directory, 'Prototipo-Publico-UX-002D-v02.html'))
-const output = resolve('.wrangler', 'handoff-023-visual', stage)
+const output = resolve(captureRoot, stage)
 await mkdir(output, { recursive: true })
 const scratch = await mkdtemp(join(output, 'cenario-'))
 const state = join(scratch, 'state')
