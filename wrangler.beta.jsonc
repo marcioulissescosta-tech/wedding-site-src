@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "wedding-site-public",
+  "main": "./worker/public/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  // Add the approved route only after verifying the beta access policy.
+  "vars": {
+    "INVITE_CODE_TURNSTILE_SITE_KEY": "0x4AAAAAAGdhvpx5gM5xvhbb",
+    "GIFT_TURNSTILE_SITE_KEY": "0x4AAAAAAGdhvpx5gM5xvhbb",
+    "INVITE_CODE_ORIGIN": "https://luziaemarcio.com.br",
+    "GIFT_PUBLIC_ORIGIN": "https://luziaemarcio.com.br",
+    "GIFTS_PIX_LIVE_ENABLED": "false",
+    "GIFT_AI_ENABLED": "false",
+    "INVITE_CODE_ENABLED": "true",
+    "GIFT_MURAL_LIVE_ENABLED": "true",
+    "GUEST_GALLERY_LIVE_ENABLED": "true"
+
+  },
+  "secrets": { "required": ["INVITE_CODE_PEPPER", "INVITE_CODE_TURNSTILE_SECRET", "GIFT_TURNSTILE_SECRET"] },
+  "ratelimits": [
+    { "name": "INVITE_CODE_EDGE_LIMIT", "namespace_id": "2601", "simple": { "limit": 5, "period": 60 } },
+    { "name": "GIFT_RATE_LIMIT", "namespace_id": "2602", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wedding-site", "database_id": "ee5b0bc0-5cf7-435b-a0af-f9119ad9b9b1", "migrations_dir": "migrations" }
+  ],
+  // Private R2 buckets shared with the admin Worker.
+  "r2_buckets": [
+    { "binding": "GIFT_MEDIA", "bucket_name": "wedding-site-gifts" },
+    { "binding": "GALLERY_MEDIA", "bucket_name": "wedding-site-gallery" }
+  ],
+  "assets": { "binding": "ASSETS", "not_found_handling": "none", "run_worker_first": true }
+}

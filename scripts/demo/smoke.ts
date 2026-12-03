@@ -80,7 +80,7 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 12)
+    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 13)
     assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
       { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
     assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
@@ -134,7 +134,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0012 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 0007–0013 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)

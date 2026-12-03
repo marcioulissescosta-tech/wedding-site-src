@@ -1,5 +1,6 @@
 import type { GiftDatabase } from '../../gifts/storage'
 import { json, problem } from '../responses'
+import { verifyTurnstile } from '../turnstile'
 import { createToken, inviteHmac, invitePepper } from './security'
 
 export interface InviteCodeBindings {
@@ -51,7 +52,7 @@ export async function reserveCodeAttempt(db: GiftDatabase, source: string, now: 
 }
 
 export async function allowCodeAttempt(request: Request, url: URL, db: GiftDatabase, env: InviteCodeBindings,
-  config: NonNullable<ReturnType<typeof codeConfig>>, proof: unknown, now: number) {
+  config: NonNullable<ReturnType<typeof codeConfig>>, proof: unknown, now: number, verify: typeof fetch = fetch) {
   const ip = config.mode === 'demo' ? 'loopback' : request.headers.get('CF-Connecting-IP')
   if (!ip || ip.length > 45) return false
   const source = await inviteHmac(config.key, 'rate-source', `${Math.floor(now / 86_400_000)}\n${ip}`)
@@ -66,11 +67,7 @@ export async function allowCodeAttempt(request: Request, url: URL, db: GiftDatab
       ON CONFLICT(nonce) DO NOTHING RETURNING nonce`).bind(match[2], Number(match[1])).first())
   }
   if (!(await env.INVITE_CODE_EDGE_LIMIT!.limit({ key: source })).success) return false
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3000),
-    body: new URLSearchParams({ secret: env.INVITE_CODE_TURNSTILE_SECRET!, response: proof, remoteip: ip }),
-  })
-  if (!response.ok) throw new Error('Challenge unavailable')
-  const result = await response.json() as { success?: boolean; hostname?: string; action?: string }
-  return result.success === true && result.hostname === url.hostname && result.action === 'invite_code'
+  return verifyTurnstile(db, proof, {
+    secret: env.INVITE_CODE_TURNSTILE_SECRET!, ip, hostname: url.hostname, action: 'invite_code',
+  }, verify)
 }

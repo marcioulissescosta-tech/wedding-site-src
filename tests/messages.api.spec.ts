@@ -128,11 +128,12 @@ test('requires production validation and budgets before calling the adapter and 
     const privateValue = 'informacao-sintetica-a-excluir'
     const req = () => new Request(url, { method: 'POST', headers: { Origin: base, Cookie: cookie, 'CF-Connecting-IP': '192.0.2.4',
       'Content-Type': 'application/json', Authorization: privateValue, [RSVP_CONTEXT_HEADER]: privateValue },
-    body: JSON.stringify({ giftId: giftFixture('active').id, tone: 'elegante', challenge: privateValue }) })
-    const valid = async () => Response.json({ success: true, hostname: url.hostname, action: 'gift_ai' })
+    body: JSON.stringify({ giftId: giftFixture('active').id, tone: 'elegante', challenge: privateValue + crypto.randomUUID() }) })
+    const valid = async () => Response.json({ success: true, hostname: url.hostname, action: 'gift_ai', challenge_ts: new Date().toISOString() })
     const event = fixture('active').eventId
     expect((await suggestGiftMessage(req(), url, { ...env, GIFT_AI_GLOBAL_DAILY: undefined }, event, undefined, valid)).status).toBe(503)
-    expect((await suggestGiftMessage(req(), url, env, event, undefined, async () => Response.json({ success: true, hostname: 'wrong.invalid', action: 'gift_ai' }))).status).toBe(403)
+    expect((await suggestGiftMessage(req(), url, env, event, undefined, async () =>
+      Response.json({ success: true, hostname: 'wrong.invalid', action: 'gift_ai', challenge_ts: new Date().toISOString() }))).status).toBe(403)
     expect(calls).toHaveLength(0)
     expect((await suggestGiftMessage(req(), url, env, event, undefined, valid)).status).toBe(503)
     expect((await suggestGiftMessage(req(), url, env, event, undefined, valid)).status).toBe(429)

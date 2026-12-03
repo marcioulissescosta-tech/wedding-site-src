@@ -7,7 +7,9 @@ process.env.X_LOCAL_OBSERVABILITY = 'false'
 
 export default defineConfig(({ mode }) => ({
   root: fileURLToPath(new URL('./admin/', import.meta.url)),
-  plugins: [react(), cloudflare({ configPath: fileURLToPath(new URL('./admin/wrangler.jsonc', import.meta.url)),
-    ...(mode === 'demo-local' ? { remoteBindings: false, tunnel: false } : {}),
+  build: mode === 'beta' ? { outDir: '.wrangler/beta-dist' } : undefined,
+  plugins: [react(), cloudflare({
+    configPath: fileURLToPath(new URL(mode === 'beta' ? './admin/wrangler.beta.jsonc' : './admin/wrangler.jsonc', import.meta.url)),
+    ...(mode === 'demo-local' || mode === 'beta' ? { remoteBindings: false, tunnel: false } : {}),
   })],
 }))

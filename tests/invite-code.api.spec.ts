@@ -4,8 +4,9 @@ import { GIFTS_API } from '../shared/gifts'
 import { GIFT_AI_API, MURAL_API } from '../shared/messages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER } from '../shared/rsvp'
 import { CONTENT_API, INVITED_CONTENT_API } from '../shared/siteContent'
+import { checkGiftAbuse } from '../worker/gifts/abuse'
 import { createPublicWorker } from '../worker/public/index'
-import { reserveCodeAttempt } from '../worker/public/rsvp/code'
+import { allowCodeAttempt, codeConfig, reserveCodeAttempt } from '../worker/public/rsvp/code'
 import { createShortCode, createToken, inviteHmac, normalizeShortCode, tokenHash } from '../worker/public/rsvp/security'
 import { seedGroup } from '../scripts/rsvp-fixtures'
 import { giftFixture } from './gift-fixtures'
@@ -14,6 +15,64 @@ import { databaseRuntime, fixture, sessionHeaders } from './rsvp-fixtures'
 const origin = 'http://127.0.0.1:4173'
 const codePath = `${INVITATION_API}/code/session`
 const challengePath = `${INVITATION_API}/code/challenge`
+
+test('requires fresh, matching Turnstile challenges and redeems each token atomically across public actions', async () => {
+  const local = databaseRuntime()
+  try {
+    const db = await local.getD1Database('DB')
+    const url = new URL('https://turnstile.example.invalid')
+    const ip = '192.0.2.31'
+    const request = new Request(url, { headers: { 'CF-Connecting-IP': ip } })
+    const key = randomBytes(32).toString('hex')
+    const secret = 'synthetic-turnstile-secret'
+    const siteKey = 'synthetic-turnstile-site-key'
+    const limit = { async limit() { return { success: true } } }
+    const env = {
+      GIFT_PUBLIC_ORIGIN: url.origin, GIFT_TURNSTILE_SITE_KEY: siteKey, GIFT_TURNSTILE_SECRET: secret, GIFT_RATE_LIMIT: limit,
+      INVITE_CODE_PEPPER: key, INVITE_CODE_ORIGIN: url.origin, INVITE_CODE_ENABLED: 'true', INVITE_CODE_EDGE_LIMIT: limit,
+      INVITE_CODE_TURNSTILE_SITE_KEY: siteKey, INVITE_CODE_TURNSTILE_SECRET: secret,
+    }
+    const config = codeConfig(url, env)!
+    const success = (action: string, overrides: object = {}) => ({
+      success: true, hostname: url.hostname, action, challenge_ts: new Date().toISOString(), ...overrides,
+    })
+    const mock = (token: string, payload: object): typeof fetch => async (endpoint, init) => {
+      expect(endpoint).toBe('https://challenges.cloudflare.com/turnstile/v0/siteverify')
+      expect(init).toMatchObject({ method: 'POST', redirect: 'error' })
+      expect(Object.fromEntries(init!.body as URLSearchParams)).toEqual({ secret, response: token, remoteip: ip })
+      return Response.json(payload)
+    }
+    const protect = (token: unknown, verify: typeof fetch) => checkGiftAbuse(request, url, db, env, 'gift_submit', token, Date.now(), verify)
+    const code = (token: unknown, verify: typeof fetch) => allowCodeAttempt(request, url, db, env, config, token, Date.now(), verify)
+    const unused: typeof fetch = async () => { throw new Error('unexpected Siteverify call') }
+    expect(await protect(undefined, unused)).toBe(403)
+    expect(await code(undefined, unused)).toBe(false)
+
+    for (const rejection of [
+      { success: false, 'error-codes': ['invalid-input-response'] },
+      { success: false, 'error-codes': ['timeout-or-duplicate'] },
+      success('gift_submit', { challenge_ts: new Date(Date.now() - 301_000).toISOString() }),
+      success('gift_submit', { challenge_ts: undefined }),
+      success('gift_submit', { hostname: 'outro.example.invalid' }),
+      success('gallery_withdraw'),
+    ]) {
+      const token = crypto.randomUUID()
+      expect(await protect(token, mock(token, rejection))).toBe(403)
+    }
+    expect(await protect(crypto.randomUUID(), async () => new Response(null, { status: 503 }))).toBe(503)
+
+    const token = crypto.randomUUID()
+    expect(await code(token, mock(token, success('invite_code')))).toBe(true)
+    expect(await protect(token, mock(token, success('gift_submit')))).toBe(403)
+    expect(await code(token, mock(token, success('invite_code')))).toBe(false)
+
+    const concurrent = crypto.randomUUID()
+    const verify = mock(concurrent, success('gift_submit'))
+    const results = await Promise.all([protect(concurrent, verify), protect(concurrent, verify)])
+    expect(results.filter(result => result === undefined)).toHaveLength(1)
+    expect(results.filter(result => result === 403)).toHaveLength(1)
+  } finally { await local.dispose() }
+})
 
 test('exchanges normalized codes and long links into the same session policy, and invalidates both on rotation', async () => {
   const local = databaseRuntime()

@@ -1,5 +1,6 @@
 import type { GiftProtection } from '../../shared/gifts'
 import { tokenHash } from '../public/rsvp/security'
+import { verifyTurnstile } from '../public/turnstile'
 import { loopback, type GiftDatabase } from './storage'
 
 export interface GiftAbuseBindings {
@@ -34,14 +35,10 @@ export async function checkGiftAbuse(request: Request, url: URL, db: GiftDatabas
   const ip = request.headers.get('CF-Connecting-IP')
   if (!ip || ip.length > 45) return 403
   if (!(await env.GIFT_RATE_LIMIT!.limit({ key: await tokenHash(`${action}\n${ip}\n${env.GIFT_TURNSTILE_SECRET}`) })).success) return 429
-  if (typeof challenge !== 'string' || !challenge || challenge.length > 2048) return 403
   try {
-    const response = await verify('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST', body: new URLSearchParams({ secret: env.GIFT_TURNSTILE_SECRET!, response: challenge, remoteip: ip }),
-      redirect: 'error', signal: AbortSignal.timeout(3000),
-    })
-    if (!response.ok) return 503
-    const result = await response.json() as { success?: boolean; hostname?: string; action?: string }
-    return result.success === true && result.hostname === url.hostname && result.action === action ? undefined : 403
+    const valid = await verifyTurnstile(db, challenge, {
+      secret: env.GIFT_TURNSTILE_SECRET!, ip, hostname: url.hostname, action,
+    }, verify)
+    return valid ? undefined : 403
   } catch { return 503 }
 }

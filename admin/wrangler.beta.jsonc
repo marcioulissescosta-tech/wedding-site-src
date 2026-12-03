@@ -1,0 +1,28 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "wedding-site-admin",
+  "main": "../worker/admin/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  // Add the admin route only after verifying the entire hostname is protected by Access.
+  "vars": {
+    "ADMIN_ORIGIN": "https://admin.luziaemarcio.com.br",
+    "PUBLIC_ORIGIN": "https://luziaemarcio.com.br",
+    "ACCESS_ISSUER": "https://marcio-costa.cloudflareaccess.com",
+    "ACCESS_JWKS_URL": "https://marcio-costa.cloudflareaccess.com/cdn-cgi/access/certs",
+    "GIFTS_PIX_LIVE_ENABLED": "false"
+  },
+  "secrets": { "required": ["ACCESS_AUDIENCE", "ACCESS_ALLOWLIST", "INVITE_CODE_PEPPER"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wedding-site", "database_id": "ee5b0bc0-5cf7-435b-a0af-f9119ad9b9b1", "migrations_dir": "../migrations" }
+  ],
+  // Private R2 buckets shared with the public Worker.
+  "r2_buckets": [
+    { "binding": "GIFT_MEDIA", "bucket_name": "wedding-site-gifts" },
+    { "binding": "GALLERY_MEDIA", "bucket_name": "wedding-site-gallery" }
+  ],
+  "assets": { "binding": "ASSETS", "not_found_handling": "none", "run_worker_first": true }
+}
