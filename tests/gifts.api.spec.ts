@@ -130,7 +130,7 @@ test('requires both production gates and validates Turnstile server response, pl
       GIFT_RATE_LIMIT: { async limit() { return { success: true } } } }
     const verifier = async (_: RequestInfo | URL, options?: RequestInit) => {
       expect((options?.body as URLSearchParams).has('response')).toBe(true)
-      return Response.json({ success: true, hostname: url.hostname, action: 'gift_sender' })
+      return Response.json({ success: true, hostname: url.hostname, action: 'gift_sender', challenge_ts: new Date().toISOString() })
     }
     expect(await checkGiftAbuse(request, url, db, env, 'gift_sender', 'synthetic-challenge', now, verifier)).toBeUndefined()
     expect(await checkGiftAbuse(request, url, db, env, 'gift_submit', 'synthetic-challenge', now, verifier)).toBe(403)
