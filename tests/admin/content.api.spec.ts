@@ -25,6 +25,41 @@ async function select(id: string) {
   return call('/content/selection', { method: 'POST', body: { eventId: id, revision: state.revision, approve: true } })
 }
 
+test('publishes approved event copy with private facts retained, and exposes it only to the selected event', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const selected = await seedGroup(db, 'Evento editorial')
+    const other = await seedGroup(db, 'Outro evento editorial')
+    const eventRoute = path(selected.eventId, 'event')
+    const draft = { ...notice, venue: 'Local fictício restrito', address: 'Endereço fictício restrito', map: true }
+    const editorial = { revision: 1, approve: true, editorialOnly: true }
+    const origin = 'https://site.example.invalid'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, ASSETS: { fetch } })
+    const headers = await sessionHeaders(selected.token, origin, dispatch)
+    const read = (auth: HeadersInit) => dispatch(new Request(origin + INVITED_CONTENT_API, { headers: auth }))
+
+    expect((await select(other.eventId)).status).toBe(204)
+    expect((await save(eventRoute, 0, draft)).status).toBe(204)
+    expect((await publish(eventRoute, 1)).status).toBe(409)
+    expect((await call(eventRoute + '/publish', { method: 'POST', body: editorial, jwt: null })).status).toBe(403)
+    expect((await call(eventRoute + '/publish', { method: 'POST', body: editorial })).status).toBe(204)
+    expect((await read(headers)).status).toBe(404)
+    expect((await select(selected.eventId)).status).toBe(204)
+    expect((await read({})).status).toBe(404)
+    expect((await read(await sessionHeaders(other.token, origin, dispatch))).status).toBe(404)
+    const response = await read(headers)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    const approved = { event: { notice: notice.notice, instructions: notice.instructions, details: null } }
+    expect(await response.json()).toEqual(approved)
+    expect((await (await call(eventRoute)).json()).draft).toEqual(draft)
+    expect((await save(eventRoute, 2, { ...draft, notice: 'Aviso ainda em revisão' })).status).toBe(204)
+    expect((await call(eventRoute + '/publish', { method: 'POST', body: editorial })).status).toBe(409)
+    expect(await (await read(headers)).json()).toEqual(approved)
+  } finally { await local.dispose() }
+})
+
 test('publishes event extras independently and isolates approved snapshots from drafts and other invitations', async () => {
   const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
   try {

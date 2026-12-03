@@ -36,19 +36,24 @@ function revealNavigationItem(item: HTMLAnchorElement) {
 }
 
 function SummaryPage() {
-  const summary = useQuery<AdminSummary>('/summary', 0)
-  return (
-      <section className="panel" id="resumo" aria-labelledby="summary-title">
-        <h2 id="summary-title">Resumo RSVP</h2><QueryFeedback {...summary} />
-        {summary.data && <dl className="metrics">
-          <div><dt>Convidados</dt><dd>{summary.data.nominal}</dd></div>
-          <div><dt>Acompanhantes</dt><dd>{summary.data.additionalSlots}</dd></div>
-          <div><dt>A confirmar</dt><dd>{summary.data.pendingNominal}<small>{summary.data.availableAdditionalSlots} vagas de acompanhante a preencher</small></dd></div>
-          <div><dt>Rejeitados</dt><dd>{summary.data.declined}</dd></div>
-          <div><dt>Confirmados</dt><dd>{summary.data.confirmed}<small>Nominais {summary.data.confirmedNominal} · Acompanhantes {summary.data.confirmedAdditional}</small></dd></div>
-        </dl>}
-      </section>
-  )
+  const [revision, retry] = useState(0)
+  const summary = useQuery<AdminSummary>('/summary', revision)
+  const totals = summary.data
+  return <section className="panel rsvp-summary" id="resumo" aria-labelledby="summary-title">
+    <h2 id="summary-title">Resumo RSVP</h2>
+    <QueryFeedback {...(summary.refreshing ? {} : summary)} />
+    {summary.error && <button type="button" onClick={() => retry(current => current + 1)} disabled={summary.refreshing}>Tentar novamente</button>}
+    {totals && <>
+      {totals.nominal === 0 && totals.additionalSlots === 0 && <p>Ainda não há convidados ou vagas para acompanhar.</p>}
+      <dl className="metrics">
+        <div><dt>Convidados</dt><dd>{totals.nominal}</dd></div>
+        <div><dt>Acompanhantes</dt><dd>{totals.additionalSlots}</dd></div>
+        <div><dt>A confirmar</dt><dd>{totals.pendingNominal}<small>{totals.availableAdditionalSlots} vagas de acompanhante a preencher</small></dd></div>
+        <div><dt>Rejeitados</dt><dd>{totals.declined}</dd></div>
+        <div className="summary-confirmed"><dt>Confirmados</dt><dd>{totals.confirmed}<small>Nominais {totals.confirmedNominal} · Acompanhantes {totals.confirmedAdditional}</small></dd></div>
+      </dl>
+    </>}
+  </section>
 }
 
 function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean; mark: (value: boolean) => void }) {

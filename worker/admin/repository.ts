@@ -83,7 +83,7 @@ export class AdminRepository {
   }
 
   events(): Promise<{ results: EventOption[] }> {
-    return this.bind(`SELECT id, time_zone AS timeZone, rsvp_deadline_at AS deadline, admin_version AS version
+    return this.bind(`SELECT id, time_zone AS timeZone, rsvp_deadline_at AS deadline, event_at AS eventAt, admin_version AS version
       FROM events e WHERE ${retainedEvent} ORDER BY rsvp_deadline_at DESC, id LIMIT 101`, this.now).all<EventOption>()
   }
 

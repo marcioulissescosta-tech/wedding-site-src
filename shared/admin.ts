@@ -10,6 +10,7 @@ export interface EventOption {
   id: string
   timeZone: string
   deadline: number
+  eventAt: number | null
   version: number
 }
 

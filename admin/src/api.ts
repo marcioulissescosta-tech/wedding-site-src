@@ -1,7 +1,8 @@
 import { ADMIN_API } from '../../shared/admin'
 
 const messages: Record<string, string> = {
-  invalid_content: 'Confira os campos, os limites de texto e os endereços dos sites. O FAQ deve ter perguntas distintas.',
+  invalid_content: 'Confira os campos obrigatórios, os limites de texto e os links desta seção.',
+  invalid_faq_content: 'Preencha cada pergunta e resposta, respeite os limites de texto e use perguntas distintas.',
   event_details_pending: 'A publicação de local e mapa exige aprovação da DEC-010, data e fuso válidos, local e endereço completos.',
   access_denied: 'A sessão administrativa está indisponível. Entre pelo Cloudflare Access.',
   request_denied: 'A origem da solicitação foi recusada.',
@@ -31,7 +32,8 @@ export async function request(path: string, method = 'GET', body?: object, signa
     headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as { error?: string }
-    throw new Error(problem.error)
+    throw new Error(problem.error === 'invalid_content' && /^\/content\/[^/]+\/faq(?:\/|$)/.test(path)
+      ? 'invalid_faq_content' : problem.error)
   }
   return response
 }

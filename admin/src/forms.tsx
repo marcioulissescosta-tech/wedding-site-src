@@ -59,7 +59,9 @@ export function InvitationForm({ invitation, events, pending, submit, cancel, su
       {!invitation && <div className="field"><label htmlFor={event}>Evento</label>
         <select id={event} name="eventId" required value={selected} onChange={event => select(event.target.value)}>
           <option value="">Selecione um evento</option>
-          {events.map(option => <option key={option.id} value={option.id}>{dateLabel(option.deadline)} · {option.id}</option>)}
+          {events.map(option => <option key={option.id} value={option.id}>
+            {option.eventAt == null ? 'Data do casamento a definir' : dateLabel(option.eventAt, option.timeZone)} · {option.id}
+          </option>)}
         </select></div>}
       <div className="field"><label htmlFor={group}>Nome do grupo</label><input id={group} name="groupName" defaultValue={invitation?.groupName} required maxLength={MAX_GUEST_NAME} /></div>
       <ExpirationFields key={invitation?.id ?? selected} timeZone={timeZone} instant={initial?.instant} />

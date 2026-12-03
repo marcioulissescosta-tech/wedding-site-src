@@ -62,9 +62,9 @@ export class ContentRepository {
   }
 
   publish(event: string, section: ContentSection, revision: number,
-    facts?: { fingerprint: string; eventAt: number; timeZone: string }) {
+    facts?: { fingerprint: string; eventAt: number; timeZone: string }, editorialSnapshot?: ContentDraft) {
     return this.write('PUBLISH', { event, section, revision }, this.bind(`UPDATE site_content
-      SET public_json = draft_json, approved_by = ?5, approved_at = ?1, public_revision = version,
+      SET public_json = coalesce(?9, draft_json), approved_by = ?5, approved_at = ?1, public_revision = version,
         event_fingerprint = ?6, updated_at = ?1, version = version + 1
       WHERE event_id = ?2 AND section = ?3 AND version = ?4 AND draft_json IS NOT NULL AND removed_at IS NULL
         AND (?3 <> 'home' OR json_type(draft_json,'$.hero') IS NULL OR EXISTS (
@@ -72,7 +72,8 @@ export class ContentRepository {
             AND json_type(draft_json,'$.hero.approvedForPublicUse')='true' AND length(trim(json_extract(draft_json,'$.hero.alt')))>0))
         AND EXISTS (SELECT 1 FROM events e WHERE e.id = ?2 AND ${activeEvent}
           AND (?6 IS NULL OR (e.event_at = ?7 AND e.time_zone = ?8)))`,
-    this.now, event, section, revision, this.actor, facts?.fingerprint ?? null, facts?.eventAt ?? null, facts?.timeZone ?? null))
+    this.now, event, section, revision, this.actor, facts?.fingerprint ?? null, facts?.eventAt ?? null, facts?.timeZone ?? null,
+    editorialSnapshot ? JSON.stringify(editorialSnapshot) : null))
   }
 
   withdraw(event: string, section: ContentSection, revision: number, remove: boolean) {

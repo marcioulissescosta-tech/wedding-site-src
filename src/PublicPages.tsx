@@ -133,7 +133,7 @@ function EventPage() {
   return (
     <div className="event-page">
       <EditorialHeading title="O evento" intro="Tudo o que você precisa saber para comemorar com a gente." />
-      <p className="event-lead editorial-text">{event?.notice || 'Um dia preparado com carinho para compartilharmos histórias, encontros e muitos sorrisos.'}</p>
+      {event?.notice && <p className="event-lead editorial-text">{event.notice}</p>}
       <EventCards event={event} lodging={lodging} />
       <section className="event-faq faq" aria-labelledby="perguntas">
         <h2 id="perguntas">Perguntas frequentes</h2>
@@ -172,7 +172,7 @@ function SendPhotosPage() {
         <p><strong>1.</strong> Escolha as fotos e autorize o compartilhamento.</p>
         <p><strong>2.</strong> Os noivos analisam cada imagem.</p>
         <p><strong>3.</strong> Apenas fotos aprovadas entram no álbum.</p>
-        <p><strong>4.</strong> Você recebe <strong>um comprovante privado por foto</strong> e pode solicitar retirada em <SiteLink href="/privacidade">Privacidade</SiteLink>.</p>
+        <p><strong>4.</strong> Você recebe <strong>um comprovante privado por foto</strong>. Para solicitar a retirada, abra Privacidade pelo rodapé.</p>
         <p className="photo-journey-notice">As fotos são enviadas para análise. Guarde os comprovantes para solicitar a retirada quando precisar.</p>
       </section>
     </div>

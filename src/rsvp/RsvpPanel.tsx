@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { RSVP_STATUSES, type InvitationView, type RsvpStatus } from '../../shared/rsvp'
-import { invitationEntry } from '../../shared/publicRoutes'
+import { invitationEntry, lodgingDestination, publicRoutes } from '../../shared/publicRoutes'
 import { INVITED_CONTENT_API, type EventDetails, type SiteContent } from '../../shared/siteContent'
 import { useInvitationData } from '../SiteContentViews'
 import { continueInvitation, pendingInvitationDestination, enterShortCode, leaveInvitation, loadInvitation, prepareInvitationEntry, RsvpError } from './client'
@@ -37,6 +37,8 @@ function PublishedDetails({ children }: { children: (details?: EventDetails) => 
 
 export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
   const entry = mode === 'invitation'
+  const destination = entry ? pendingInvitationDestination() : undefined
+  const destinationName = destination === lodgingDestination ? 'Hospedagem e transporte' : destination && publicRoutes[destination]
   const [view, setView] = useState<InvitationView | null>(null)
   const nominalCount = view?.guests.filter(guest => guest.type === 'REGISTERED').length ?? 0
   const [loading, setLoading] = useState(true)
@@ -180,8 +182,9 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
     return <>
     <header className="invitation-heading">
       <span className="invitation-identity">Luzia &amp; Marcio{month && ` · ${month}`}</span>
-      <h1>{entry ? 'Meu Convite' : view?.readOnly ? 'Minhas confirmações' : 'Confirmar presença'}</h1>
-      <p>{entry ? view ? 'Preparamos este convite com muito carinho para você e sua família.'
+      <h1>{destinationName ? 'Acesso por convite' : entry ? 'Meu Convite' : view?.readOnly ? 'Minhas confirmações' : 'Confirmar presença'}</h1>
+      <p>{destinationName ? `Para acessar “${destinationName}”, informe o código do seu convite.`
+        : entry ? view ? 'Preparamos este convite com muito carinho para você e sua família.'
         : 'O convite especial que preparamos para receber você e sua família.'
         : view?.readOnly ? 'Confira as respostas de cada pessoa do seu grupo.'
           : 'Confira os participantes e registre as respostas de cada pessoa do seu grupo.'}</p>
@@ -191,9 +194,8 @@ export function RsvpPanel({ mode }: { mode: 'invitation' | 'rsvp' }) {
     {notice && <p className="rsvp-message" role="status">{notice}</p>}
     {!loading && !view && !entry && <p><a tabIndex={0} className="text-link" href={invitationEntry('/rsvp')}>Acessar com convite</a></p>}
     {!loading && !view && entry && <div className="content-panel invitation-entry">
-      {pendingInvitationDestination() && <h2>Acesso restrito</h2>}
-      {!pendingInvitationDestination() && <h2>Abra seu convite</h2>}
-      <p>Use seu link ou código para visualizar o convite da sua família.</p>
+      {!destinationName && <><h2>Abra seu convite</h2>
+        <p>Use seu link ou código para visualizar o convite da sua família.</p></>}
       <form className="rsvp-form" onSubmit={event => void enter(event)}>
         <label htmlFor="invite-code">Código do convite</label>
         <input ref={codeField} id="invite-code" value={shortCode} onChange={event => setShortCode(event.target.value)} required

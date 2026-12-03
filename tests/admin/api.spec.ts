@@ -8,8 +8,25 @@ import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
 import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
+import { dateLabel } from '../../admin/src/components'
 import type { AdminAuditPage, AdminSummary } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
+
+test('returns the wedding instant and time zone separately from the RSVP deadline', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const deadline = Date.parse('2031-08-01T02:00:00Z')
+    const eventAt = Date.parse('2031-12-06T16:30:00Z')
+    const { eventId } = await seedGroup(db, 'Datas distintas', { deadline })
+    const list = async () => (await (await call('/events')).json() as EventOption[]).find(event => event.id === eventId)!
+    expect(await list()).toMatchObject({ deadline, eventAt: null, timeZone: 'America/Sao_Paulo' })
+    await db.prepare('UPDATE events SET event_at = ? WHERE id = ?').bind(eventAt, eventId).run()
+    const event = await list()
+    expect(event).toMatchObject({ deadline, eventAt, timeZone: 'America/Sao_Paulo' })
+    expect(dateLabel(event.eventAt!, event.timeZone)).toBe('06/12/2031, 13:30 America/Sao_Paulo')
+  } finally { await local.dispose() }
+})
 
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
   const { origin, credentials } = runtime()

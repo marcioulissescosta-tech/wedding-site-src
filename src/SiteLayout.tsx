@@ -4,7 +4,7 @@ import { EventCountdown } from './EventCountdown'
 import './site-shell.css'
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
-const navigationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/privacidade', '/convite'] as const
+const navigationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/convite'] as const
 
 export function SiteLink(props: SiteLinkProps) {
   // Explicit tabindex keeps native links in WebKit's default keyboard navigation.

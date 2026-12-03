@@ -45,8 +45,8 @@ export function EventCards({ event, lodging }: { event?: EventPublic; lodging?: 
       </dl> : <><p>Data, horário e endereço serão informados aqui após a confirmação.</p>{pending}</>}
     </EventCard>
     <EventCard title="Recepção" icon="🥂">
-      <p>Local, orientações de chegada e informações da comemoração.</p>
-      {pending}
+      {event?.instructions ? <p className="editorial-text">{event.instructions}</p>
+        : <><p>Local, orientações de chegada e informações da comemoração.</p>{pending}</>}
     </EventCard>
     <EventCard title="Como chegar" icon="📍">
       {details ? <dl className="event-facts">
@@ -54,7 +54,6 @@ export function EventCards({ event, lodging }: { event?: EventPublic; lodging?: 
         <dd>{details.venue}<br />{details.address}</dd>
       </dl> : <><p>Endereço, mapa e detalhes de transporte.</p>{pending}</>}
       {details?.mapUrl && <a className="text-link" href={details.mapUrl} target="_blank" rel="noopener noreferrer">Abrir endereço no mapa (link externo)</a>}
-      {event?.instructions && <p className="editorial-text">{event.instructions}</p>}
     </EventCard>
     <LodgingCard content={lodging} />
     <EventExtras />

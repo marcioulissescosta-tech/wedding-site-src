@@ -4,7 +4,7 @@ import { activeEvent, type GiftDatabase } from '../gifts/storage'
 import { json, problem } from '../public/responses'
 import { tokenHash } from '../public/rsvp/security'
 import { eventDetails, readStored } from './validation'
-import { readSession, sessionEvent } from '../public/rsvp/api'
+import { readSession } from '../public/rsvp/api'
 import { authorizedSession } from '../public/rsvp/repository'
 import { heroForHome } from './home-media'
 
@@ -73,20 +73,22 @@ export async function publicContent(request: Request, url: URL, db: GiftDatabase
   if (url.search) return problem(400, 'invalid_input')
   try {
     const now = Date.now()
-    const eventId = invited ? await sessionEvent(request, url, db, now) : undefined
-    if (invited && (!eventId || !await db.prepare('SELECT 1 FROM site_content_selection WHERE id = 1 AND event_id = ?')
-      .bind(eventId).first())) return problem(404, 'invitation_unavailable')
-    const { results } = await db.prepare(`SELECT c.section, c.public_json AS content, c.event_fingerprint AS fingerprint,
+    const session = invited ? await readSession(request, url) : undefined
+    if (invited && !session) return problem(404, 'invitation_unavailable')
+    const { results } = await db.prepare(`${session ? `WITH auth AS (${authorizedSession})` : ''}
+      SELECT c.section, c.public_json AS content, c.event_fingerprint AS fingerprint,
       e.id AS eventId, e.event_at AS eventAt, e.time_zone AS timeZone
       FROM site_content_selection s JOIN events e ON e.id = s.event_id
-      JOIN site_content c ON c.event_id = e.id WHERE s.id = 1 AND ${activeEvent}
-      AND (CASE WHEN ?2 IS NULL THEN c.section = 'home'
-        ELSE s.event_id = ?2 AND c.section IN ('story', 'event', 'lodging', 'faq') END)
-      AND c.removed_at IS NULL AND c.public_json IS NOT NULL AND c.approved_at IS NOT NULL`).bind(now, eventId ?? null)
-      .all<EventPublication & { section: string }>()
+      ${session ? 'JOIN auth a ON a.event_id = s.event_id' : ''}
+      LEFT JOIN site_content c ON c.event_id = e.id AND ${session ? "c.section IN ('story', 'event', 'lodging', 'faq')" : "c.section = 'home'"}
+        AND c.removed_at IS NULL AND c.public_json IS NOT NULL AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL
+      WHERE s.id = 1 ${session ? '' : `AND ${activeEvent}`}`)
+      .bind(...(session ? [session.context, session.hash, now] : [now]))
+      .all<EventPublication & { section: string | null }>()
+    if (invited && !results.length) return problem(404, 'invitation_unavailable')
     const output: SiteContent = {}
     for (const row of results) {
-      if (!isContentSection(row.section)) continue
+      if (!row.section || !isContentSection(row.section)) continue
       switch (row.section) {
         case 'event': {
           const event = readStored('event', row.content)

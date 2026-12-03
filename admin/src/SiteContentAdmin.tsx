@@ -4,6 +4,7 @@ import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultCon
   type ContentSection, type ContentSelection, type ContentState, type FaqContent, type HomeContent,
   type LodgingContent, type StoryContent, type EventContent, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
 import { EventExtraContent } from '../../src/EventExtras'
+import { EventCard } from '../../src/EventCard'
 import { EventInformation, FaqItems, LodgingItems, StoryBlocks } from '../../src/SiteContentViews'
 import { get, request } from './api'
 import { dateLabel, Dialog, pageSize, Pagination, QueryFeedback, useQuery } from './components'
@@ -11,6 +12,8 @@ import { EditorialCatalog, type CatalogGroup } from './EditorialCatalog'
 import type { Confirm, Run } from './forms'
 import { normalizedImage } from './normalize-image'
 import './editorial.css'
+import '../../src/event.css'
+import '../../src/story.css'
 
 type Operations = { revision: number; pending: boolean; run: Run; confirm: Confirm }
 
@@ -22,28 +25,46 @@ function Field({ label, value, max, multi = false, set }: { label: string; value
   </div>
 }
 
-function Rows<T>({ items, label, maximum, blank, update, children }: {
-  items: T[]; label: string; maximum: number; blank: () => T; update: (items: T[]) => void
+function Rows<T>({ items, label, maximum, blank, update, summarize, children }: {
+  items: T[]; label: string; maximum: number; blank: () => T; update: (items: T[]) => void; summarize: (item: T) => string
   children: (item: T, change: (item: T) => void) => ReactNode
 }) {
+  const [editing, setEditing] = useState<number | null>(null)
+  const editorId = useId()
   function move(from: number, to: number) {
     const next = [...items]
     const [row] = next.splice(from, 1)
     next.splice(to, 0, row)
     update(next)
+    if (editing === from) setEditing(to)
+    else if (editing === to) setEditing(from)
+  }
+  function remove(index: number) {
+    update(items.filter((_, position) => position !== index))
+    if (editing === index) setEditing(null)
+    else if (editing !== null && editing > index) setEditing(editing - 1)
   }
   const name = label.toLowerCase()
   return <>
-    {items.map((row, index) => <fieldset className="editorial-row" key={index}>
-      <legend>{label} {index + 1}</legend>
-      {children(row, next => update(items.map((item, position) => index === position ? next : item)))}
-      <div className="actions">
-        <button type="button" disabled={index === 0} onClick={() => move(index, index - 1)}>Subir {name}</button>
-        <button type="button" disabled={index + 1 >= items.length} onClick={() => move(index, index + 1)}>Descer {name}</button>
-        <button type="button" onClick={() => update(items.filter((_, position) => position !== index))}>Remover {name}</button>
+    <ol className="editorial-rows">{items.map((row, index) => <li key={index}>
+      <div className="editorial-row-header">
+        <strong>{summarize(row).trim() || `${label} ${index + 1} sem título`}</strong>
+        <div className="actions">
+          <button type="button" aria-expanded={editing === index} aria-controls={editing === index ? editorId : undefined}
+            onClick={() => setEditing(editing === index ? null : index)}>{editing === index ? 'Fechar edição' : `Editar ${name}`}</button>
+          <button type="button" disabled={index === 0} onClick={() => move(index, index - 1)}>Subir {name}</button>
+          <button type="button" disabled={index + 1 >= items.length} onClick={() => move(index, index + 1)}>Descer {name}</button>
+          <button type="button" onClick={() => remove(index)}>Remover {name}</button>
+        </div>
       </div>
-    </fieldset>)}
-    <button type="button" disabled={items.length >= maximum} onClick={() => update([...items, blank()])}>Adicionar {name}</button>
+      {editing === index && <fieldset className="editorial-row-fields" id={editorId}>
+        <legend>{label} {index + 1}</legend>
+        {children(row, next => update(items.map((item, position) => index === position ? next : item)))}
+      </fieldset>}
+    </li>)}</ol>
+    <button type="button" disabled={items.length >= maximum} onClick={() => { update([...items, blank()]); setEditing(items.length) }}>
+      Adicionar {name}
+    </button>
   </>
 }
 
@@ -60,7 +81,7 @@ function Fields({ section, state, draft, update }: {
       </>
     }
     case 'story': return <Rows items={(draft as StoryContent).blocks} label="Bloco" maximum={limits.story}
-      blank={() => ({ title: '', body: '' })} update={blocks => update({ blocks })}>
+      blank={() => ({ title: '', body: '' })} update={blocks => update({ blocks })} summarize={row => row.title}>
       {(row, edit) => <>
         <Field label="Título do bloco" value={row.title} max={limits.short} set={title => edit({ ...row, title })} />
         <Field label="Texto da história" value={row.body} max={limits.body} multi set={body => edit({ ...row, body })} />
@@ -69,19 +90,29 @@ function Fields({ section, state, draft, update }: {
     case 'event': {
       const value = draft as EventContent
       return <>
-        <p>Data operacional em D1 · {state.eventAt === null ? 'A definir' : `${eventDate(state.eventAt, state.timeZone)} (${state.timeZone})`}</p>
-        <p>{state.detailsEnabled ? 'A aprovação dos detalhes exige local, endereço, data operacional e fuso válidos.'
-          : 'Publicação de data, local e mapa bloqueada enquanto a DEC-010 estiver pendente. Local e endereço podem ser guardados em rascunho.'}</p>
-        <Field label="Aviso do evento" value={value.notice} max={limits.introduction} multi set={notice => update({ ...value, notice })} />
-        <Field label="Instruções gerais" value={value.instructions} max={limits.body} multi set={instructions => update({ ...value, instructions })} />
-        <Field label="Nome do local" value={value.venue} max={limits.short} set={venue => update({ ...value, venue })} />
-        <Field label="Endereço completo" value={value.address} max={limits.address} set={address => update({ ...value, address })} />
-        <label className="check"><input type="checkbox" checked={value.map} onChange={event => update({ ...value, map: event.target.checked })} />
-          Incluir link externo para o endereço revisado no mapa</label>
+        <section className="editorial-fields"><h3>Avisos e instruções</h3>
+          <Field label="Aviso do evento" value={value.notice} max={limits.introduction} multi set={notice => update({ ...value, notice })} />
+          <Field label="Instruções gerais" value={value.instructions} max={limits.body} multi set={instructions => update({ ...value, instructions })} />
+        </section>
+        <section className="editorial-fields"><h3>Cerimônia e recepção</h3>
+          <dl><dt>Data e horário do casamento</dt><dd>{state.eventAt === null ? 'A definir' : eventDate(state.eventAt, state.timeZone)}</dd>
+            <dt>Fuso do evento</dt><dd>{state.timeZone}</dd></dl>
+        </section>
+        <section className="editorial-fields"><h3>Local e endereço</h3>
+          <p>{state.detailsEnabled ? 'A publicação dos detalhes exige local, endereço, data e fuso válidos.'
+            : 'Data, local e mapa aguardam aprovação da DEC-010. Você pode guardar o endereço no rascunho e publicar os avisos.'}</p>
+          <Field label="Nome do local" value={value.venue} max={limits.short} set={venue => update({ ...value, venue })} />
+          <Field label="Endereço completo" value={value.address} max={limits.address} set={address => update({ ...value, address })} />
+        </section>
+        <section className="editorial-fields"><h3>Configurações complementares</h3>
+          <label className="check"><input type="checkbox" checked={value.map} onChange={event => update({ ...value, map: event.target.checked })} />
+            Incluir link externo para o endereço revisado no mapa</label>
+        </section>
       </>
     }
     case 'lodging': return <Rows<LodgingContent['items'][number]> items={(draft as LodgingContent).items} label="Orientação" maximum={limits.lodging}
-      blank={() => ({ kind: 'LODGING', title: '', body: '', url: '' })} update={items => update({ items })}>
+      blank={() => ({ kind: 'LODGING', title: '', body: '', url: '' })} update={items => update({ items })}
+      summarize={row => row.title ? `${row.kind === 'LODGING' ? 'Hospedagem' : 'Transporte'} · ${row.title}` : ''}>
       {(row, edit) => <>
         <label>Tipo de orientação <select value={row.kind} onChange={event => edit({ ...row, kind: event.target.value as typeof row.kind })}>
           <option value="LODGING">Hospedagem</option><option value="TRANSPORT">Transporte</option>
@@ -92,7 +123,7 @@ function Fields({ section, state, draft, update }: {
       </>}
     </Rows>
     case 'faq': return <Rows items={(draft as FaqContent).items} label="Pergunta" maximum={limits.faq}
-      blank={() => ({ question: '', answer: '' })} update={items => update({ items })}>
+      blank={() => ({ question: '', answer: '' })} update={items => update({ items })} summarize={row => row.question}>
       {(row, edit) => <>
         <Field label="Pergunta do FAQ" value={row.question} max={limits.address} set={question => edit({ ...row, question })} />
         <Field label="Resposta do FAQ" value={row.answer} max={limits.body} multi set={answer => edit({ ...row, answer })} />
@@ -136,7 +167,7 @@ function Preview({ section, preview }: { section: ContentSection; preview: Conte
   const draft = preview.draft
   const render = {
     home: () => null,
-    story: () => <StoryBlocks content={draft as StoryContent} />,
+    story: () => <StoryBlocks content={draft as StoryContent} editorial />,
     event: () => <><p className="editorial-text">{preview.eventPreview?.notice}</p><EventInformation content={preview.eventPreview ?? undefined} /></>,
     lodging: () => <LodgingItems content={draft as LodgingContent} />,
     faq: () => <FaqItems content={draft as FaqContent} />,
@@ -152,27 +183,17 @@ function CatalogPreview({ section, preview, close, trigger }: {
   return <Dialog title="Como ficará no site para convidados" className="editorial-preview-dialog" close={close} returnFocus={trigger}
     headingContext={<p className="editorial-dialog-context">Prévia do rascunho · revisão {preview.revision}</p>}>
     <button className="editorial-close" type="button" onClick={close} autoFocus>Fechar</button>
-    <p className="editorial-preview-description">Prévia do bloco de <strong>{section === 'playlist' ? 'Playlist' : 'Dress-code'}</strong> na página <strong>O evento</strong>. A publicação exige aprovação.</p>
-    <div className="editorial-preview-site" role="region" aria-label="Prévia do rascunho">
-      <header>Luzia &amp; Marcio</header>
-      <div className="editorial-preview-hero"><small>O GRANDE DIA</small><h3>O nosso evento</h3><p>Um momento para celebrarmos juntos.</p></div>
-      <div className="editorial-preview-content">
-        <p>Prévia do rascunho salvo · revisão {preview.revision}. Informações definitivas de local e data dependem da DEC-010.</p>
-        <h3>Informações para convidados</h3><p>Orientações do evento serão exibidas aqui quando aprovadas.</p>
-        <details open><summary>{sectionNames[section]}</summary>
-          {(preview.draft as PlaylistContent | DressCodeContent).sections.length ? section === 'playlist'
-            ? <EventExtraContent section="playlist" content={preview.draft as PlaylistContent} />
-            : <EventExtraContent section="dress-code" content={preview.draft as DressCodeContent} />
-            : <p className="editorial-empty">Ainda não há conteúdo para exibir.</p>}
-        </details>
-      </div>
+    <div className="editorial-preview-content" role="region" aria-label="Prévia do rascunho">
+      <EventCard title={sectionNames[section]} icon={section === 'playlist' ? '🎵' : '🌿'}>
+        <div className="event-catalog"><EventExtraContent section={section} content={preview.draft as PlaylistContent | DressCodeContent} /></div>
+      </EventCard>
     </div>
   </Dialog>
 }
 
-function Editor({ path, section, state, ops, dirty, mark, discard, choose, context }: {
+function Editor({ path, section, state, ops, dirty, mark, discard, choose, context, selected }: {
   path: string; section: ContentSection; state: ContentState; ops: Operations; dirty: boolean; mark: (value: boolean) => void
-  discard: () => void; choose: (section: ContentSection) => void; context?: ReactNode
+  discard: () => void; choose: (section: ContentSection) => void; context?: ReactNode; selected: boolean
 }) {
   const [draft, edit] = useState(state.draft ?? defaultContent[section])
   const [baseRevision, setBaseRevision] = useState(state.revision)
@@ -187,11 +208,18 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
   }
   const hero = section === 'home' ? (draft as HomeContent).hero : undefined
   const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
+  const eventDraft = section === 'event' ? draft as EventContent : undefined
+  const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
     if (dirty || !preview || preview.revision !== state.revision) return
-    ops.confirm('Aprovar e publicar o rascunho?', 'Confira as informações e os destinos dos links. A versão revisada substituirá a atual quando este evento estiver selecionado para o site.', async () => {
-      await ops.run(async () => { await request(path + '/publish', 'POST', { revision: preview.revision, approve: true }) }, 'Versão aprovada e publicada.')
-    })
+    const visibility = selected ? 'O site exibirá a revisão aprovada deste evento.'
+      : 'Selecione este evento para que os convidados dele possam ver a publicação.'
+    ops.confirm(editorialOnly ? 'Publicar avisos e instruções?' : 'Aprovar e publicar o rascunho?',
+      editorialOnly ? `Os dados de data, local e mapa ficam no rascunho. ${visibility}` : visibility, async () => {
+        await ops.run(async () => { await request(path + '/publish', 'POST', {
+          revision: preview.revision, approve: true, ...(editorialOnly ? { editorialOnly: true } : {}),
+        }) }, selected ? 'Versão aprovada e publicada.' : 'Versão aprovada. Selecione este evento para exibi-la no site.')
+      })
   }
   function withdraw(remove: boolean) {
     ops.confirm(remove ? 'Retirar conteúdo da seção?' : 'Despublicar a seção?',
@@ -213,8 +241,9 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
       setPreviewOpen(true)
     }, 'Prévia carregada.')
   }}>{catalog ? 'Pré-visualizar' : 'Pré-visualizar rascunho'}</button>
-  const publishButton = <button className={catalog ? 'primary' : undefined}
-    disabled={!preview || dirty || ops.pending || heroUnapproved} onClick={publish}>{catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
+  const publishButton = <button className="primary"
+    disabled={!preview || dirty || ops.pending || heroUnapproved} onClick={publish}>
+    {editorialOnly ? 'Publicar avisos e instruções' : catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
   const unpublish = <button className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
     onClick={() => withdraw(false)}>{catalog ? 'Despublicar' : 'Despublicar seção'}</button>
   const remove = <button disabled={!state.draft || dirty || ops.pending} onClick={() => withdraw(true)}>Retirar conteúdo</button>
@@ -252,8 +281,10 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
           <h2>Capa da página inicial</h2>
           <p className="editorial-muted">Salve o rascunho e revise a prévia antes de publicar a foto.</p>
           <HomeMedia value={value} update={update} path={path} ops={ops} />
-          <p className="editorial-muted">A foto usa a posição vertical definida para a Home.</p>
-          <div className="actions editorial-home-actions">{discardButton}{saveButton}{previewButton}{publishButton}{unpublish}{remove}</div>
+          <fieldset disabled={ops.pending}><legend>Rascunho de página inicial</legend>
+            <Fields section={section} state={state} draft={draft} update={update} />
+          </fieldset>
+          <div className="actions">{discardButton}{saveButton}</div>
           <div className="editorial-home-status" role="status">
             <p>{dirty ? 'Há alterações ainda sem salvar.' : draftLabel}</p><p>{published}</p>
             {heroUnapproved && <p>Para publicar a foto, informe o texto alternativo e confirme a autorização de uso público.</p>}
@@ -267,11 +298,10 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
             <p>{display.headline}</p><strong>{display.welcome || 'Luzia & Marcio'}</strong><p>{display.introduction}</p>
           </div>
           <p className="editorial-muted">{preview ? `Rascunho salvo · revisão ${preview.revision}` : 'Composição de trabalho · salve o rascunho e abra a prévia para revisar a versão.'}</p>
+          <div className="actions">{previewButton}{publishButton}</div>
+          <div className="actions">{unpublish}{remove}</div>
         </section>
       </div>
-      <fieldset disabled={ops.pending}><legend>Rascunho de página inicial</legend>
-        <Fields section={section} state={state} draft={draft} update={update} />
-      </fieldset>
     </>
   }
   return <>
@@ -318,10 +348,11 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
   const [eventChoice, choose] = useState('')
   const [section, setSection] = useState<ContentSection>('home')
   const [editorVersion, resetEditor] = useState(0)
-  const event = eventChoice || events[0]?.id
+  const selection = useQuery<ContentSelection>('/content/selection', ops.revision)
+  const suggestedEvent = events.find(item => item.id === selection.data?.eventId) ?? events[0]
+  const event = selection.data || selection.error ? events.find(item => item.id === eventChoice)?.id ?? suggestedEvent?.id : undefined
   const path = event ? `/content/${event}/${section}` : undefined
   const state = useQuery<ContentState>(path, ops.revision)
-  const selection = useQuery<ContentSelection>('/content/selection', ops.revision)
   const selected = selection.data?.eventId === event
   useEffect(() => {
     if (!dirty) return
@@ -349,17 +380,20 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
         </select></div>
   return <section id="conteudo-admin" className={catalog || section === 'home' ? 'editorial-area' : 'panel'} aria-labelledby="site-content-admin-title">
     <h2 id="site-content-admin-title" className={catalog || section === 'home' ? 'editorial-visually-hidden' : undefined}>Conteúdo do site</h2>
-    {!event ? <p>Configure um evento para editar o conteúdo do site.</p> : <>
+    {!event ? selection.data || selection.error ? <p>Configure um evento para editar o conteúdo do site.</p>
+      : <QueryFeedback {...selection} /> : <>
       {(!catalog || !state.data) && eventField}
       <QueryFeedback {...selection} />
-      {selection.data && <>
-        <p>{selected ? 'Este é o evento selecionado para o site público.' : 'O site apresenta as publicações do evento selecionado para exibição.'}</p>
-        <button disabled={selected || ops.pending} onClick={() => ops.confirm('Selecionar este evento para o site?',
+      {selection.data && <div className="editorial-site-selection">
+        <p>{selected ? 'Este é o evento selecionado para o site público.' : selection.data.eventId
+          ? `Evento ativo no site: ${selection.data.eventId}. As publicações deste editor aguardam a seleção do evento.`
+          : 'Nenhum evento selecionado. As publicações aguardam a seleção do evento.'}</p>
+        <button type="button" className={selected ? undefined : 'primary'} disabled={selected || ops.pending || selection.refreshing} onClick={() => ops.confirm('Selecionar este evento para o site?',
           'O site passará a exibir somente as versões aprovadas do evento selecionado.',
           async () => { await ops.run(async () => {
             await request('/content/selection', 'POST', { eventId: event, revision: selection.data?.revision, approve: true })
           }, 'Evento selecionado para o site público.') })}>Selecionar evento para o site</button>
-      </>}
+      </div>}
       <div className="field"><label htmlFor="site-content-section">Seção do site</label>
         <select id="site-content-section" value={section} disabled={ops.pending} onChange={change => {
           const value = change.target.value as ContentSection
@@ -374,7 +408,7 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
       {path && state.data && <>
         {!catalog && section !== 'home' && dirty && <button type="button" disabled={ops.pending} onClick={() => changeEditor(() => resetEditor(value => value + 1))}>Descartar alterações</button>}
         <Editor key={`${path}-${editorVersion}`} path={path} section={section}
-          state={state.data} ops={{ ...ops, pending: ops.pending || Boolean(state.refreshing) }} dirty={dirty} mark={mark}
+          state={state.data} ops={{ ...ops, pending: ops.pending || Boolean(state.refreshing) }} dirty={dirty} mark={mark} selected={selected}
           discard={() => changeEditor(() => resetEditor(value => value + 1))} choose={chooseSection} context={catalog ? eventField : undefined} />
       </>}
       <ContentAudit key={event} event={event} revision={ops.revision} />

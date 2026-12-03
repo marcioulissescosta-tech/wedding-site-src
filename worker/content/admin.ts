@@ -71,7 +71,9 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
     if ((action === 'unpublish' && method === 'POST') || (!action && method === 'DELETE'))
       return exactFields(body, ['revision']) ? saved(await repo.withdraw(event, section, revision, method === 'DELETE')) : invalid()
     if (method !== 'POST' || action !== 'publish') return missing()
-    if (!exactFields(body, ['revision','approve']) || body.approve !== true || revision < 1) return invalid()
+    const editorialOnly = section === 'event' && body.editorialOnly === true
+    if (!exactFields(body, editorialOnly ? ['revision', 'approve', 'editorialOnly'] : ['revision', 'approve'])
+      || body.approve !== true || revision < 1) return invalid()
     const state = await repo.state(event, section)
     if (!state) return missing()
     if (state.revision !== revision) { await repo.reject('PUBLISH', { event, section, revision }); return conflict() }
@@ -79,6 +81,11 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
     if (!draft) return conflict()
     if (section === 'event') {
       const factsDraft = readStored('event', state.draft)!
+      if (editorialOnly) {
+        return saved(await repo.publish(event, section, revision, undefined, {
+          notice: factsDraft.notice, instructions: factsDraft.instructions, venue: '', address: '', map: false,
+        }))
+      }
       if (factsDraft.venue || factsDraft.address || factsDraft.map) {
         const details = eventDetails(factsDraft, state.eventAt, state.timeZone)
         if (event !== env.SITE_EVENT_DETAILS_APPROVED || !details) {

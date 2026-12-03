@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryContent } from '../shared/siteContent'
 import { INVITATION_ACCESS_API } from '../shared/rsvp'
-import { invitationFetch } from './rsvp/client'
+import { INVITATION_CONTEXT_CHANGE, invitationFetch } from './rsvp/client'
 
 export function useInvitationData<T>(path: string, clearWhenHidden = path === INVITATION_ACCESS_API) {
   const [state, setState] = useState<{ status: 'loading' | 'denied' | 'error' } | { status: 'allowed'; data: T }>({ status: 'loading' })
@@ -22,14 +22,17 @@ export function useInvitationData<T>(path: string, clearWhenHidden = path === IN
     }
     function hide() { pending?.abort(); setState({ status: 'loading' }) }
     function visible() { if (!document.hidden) refresh(); else if (clearWhenHidden) hide() }
+    function contextChanged() { hide(); if (!document.hidden) refresh() }
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', refresh)
+    window.addEventListener(INVITATION_CONTEXT_CHANGE, contextChanged)
     document.addEventListener('visibilitychange', visible)
     refresh()
     return () => {
       pending?.abort()
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', refresh)
+      window.removeEventListener(INVITATION_CONTEXT_CHANGE, contextChanged)
       document.removeEventListener('visibilitychange', visible)
     }
   }, [path, clearWhenHidden])
@@ -64,12 +67,12 @@ export function useSiteContent() {
   return site
 }
 
-export function StoryBlocks({ content, illustration }: { content: StoryContent; illustration?: ReactNode }) {
+export function StoryBlocks({ content, illustration, editorial = Boolean(illustration) }: { content: StoryContent; illustration?: ReactNode; editorial?: boolean }) {
   return <div className={illustration ? 'story-chapter' : 'content-sections'}>
     {illustration}
     {content.blocks.map(({ title, body }, index) => (
-      <section className={illustration ? 'story-chapter-text' : 'content-panel'} key={index}>
-        {illustration && index === 0 && <span className="photo-journey-eyebrow">O começo de tudo</span>}
+      <section className={editorial ? 'story-chapter-text' : 'content-panel'} key={index}>
+        {editorial && index === 0 && <span className="photo-journey-eyebrow">O começo de tudo</span>}
         <h2>{title}</h2><p className="editorial-text">{body}</p>
       </section>
     ))}

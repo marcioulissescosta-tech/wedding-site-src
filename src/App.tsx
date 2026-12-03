@@ -4,12 +4,13 @@ import { InvitationGate, pages, PreparationPage } from './PublicPages'
 import { SiteLayout } from './SiteLayout'
 import { useInvitationData } from './SiteContentViews'
 import { INVITATION_ACCESS_API } from '../shared/rsvp'
+import { pendingInvitationDestination } from './rsvp/client'
 
 function RestrictedPage({ path }: { path: RestrictedPath }) {
   const access = useInvitationData(INVITATION_ACCESS_API)
   useEffect(() => {
     // The navigation cookie can belong to another tab. Resume only after this tab's context is verified.
-    if (path === '/rsvp' && access.status === 'denied') window.location.replace(invitationEntry(path))
+    if (access.status === 'denied') window.location.replace(invitationEntry(path))
   }, [access.status, path])
   useEffect(() => {
     const hide = () => document.getElementById('root')?.setAttribute('hidden', '')
@@ -32,7 +33,8 @@ export function App() {
 
   useEffect(() => {
     if (current && current !== '/') {
-      document.title = `${publicRoutes[current]} | Luzia e Marcio`
+      const label = current === '/convite' && pendingInvitationDestination() ? 'Acesso por convite' : publicRoutes[current]
+      document.title = `${label} | Luzia e Marcio`
     }
   }, [current])
 
