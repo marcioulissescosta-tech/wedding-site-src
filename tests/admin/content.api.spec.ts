@@ -20,6 +20,39 @@ const publish = (route: string, revision: number, jwt?: string) => call(route + 
 const notice = { notice: 'Aviso sintético', instructions: 'Orientação fictícia', venue: '', address: '', map: false }
 const home = { headline: 'Chamada de teste', welcome: 'Bem-vindos à prévia fictícia', introduction: 'Primeira linha.\nSegunda linha com acentuação.' }
 
+test('delivers the selected story, lodging and FAQ from published snapshots only', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const group = await seedGroup(db, 'Conteúdo editorial')
+    const other = await seedGroup(db, 'Outro evento para o conteúdo')
+    const origin = 'https://site.example.invalid'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, ASSETS: { fetch } })
+    const headers = await sessionHeaders(group.token, origin, dispatch)
+    const read = (auth: HeadersInit = headers) => dispatch(new Request(origin + INVITED_CONTENT_API, { headers: auth }))
+    const approved = {
+      story: { blocks: [{ title: 'Capítulo aprovado', body: 'História fictícia.' }] },
+      lodging: { items: [{ kind: 'TRANSPORT', title: 'Transporte aprovado', body: 'Orientação fictícia.', url: 'https://example.com/' }] },
+      faq: { items: [{ question: 'Qual é o cenário?', answer: 'Uma demonstração fictícia.' }] },
+    }
+    expect((await select(group.eventId)).status).toBe(204)
+    for (const [section, draft] of Object.entries(approved)) {
+      const route = path(group.eventId, section)
+      expect((await save(route, 0, draft)).status).toBe(204)
+    }
+    expect(await (await read()).json()).toEqual({})
+    for (const section of Object.keys(approved)) expect((await publish(path(group.eventId, section), 1)).status).toBe(204)
+    expect(await (await read()).json()).toEqual(approved)
+    expect((await read({})).status).toBe(404)
+    expect((await read(await sessionHeaders(other.token, origin, dispatch))).status).toBe(404)
+    expect((await save(path(group.eventId, 'story'), 2, { blocks: [{ title: 'Novo rascunho', body: 'Ainda privado.' }] })).status).toBe(204)
+    expect(await (await read()).json()).toEqual(approved)
+    expect((await select(other.eventId)).status).toBe(204)
+    expect((await read()).status).toBe(404)
+  } finally { await local.dispose() }
+})
+
 async function select(id: string) {
   const state = await (await call('/content/selection')).json() as { revision: number }
   return call('/content/selection', { method: 'POST', body: { eventId: id, revision: state.revision, approve: true } })

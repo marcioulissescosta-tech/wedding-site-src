@@ -2,7 +2,23 @@ import { expect, test, type Locator } from '@playwright/test'
 import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath } from '../shared/siteContent'
 import { abstractImage } from '../scripts/demo/image'
 import { syntheticStory } from '../scripts/site-content-fixtures'
-import { openFixture } from './rsvp-fixtures'
+import { fixture, openFixture } from './rsvp-fixtures'
+
+test('explains protected access in context and returns to the original lodging anchor', async ({ page }) => {
+  await page.goto('/convite')
+  await expect(page.getByRole('heading', { name: 'Meu Convite', exact: true })).toBeVisible()
+  await expect(page.getByText('O convite especial que preparamos para receber você e sua família.')).toBeVisible()
+  await page.goto('/evento#hospedagem')
+  await expect(page.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
+  await expect(page.getByText('Para acessar “Hospedagem e transporte”, informe o código do seu convite.')).toBeVisible()
+  await expect(page.getByText('O convite especial que preparamos para receber você e sua família.')).toHaveCount(0)
+  await expect(page.getByLabel('Código do convite')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fevento%23hospedagem$/)
+  await page.goto(`/convite#${fixture('active').token}`)
+  await expect(page).toHaveURL(/\/evento#hospedagem$/)
+  await expect(page.getByRole('dialog', { name: 'Hospedagem · O evento' })).toBeVisible()
+})
 
 test('renders the published story and pending facts, then presents ordered FAQ and safe links on small screens', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })

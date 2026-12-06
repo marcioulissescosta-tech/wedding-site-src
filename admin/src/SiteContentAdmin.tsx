@@ -295,8 +295,9 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
           <div className="editorial-home-art">
             {display.hero && <img src={`${ADMIN_CONTENT_API}${path.slice('/content'.length)}/media/${display.hero.id}`}
               alt={display.hero.alt || 'Foto do rascunho sem texto alternativo'} />}
-            <p>{display.headline}</p><strong>{display.welcome || 'Luzia & Marcio'}</strong><p>{display.introduction}</p>
+            <p>{display.headline || 'Nosso casamento'}</p><strong>Luzia &amp; Marcio</strong><p>{display.introduction}</p>
           </div>
+          {display.welcome && <p className="editorial-home-welcome">{display.welcome}</p>}
           <p className="editorial-muted">{preview ? `Rascunho salvo · revisão ${preview.revision}` : 'Composição de trabalho · salve o rascunho e abra a prévia para revisar a versão.'}</p>
           <div className="actions">{previewButton}{publishButton}</div>
           <div className="actions">{unpublish}{remove}</div>

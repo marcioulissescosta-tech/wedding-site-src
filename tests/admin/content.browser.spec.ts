@@ -15,14 +15,14 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
   await panel.getByLabel('Seção do site').selectOption('faq')
   const add = panel.getByRole('button', { name: 'Adicionar pergunta' })
-  await activate(add)
-  await activate(add)
   for (const index of [1, 2]) {
+    await activate(add)
     const group = panel.getByRole('group', { name: `Pergunta ${index}`, exact: true })
     await group.getByRole('textbox', { name: 'Pergunta do FAQ' }).fill(`Pergunta sintética número ${index}?`)
     await group.getByRole('textbox', { name: 'Resposta do FAQ' }).fill(`Resposta fictícia número ${index}.`)
   }
-  const move = panel.getByRole('group', { name: 'Pergunta 2', exact: true }).getByRole('button', { name: 'Subir pergunta' })
+  await expect(panel.getByRole('group', { name: 'Pergunta 1', exact: true })).toHaveCount(0)
+  const move = panel.getByRole('listitem').filter({ hasText: 'Pergunta sintética número 2?' }).getByRole('button', { name: 'Subir pergunta' })
   if (hasTouch) await move.tap()
   else { await move.focus(); await page.keyboard.press('Enter') }
   const publish = panel.getByRole('button', { name: 'Aprovar e publicar' })

@@ -1,4 +1,4 @@
-import { invitationDestination, invitationEntry, type InvitationDestination } from '../../shared/publicRoutes'
+import { invitationDestination, invitationEntry, lodgingDestination, type InvitationDestination } from '../../shared/publicRoutes'
 import {
   INVITATION_API, INVITATION_PAGE, RSVP_CONTEXT_HEADER, invitationEntryToken, isInvitationToken, isOpaqueId,
   type GuestChange, type InvitationView,
@@ -40,10 +40,13 @@ function rememberContext(value?: string) {
 export function prepareInvitationEntry() {
   const { pathname, hash, search } = window.location
   const pathToken = invitationEntryToken(pathname)
-  const hasInvitationFragment = [INVITATION_PAGE, `${INVITATION_PAGE}/`].includes(pathname)
-    && Boolean(hash) && hash !== '#conteudo'
-  if (pathToken || pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
-    destination = invitationDestination(new URLSearchParams(search).get('destino'))
+  const entryPage = pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`
+  const requested = invitationDestination(new URLSearchParams(search).get('destino'))
+  // The browser carries this fragment across the Worker's /evento redirect.
+  const lodgingAnchor = entryPage && requested === '/evento' && hash === '#hospedagem'
+  const hasInvitationFragment = entryPage && Boolean(hash) && hash !== '#conteudo' && !lodgingAnchor
+  if (pathToken || entryPage) {
+    destination = lodgingAnchor ? lodgingDestination : requested
     try {
       if (!destination && (pathToken || hasInvitationFragment)) destination = invitationDestination(sessionStorage.getItem(destinationKey))
       if (destination) sessionStorage.setItem(destinationKey, destination)
@@ -55,8 +58,8 @@ export function prepareInvitationEntry() {
     entryToken = pathToken ?? hash.slice(1)
     history.replaceState(null, '', destination ? invitationEntry(destination) : INVITATION_PAGE)
     if (window.opener) rememberContext()
-  } else if (pathname === INVITATION_PAGE || pathname === `${INVITATION_PAGE}/`) {
-    if (search) history.replaceState(null, '', (destination ? invitationEntry(destination) : INVITATION_PAGE) + hash)
+  } else if (entryPage && search) {
+    history.replaceState(null, '', (destination ? invitationEntry(destination) : INVITATION_PAGE) + (lodgingAnchor ? '' : hash))
   }
 }
 

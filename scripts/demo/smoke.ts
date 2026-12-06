@@ -253,7 +253,7 @@ export async function smoke(root: string, headed: boolean) {
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
       for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/rsvp', '/enviar-fotos', '/mural']) {
         await page.goto(origin + route)
-        await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
       }
       await page.getByLabel('Código do convite').fill(` ${links[0].shortCode.replace('-', '').toLowerCase()} `)
       await page.getByRole('button', { name: 'Acessar convite' }).click()
@@ -275,7 +275,7 @@ export async function smoke(root: string, headed: boolean) {
       await expect(otherTab.getByLabel('Código do convite')).toBeVisible()
       await expect(otherTab.getByRole('timer')).toHaveCount(0)
       await otherTab.goto(origin + '/hospedagem')
-      await expect(otherTab.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+      await expect(otherTab.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
       await otherTab.goto(links[5].url)
       await expect(otherTab.getByRole('heading', { name: links[5].name })).toBeVisible()
       await otherTab.goto(origin + '/evento')
