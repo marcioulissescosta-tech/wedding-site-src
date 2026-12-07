@@ -51,7 +51,7 @@ export function HomePage() {
         <HomeArtwork hero={home?.hero} />
         <div className="hero-copy">
           <p className="home-eyebrow editorial-text">{home?.headline || 'Nosso casamento'}</p>
-          <h1 id="nomes" aria-label="Luzia e Marcio">Luzia <em>&amp;</em><br />Marcio</h1>
+          <h1 id="nomes" aria-label="Luzia e Marcio">Luzia <em>&amp;</em> Marcio</h1>
           <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
           <div className="home-hero-actions">
             <SiteLink href="/convite">Abrir meu convite</SiteLink>

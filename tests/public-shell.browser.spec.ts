@@ -41,8 +41,17 @@ for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]
       const actual = { header: await measure(header), links: await Promise.all(links.map(measure)), footer: await measure(footer), height }
       expect(actual.links.map(([font, , , padding, border]) => [font, padding, border]).slice(0, -1))
         .toEqual(Array(6).fill([actual.links[0][0], actual.links[0][3], actual.links[0][4]]))
-      // The current link may have a distinct foreground color.
-      const comparison = { ...actual, links: actual.links.map(([font, , ...rest]) => [font, ...rest]) }
+      // Home uses a photo overlay. Compare its layout and check its theme separately.
+      if (route === '/') {
+        expect(actual.header[2]).toBe(mobile ? 'rgb(39, 55, 49)' : 'rgba(0, 0, 0, 0)')
+        expect(actual.links[0][1]).toBe('rgb(255, 255, 255)')
+        expect(actual.links.at(-1)?.[2]).toBe('rgb(255, 254, 252)')
+      }
+      const comparison = {
+        ...actual,
+        header: actual.header.filter((_, index) => index !== 2),
+        links: actual.links.map(([font, , , padding, border]) => [font, padding, border]),
+      }
       expected ??= comparison
       expect(comparison, route).toEqual(expected)
 

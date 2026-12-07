@@ -121,7 +121,8 @@ test('offers a visible skip link and a keyboard-operated mobile menu', async ({ 
 
   await menu.click()
   await navigation.getByRole('link', { name: 'Nossa história' }).click()
-  await expect(page.getByRole('heading', { name: 'Meu convite', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fhistoria$/)
+  await expect(page.getByRole('heading', { name: 'Acesso por convite', level: 1 })).toBeVisible()
   await expect(navigation).toBeHidden()
 })
 

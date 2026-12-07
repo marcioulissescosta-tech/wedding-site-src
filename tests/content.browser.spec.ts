@@ -251,10 +251,15 @@ test('fits published Home content to mobile and falls back when the cover fails'
   await expect(welcomeTitle).toBeVisible()
   await expect(photo).toHaveAttribute('width', '480')
   await expect(photo).toHaveCSS('object-fit', 'cover')
-  for (const width of [320, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 780 })
+  for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
     await expect(photo).toBeVisible()
-    expect((await photo.boundingBox())?.width).toBe(width)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const bounds = (await photo.boundingBox())!
+    expect(bounds).toEqual({ x: 0, y: 0, width, height })
+    expect((await page.getByRole('banner').boundingBox())?.y).toBe(bounds.y)
+    expect((await welcomeTitle.boundingBox())?.y).toBeGreaterThanOrEqual(height)
+    await expect(page.getByRole('heading', { name: 'Luzia e Marcio' })).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   welcome = 'Fictício'.repeat(8)

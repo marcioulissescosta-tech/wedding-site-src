@@ -1,8 +1,38 @@
 [data-home] {
+  display: grid;
+  grid-template: "notice" auto "body" 1fr "footer" auto / minmax(0, 1fr);
   background: #fafaf6;
   color: #31342f;
   font: 15px / 1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
+
+[data-home] > .demo-notice { grid-area: notice; }
+[data-home] > main { grid-area: body; min-width: 0; }
+[data-home] > .site-public-footer { grid-area: footer; }
+[data-home] > .site-header {
+  grid-area: body;
+  align-self: start;
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+}
+[data-home] > .site-header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -44px;
+  background: linear-gradient(180deg, #14221be8, #14221bbf 52%, transparent);
+  pointer-events: none;
+}
+[data-home] :is(.wordmark, .site-nav a:not(.invitation-link)) { color: #fff; }
+[data-home] .site-header :is(.invitation-link, .site-invitation-shortcut) {
+  background: #fffefc;
+  border-color: #fffefc;
+  color: #25382e;
+}
+[data-home] .site-header :focus-visible { outline-color: #fff; }
 
 .home-hero {
   position: relative;
@@ -10,8 +40,9 @@
   overflow: clip;
   display: grid;
   place-items: center;
-  min-height: min(86vh, 760px);
-  padding: 32px 20px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 130px 20px 72px;
   background: #33423c;
   color: #fff;
   text-align: center;
@@ -27,7 +58,7 @@
   pointer-events: none;
 }
 
-.hero-copy { position: relative; isolation: isolate; width: min(100%, 630px); min-width: 0; }
+.hero-copy { position: relative; isolation: isolate; width: min(100%, 860px); min-width: 0; }
 /* Limit the added contrast to the text and action area, with a soft edge over the photo. */
 .hero-copy::before {
   content: '';
@@ -45,7 +76,7 @@
 .home-hero h1 {
   margin: 15px 0;
   color: inherit;
-  font: normal clamp(68px, 11vw, 140px) / .95 Georgia, serif;
+  font: normal clamp(50px, 9vw, 124px) / .98 Georgia, serif;
   letter-spacing: -.055em;
 }
 .home-hero h1 em { font-size: .55em; }
@@ -88,7 +119,8 @@
 }
 
 @media (max-width: 760px) {
-  .home-hero { min-height: 72vh; }
-  .home-hero h1 { font-size: 70px; }
+  [data-home] > .site-header:has(.site-nav[data-open='true']) { background: #273731; }
+  [data-home] > .site-header:has(.site-nav[data-open='true'])::before { display: none; }
+  .home-hero { padding-block: 142px 48px; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 18px; }
 }
