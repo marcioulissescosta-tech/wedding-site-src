@@ -49,7 +49,7 @@ export function EventCards({ event, lodging }: { event?: EventPublic; lodging?: 
         : <><p>Local, orientações de chegada e informações da comemoração.</p>{pending}</>}
     </EventCard>
     <EventCard title="Como chegar" icon="📍">
-      {details ? <dl className="event-facts">
+      {details?.venue && details.address ? <dl className="event-facts">
         <dt>Local da celebração</dt>
         <dd>{details.venue}<br />{details.address}</dd>
       </dl> : <><p>Endereço, mapa e detalhes de transporte.</p>{pending}</>}

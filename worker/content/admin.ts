@@ -1,4 +1,5 @@
-import { ADMIN_CONTENT_API, isContentSection } from '../../shared/siteContent'
+import { ADMIN_CONTENT_API, isContentSection, type EventContent } from '../../shared/siteContent'
+import { civilTimeInstant } from '../../shared/eventTime'
 import { eventId, integer, pagination } from '../admin/inputs'
 import type { GiftDatabase } from '../gifts/storage'
 import { json, problem, sensitiveHeaders } from '../public/responses'
@@ -12,6 +13,12 @@ const invalid = () => problem(400, 'invalid_content')
 const missing = () => problem(404, 'not_found')
 const conflict = () => problem(409, 'mutation_conflict')
 const saved = (ok: boolean) => ok ? new Response(null, { status: 204, headers: sensitiveHeaders }) : conflict()
+
+function draftEventDetails(draft: EventContent, state: { eventAt: number | null; timeZone: string }) {
+  const { schedule } = draft
+  return schedule ? eventDetails(draft, Date.parse(civilTimeInstant(schedule.date, schedule.time, schedule.timeZone)), schedule.timeZone)
+    : eventDetails(draft, state.eventAt, state.timeZone)
+}
 
 export async function adminContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings & HomeMediaBindings, actor: string) {
   const [event, section, action, ...extra] = url.pathname.slice(ADMIN_CONTENT_API.length + 1).split('/')
@@ -46,7 +53,7 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
         if (Number(revision) !== state.revision) return conflict()
         if (!draft) return missing()
         const input = section === 'event' ? readStored('event', state.draft) : undefined
-        const details = input && detailsEnabled ? eventDetails(input, state.eventAt, state.timeZone) ?? null : null
+        const details = input && detailsEnabled ? draftEventDetails(input, state) ?? null : null
         if (details?.mapUrl && url.hostname === '127.0.0.1' && url.protocol === 'http:' && event === 'fixture-demo-main'
           && env.SITE_DEMO_MAP_ORIGIN && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.SITE_DEMO_MAP_ORIGIN)) {
           details.mapUrl = env.SITE_DEMO_MAP_ORIGIN + '/api/demo/mapa'
@@ -86,14 +93,15 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
           notice: factsDraft.notice, instructions: factsDraft.instructions, venue: '', address: '', map: false,
         }))
       }
-      if (factsDraft.venue || factsDraft.address || factsDraft.map) {
-        const details = eventDetails(factsDraft, state.eventAt, state.timeZone)
+      if (factsDraft.schedule || factsDraft.venue || factsDraft.address || factsDraft.map) {
+        const details = draftEventDetails(factsDraft, state)
         if (event !== env.SITE_EVENT_DETAILS_APPROVED || !details) {
           await repo.reject('PUBLISH', { event, section, revision })
           return problem(409, 'event_details_pending')
         }
         return saved(await repo.publish(event, section, revision, {
           eventAt: details.eventAt, timeZone: details.timeZone, fingerprint: await fingerprint(details.eventAt, details.timeZone),
+          updateSchedule: Boolean(factsDraft.schedule),
         }))
       }
     }

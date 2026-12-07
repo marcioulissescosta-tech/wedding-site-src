@@ -19,7 +19,8 @@ export interface HomeHero { id: string; alt: string; width: number; height: numb
 export interface HomeContent { headline: string; welcome: string; introduction: string; hero?: HomeHeroDraft }
 export type HomePublic = Omit<HomeContent, 'hero'> & { hero?: HomeHero }
 export interface StoryContent { blocks: { title: string; body: string }[] }
-export interface EventContent { notice: string; instructions: string; venue: string; address: string; map: boolean }
+export interface EventSchedule { date: string; time: string; timeZone: string }
+export interface EventContent { notice: string; instructions: string; venue: string; address: string; map: boolean; schedule?: EventSchedule }
 export interface LodgingContent { items: { kind: 'LODGING' | 'TRANSPORT'; title: string; body: string; url: string }[] }
 export interface FaqContent { items: { question: string; answer: string }[] }
 export interface PlaylistTrack { id: string; title: string; artist: string }

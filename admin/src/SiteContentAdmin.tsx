@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { EventOption, Page } from '../../shared/admin'
-import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultContent, eventDate, isContentSection, sectionNames, type ContentDraft, type ContentPreview,
+import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultContent, isContentSection, sectionNames, type ContentDraft, type ContentPreview,
   type ContentSection, type ContentSelection, type ContentState, type FaqContent, type HomeContent,
-  type LodgingContent, type StoryContent, type EventContent, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
+  type LodgingContent, type StoryContent, type EventContent, type EventSchedule, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
+import { civilTimeFields, civilTimeInstant } from '../../shared/eventTime'
 import { EventExtraContent } from '../../src/EventExtras'
 import { EventCard } from '../../src/EventCard'
 import { EventInformation, FaqItems, LodgingItems, StoryBlocks } from '../../src/SiteContentViews'
@@ -16,6 +17,20 @@ import '../../src/event.css'
 import '../../src/story.css'
 
 type Operations = { revision: number; pending: boolean; run: Run; confirm: Confirm }
+
+const sectionIcons: Record<ContentSection, string> = {
+  home: '⌂', story: '♡', event: '▦', lodging: '⚑', faq: 'ⓘ', playlist: '♫', 'dress-code': '◈',
+}
+
+function eventSchedule(state: ContentState): EventSchedule {
+  if (state.eventAt !== null) {
+    try {
+      const { date, time } = civilTimeFields(state.eventAt, state.timeZone)
+      return { date, time, timeZone: state.timeZone }
+    } catch { /* Allow a legacy fuso to be corrected in the form. */ }
+  }
+  return { date: '', time: '', timeZone: state.timeZone }
+}
 
 function Field({ label, value, max, multi = false, set }: { label: string; value: string; max: number; multi?: boolean; set: (value: string) => void }) {
   const id = useId()
@@ -89,18 +104,25 @@ function Fields({ section, state, draft, update }: {
     </Rows>
     case 'event': {
       const value = draft as EventContent
+      const schedule = value.schedule ?? eventSchedule(state)
+      const editSchedule = (change: Partial<EventSchedule>) => update({ ...value, schedule: { ...schedule, ...change } })
       return <>
         <section className="editorial-fields"><h3>Avisos e instruções</h3>
           <Field label="Aviso do evento" value={value.notice} max={limits.introduction} multi set={notice => update({ ...value, notice })} />
           <Field label="Instruções gerais" value={value.instructions} max={limits.body} multi set={instructions => update({ ...value, instructions })} />
         </section>
         <section className="editorial-fields"><h3>Cerimônia e recepção</h3>
-          <dl><dt>Data e horário do casamento</dt><dd>{state.eventAt === null ? 'A definir' : eventDate(state.eventAt, state.timeZone)}</dd>
-            <dt>Fuso do evento</dt><dd>{state.timeZone}</dd></dl>
+          <p>A data e a hora são interpretadas no fuso escolhido. Os dados passam a valer no evento após aprovação e publicação.</p>
+          <label className="field">Data do casamento<input type="date" value={schedule.date}
+            onChange={event => editSchedule({ date: event.target.value })} /></label>
+          <label className="field">Horário do casamento<input type="time" value={schedule.time}
+            onChange={event => editSchedule({ time: event.target.value })} /></label>
+          <Field label="Fuso horário do casamento (IANA)" value={schedule.timeZone} max={100}
+            set={timeZone => editSchedule({ timeZone })} />
         </section>
         <section className="editorial-fields"><h3>Local e endereço</h3>
-          <p>{state.detailsEnabled ? 'A publicação dos detalhes exige local, endereço, data e fuso válidos.'
-            : 'Data, local e mapa aguardam aprovação da DEC-010. Você pode guardar o endereço no rascunho e publicar os avisos.'}</p>
+          <p>{state.detailsEnabled ? 'Para divulgar o local, preencha o nome e o endereço. Você também pode publicar apenas a data e a hora.'
+            : 'Data, horário, fuso, local e mapa podem ser guardados no rascunho. Sua publicação depende da aprovação da DEC-010.'}</p>
           <Field label="Nome do local" value={value.venue} max={limits.short} set={venue => update({ ...value, venue })} />
           <Field label="Endereço completo" value={value.address} max={limits.address} set={address => update({ ...value, address })} />
         </section>
@@ -201,6 +223,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   const [draft, edit] = useState(state.draft ?? defaultContent[section])
   const [baseRevision, setBaseRevision] = useState(state.revision)
   const [preview, show] = useState<ContentPreview>()
+  const [scheduleError, setScheduleError] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewTrigger, setPreviewTrigger] = useState<HTMLElement | null>(null)
   if (!dirty && baseRevision !== state.revision) {
@@ -212,7 +235,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   const hero = section === 'home' ? (draft as HomeContent).hero : undefined
   const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
   const eventDraft = section === 'event' ? draft as EventContent : undefined
-  const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.venue || eventDraft.address || eventDraft.map))
+  const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
     if (dirty || !preview || preview.revision !== state.revision) return
     const visibility = selected ? 'O site exibirá a revisão aprovada deste evento.'
@@ -230,8 +253,15 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       async () => { await ops.run(async () => { await request(remove ? path : path + '/unpublish', remove ? 'DELETE' : 'POST', { revision: state.revision }) },
         remove ? 'Conteúdo retirado.' : 'Seção despublicada.') })
   }
-  function update(next: ContentDraft) { edit(next); mark(true); show(undefined); setPreviewOpen(false) }
+  function update(next: ContentDraft) { edit(next); mark(true); show(undefined); setPreviewOpen(false); setScheduleError('') }
   function save() {
+    if (eventDraft?.schedule) {
+      const { date, time, timeZone } = eventDraft.schedule
+      try { civilTimeInstant(date, time, timeZone) } catch (error) {
+        setScheduleError(error instanceof Error ? error.message : 'Confira a data, o horário e o fuso do casamento.')
+        return
+      }
+    }
     void ops.run(async () => { await request(path, 'PATCH', { revision: baseRevision, draft }); mark(false) }, 'Rascunho salvo.')
   }
   const published = state.publishedRevision === null ? 'Sem versão pública' : `Versão publicada ${state.publishedRevision}`
@@ -318,6 +348,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       <header className="editorial-surface-head"><h3 id="editorial-draft-title">Rascunho</h3>{status}</header>
       <fieldset className="editorial-editor-fields" aria-labelledby="editorial-draft-title" disabled={ops.pending}>
         <Fields section={section} state={state} draft={draft} update={update} />
+        {scheduleError && <p role="alert">{scheduleError}</p>}
       </fieldset>
       <div className="editorial-buttons editorial-editor-footer">
         {unpublish}{discardButton}<button type="submit" className="primary" disabled={!dirty || ops.pending}>Salvar rascunho</button>
@@ -416,8 +447,7 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
               event.preventDefault()
               if (ops.pending || item === section) return
               changeEditor(() => { window.history.replaceState(null, '', href); setSection(item) })
-            }}>{item === 'playlist' && <span aria-hidden="true">♫ </span>}
-            {item === 'dress-code' && <span aria-hidden="true">◈ </span>}{sectionNames[item]}</a>
+            }}><span aria-hidden="true">{sectionIcons[item]} </span>{sectionNames[item]}</a>
         })}
       </nav>
       <QueryFeedback {...state} />

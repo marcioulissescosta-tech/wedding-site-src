@@ -87,7 +87,7 @@ export function EventInformation({ content }: { content?: EventPublic }) {
       <div><dt>Data e horário</dt><dd>{details ? <time dateTime={new Date(details.eventAt).toISOString()}>
         {eventDate(details.eventAt, details.timeZone)} ({details.timeZone})
       </time> : 'A definir'}</dd></div>
-      <div><dt>Local</dt><dd>{details ? <>{details.venue}<br />{details.address}</> : 'A definir'}</dd></div>
+      <div><dt>Local</dt><dd>{details?.venue && details.address ? <>{details.venue}<br />{details.address}</> : 'A definir'}</dd></div>
     </dl>
     {details?.mapUrl ? <a className="text-link" href={details.mapUrl} target="_blank" rel="noopener noreferrer">Abrir endereço no mapa (link externo)</a>
       : <p>O mapa ficará disponível após a aprovação do endereço.</p>}

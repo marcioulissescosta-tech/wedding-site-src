@@ -148,6 +148,27 @@ test('keeps the event cards and their catalog requests behind the invitation gat
   }
 })
 
+test('renders the approved wedding time in the event time zone while the location is pending', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'Asia/Tokyo' })
+  try {
+    const page = await context.newPage()
+    await openFixture(page)
+    await page.route('**' + INVITED_CONTENT_API, route => route.fulfill({ json: {
+      event: { notice: '', instructions: '', details: {
+        eventAt: Date.parse('2037-07-04T22:45:00Z'), timeZone: 'America/New_York', venue: '', address: '', mapUrl: null,
+      } },
+    } }))
+    await page.goto('/evento')
+    const date = page.locator('main time')
+    await expect(date).toHaveAttribute('datetime', '2037-07-04T22:45:00.000Z')
+    await expect(date).toContainText('4 de julho de 2037')
+    await expect(date).toContainText('18:45')
+    await expect(page.locator('main')).toContainText('America/New_York')
+    await expect(page.getByText('Local da celebração', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Abrir endereço no mapa/ })).toHaveCount(0)
+  } finally { await context.close() }
+})
+
 test('loads only the opened event catalog, then clears and rechecks it on reopen', async ({ page, hasTouch }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await openFixture(page)

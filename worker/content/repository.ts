@@ -17,10 +17,10 @@ export class ContentRepository {
 
   async reject(action: Action, scope: Scope) { await this.audit(action, scope, 'REJECTED').first() }
 
-  private async write(action: Action, scope: Scope, mutation: GiftStatement) {
+  private async write(action: Action, scope: Scope, mutation: GiftStatement, related?: GiftStatement) {
     try {
-      const [, audit] = await this.db.batch<{ result: string }>([mutation, this.audit(action, scope)])
-      return audit.results[0]?.result === 'SUCCESS'
+      const results = await this.db.batch<{ result: string }>([mutation, ...(related ? [related] : []), this.audit(action, scope)])
+      return results.at(-1)?.results[0]?.result === 'SUCCESS'
     } catch (error) {
       await this.audit(action, scope, 'FAILED').first().catch(() => undefined)
       throw error
@@ -62,7 +62,13 @@ export class ContentRepository {
   }
 
   publish(event: string, section: ContentSection, revision: number,
-    facts?: { fingerprint: string; eventAt: number; timeZone: string }, editorialSnapshot?: ContentDraft) {
+    facts?: { fingerprint: string; eventAt: number; timeZone: string; updateSchedule?: boolean }, editorialSnapshot?: ContentDraft) {
+    // The event update runs only after a successful, version-checked publication in the same transaction.
+    const updateSchedule = facts?.updateSchedule === true
+    const updateEvent = updateSchedule ? this.bind(`UPDATE events
+      SET event_at = ?2, time_zone = ?3,
+        admin_version = admin_version + CASE WHEN event_at IS NOT ?2 OR time_zone <> ?3 THEN 1 ELSE 0 END
+      WHERE id = ?1 AND changes() = 1`, event, facts.eventAt, facts.timeZone) : undefined
     return this.write('PUBLISH', { event, section, revision }, this.bind(`UPDATE site_content
       SET public_json = coalesce(?9, draft_json), approved_by = ?5, approved_at = ?1, public_revision = version,
         event_fingerprint = ?6, updated_at = ?1, version = version + 1
@@ -71,9 +77,11 @@ export class ContentRepository {
           SELECT 1 FROM site_home_media m WHERE m.id=json_extract(draft_json,'$.hero.id') AND m.event_id=?2 AND m.state='READY'
             AND json_type(draft_json,'$.hero.approvedForPublicUse')='true' AND length(trim(json_extract(draft_json,'$.hero.alt')))>0))
         AND EXISTS (SELECT 1 FROM events e WHERE e.id = ?2 AND ${activeEvent}
-          AND (?6 IS NULL OR (e.event_at = ?7 AND e.time_zone = ?8)))`,
+          AND (?6 IS NULL OR (?10 = 0 AND e.event_at = ?7 AND e.time_zone = ?8)
+            OR (?10 = 1 AND e.rsvp_deadline_at <= ?7 AND (e.shutdown_at IS NULL OR e.shutdown_at >= ?7)
+              AND (e.purge_deadline_at IS NULL OR e.purge_deadline_at >= ?7))))`,
     this.now, event, section, revision, this.actor, facts?.fingerprint ?? null, facts?.eventAt ?? null, facts?.timeZone ?? null,
-    editorialSnapshot ? JSON.stringify(editorialSnapshot) : null))
+    editorialSnapshot ? JSON.stringify(editorialSnapshot) : null, Number(updateSchedule)), updateEvent)
   }
 
   withdraw(event: string, section: ContentSection, revision: number, remove: boolean) {

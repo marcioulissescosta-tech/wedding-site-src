@@ -1,6 +1,7 @@
 import { contentLimits, eventDate, type ContentBySection, type ContentSection, type EventContent, type EventDetails } from '../../shared/siteContent'
 import { exactFields } from '../public/rsvp/validation'
 import { isOpaqueId } from '../../shared/rsvp'
+import { civilTimeInstant } from '../../shared/eventTime'
 
 function object(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
@@ -82,9 +83,17 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     const instructions = text(fields.instructions, contentLimits.body, true)
     const venue = text(fields.venue, contentLimits.short)
     const address = text(fields.address, contentLimits.address)
-    if (exactFields(fields, ['notice','instructions','venue','address','map']) && notice !== undefined && instructions !== undefined
-      && venue !== undefined && address !== undefined && typeof fields.map === 'boolean')
-      return { notice, instructions, venue, address, map: fields.map }
+    const hasSchedule = Object.hasOwn(fields, 'schedule')
+    if (!exactFields(fields, ['notice','instructions','venue','address','map', ...(hasSchedule ? ['schedule'] : [])])
+      || notice === undefined || instructions === undefined || venue === undefined || address === undefined || typeof fields.map !== 'boolean') return
+    const event: EventContent = { notice, instructions, venue, address, map: fields.map }
+    if (!hasSchedule) return event
+    const schedule = object(fields.schedule)
+    if (!schedule || !exactFields(schedule, ['date', 'time', 'timeZone']) || typeof schedule.date !== 'string'
+      || typeof schedule.time !== 'string' || typeof schedule.timeZone !== 'string' || schedule.timeZone.length > 100) return
+    const { date, time, timeZone } = schedule
+    try { civilTimeInstant(date, time, timeZone) } catch { return }
+    return { ...event, schedule: { date, time, timeZone } }
   },
   lodging(fields) {
     const items = list(fields.items, contentLimits.lodging, row => {
@@ -147,7 +156,9 @@ export function readStored<K extends ContentSection>(section: K, value: string |
 }
 
 export function eventDetails(content: EventContent, eventAt: number | null, timeZone: string): EventDetails | undefined {
-  if (!content.venue || !content.address || eventAt === null || !Number.isSafeInteger(eventAt)
+  const completeLocation = Boolean(content.venue && content.address)
+  const scheduleOnly = Boolean(content.schedule && !content.venue && !content.address && !content.map)
+  if ((!completeLocation && !scheduleOnly) || eventAt === null || !Number.isSafeInteger(eventAt)
     || !/^(?:[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)+|UTC)$/.test(timeZone)) return
   try { eventDate(eventAt, timeZone) } catch { return }
   const map = new URL('https://www.google.com/maps/search/')

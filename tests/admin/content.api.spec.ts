@@ -371,3 +371,62 @@ test('gates event facts and map on DEC-010, valid operational data and review of
     expect((await publish(route, 4)).status).toBe(204)
   } finally { await local.dispose() }
 })
+
+test('persists the approved schedule atomically and exposes its event time zone only to invited guests', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const deadline = Date.parse('2037-01-01T00:00:00Z')
+    const group = await seedGroup(db, 'Casamento fictício com fuso', { deadline })
+    const event = group.eventId
+    const route = path(event, 'event')
+    const schedule = { date: '2037-07-04', time: '18:45', timeZone: 'America/New_York' }
+    const firstInstant = Date.parse('2037-07-04T22:45:00Z')
+    const env = { SITE_EVENT_DETAILS_APPROVED: event }
+    const approvedRequest = (action: string, revision: number, method = 'GET') => {
+      const url = new URL('/api/admin' + route + action, runtime().origin)
+      if (method === 'GET') url.searchParams.set('revision', String(revision))
+      return adminContent(new Request(url, method === 'GET' ? {} : { method,
+        headers: { Origin: url.origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision, approve: true }) }), url, db, env, 'a'.repeat(64))
+    }
+    const canonical = () => db.prepare('SELECT event_at AS eventAt, time_zone AS timeZone, rsvp_deadline_at AS deadline FROM events WHERE id = ?')
+      .bind(event).first()
+    const origin = 'https://site.example.invalid'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, ASSETS: { fetch }, ...env })
+    const headers = await sessionHeaders(group.token, origin, dispatch)
+    const read = async () => (await (await dispatch(new Request(origin + INVITED_CONTENT_API, { headers }))).json() as SiteContent).event
+
+    expect((await select(event)).status).toBe(204)
+    const before = await canonical()
+    for (const invalid of [
+      { ...schedule, timeZone: 'Zona/Inexistente' },
+      { ...schedule, date: '2037-03-08', time: '02:30' },
+      { ...schedule, date: '2037-11-01', time: '01:30' },
+    ]) expect((await save(route, 0, { ...notice, schedule: invalid })).status).toBe(400)
+    expect((await save(route, 0, { ...notice, schedule })).status).toBe(204)
+    expect(await canonical()).toEqual(before)
+    expect(await read()).toBeUndefined()
+    expect((await publish(route, 1)).status).toBe(409)
+    expect((await (await approvedRequest('/preview', 1)).json()).eventPreview.details).toMatchObject({ eventAt: firstInstant, timeZone: schedule.timeZone })
+
+    const publishResults = await Promise.all([approvedRequest('/publish', 1, 'POST'), approvedRequest('/publish', 1, 'POST')])
+    expect(publishResults.map(response => response.status).sort()).toEqual([204, 409])
+    expect(await canonical()).toEqual({ eventAt: firstInstant, timeZone: schedule.timeZone, deadline })
+    expect((await read())?.details).toMatchObject({ eventAt: firstInstant, timeZone: schedule.timeZone, venue: '', mapUrl: null })
+    expect(eventDate(firstInstant, schedule.timeZone)).toContain('18:45')
+    expect((await dispatch(new Request(origin + INVITED_CONTENT_API))).status).toBe(404)
+
+    expect((await save(route, 2, { ...notice, schedule: { ...schedule, date: '2036-12-31' } })).status).toBe(204)
+    expect((await approvedRequest('/publish', 3, 'POST')).status).toBe(409)
+    expect((await read())?.details?.eventAt).toBe(firstInstant)
+    expect((await save(route, 3, { ...notice, schedule: { ...schedule, timeZone: 'Europe/Lisbon' } })).status).toBe(204)
+    expect((await read())?.details?.timeZone).toBe(schedule.timeZone)
+    expect((await approvedRequest('/publish', 4, 'POST')).status).toBe(204)
+    const updated = { eventAt: Date.parse('2037-07-04T17:45:00Z'), timeZone: 'Europe/Lisbon' }
+    expect(await canonical()).toEqual({ ...updated, deadline })
+    expect((await read())?.details).toMatchObject(updated)
+    expect(eventDate(updated.eventAt, updated.timeZone)).toContain('18:45')
+  } finally { await local.dispose() }
+})

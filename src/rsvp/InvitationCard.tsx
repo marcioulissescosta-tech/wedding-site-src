@@ -25,12 +25,12 @@ export function InvitationCard({ view, leave, details }: { view: InvitationView;
         <p className="invitation-formal">Têm a alegria de convidar você e sua família para celebrar um momento muito especial.</p>
         <p className="invitation-dedication">Convite especialmente para</p>
         <h2 id="invitation-family">{view.groupName}</h2>
-        {details && <div className="invitation-ceremony" role="group" aria-label="Data e local da celebração">
+        {details && <div className="invitation-ceremony" role="group" aria-label={details.venue ? 'Data e local da celebração' : 'Data e horário da celebração'}>
           <time dateTime={new Date(details.eventAt).toISOString()}>
             <span>{new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: details.timeZone }).format(details.eventAt)}</span>
           </time>
-          <p>às {new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: details.timeZone }).format(details.eventAt)}<br />
-            {details.venue}<br />{details.address}</p>
+          <p>às {new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: details.timeZone }).format(details.eventAt)}
+            {details.venue && <><br />{details.venue}<br />{details.address}</>}</p>
         </div>}
         <div className="invitation-rule" aria-hidden="true" />
         <p className="invitation-formal">Esperamos vocês para compartilhar esse dia inesquecível.</p>
