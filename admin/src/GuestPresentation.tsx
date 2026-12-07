@@ -12,9 +12,10 @@ export function GuestDrawer({ title, close, children, returnFocus, busy, footer,
   </Dialog>
 }
 
-export function GuestMetrics({ stats }: { stats: [string, number][] }) {
-  return <dl className="guest-metrics">{stats.map(([label, value]) => <div key={label}>
-    <dt>{label}</dt><dd>{value}</dd>
+export function GuestMetrics({ stats }: { stats: [label: string, value: number, detail?: string][] }) {
+  return <dl className="guest-metrics">{stats.map(([label, value, detail]) => <div key={label}>
+    <dt>{label}</dt><dd className="guest-metric-value">{value}</dd>
+    {detail && <dd className="guest-metric-detail">{detail}</dd>}
   </div>)}</dl>
 }
 

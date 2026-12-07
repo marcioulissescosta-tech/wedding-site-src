@@ -95,12 +95,6 @@ a { color: var(--accent); }
 }
 
 .panel { padding: clamp(.9rem, 3vw, 1.6rem); border: 1px solid var(--line); background: var(--paper); border-radius: .45rem; margin-block: 1rem; }
-.rsvp-summary .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; margin: 0; }
-.rsvp-summary .metrics > div { min-width: 0; background: #fff; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; }
-.rsvp-summary .metrics > .summary-confirmed { background: #eef0e6; border-color: var(--accent); }
-.rsvp-summary dt { font-weight: 650; }
-.rsvp-summary dd { margin: .25rem 0 0; font-weight: 700; font-size: 1.7rem; font-variant-numeric: tabular-nums; }
-.rsvp-summary dd small { display: block; font-size: .82rem; font-weight: 400; }
 .cards li { background: #eef0e6; padding: .85rem; border-radius: .35rem; min-width: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .6rem; padding: 0; list-style: none; }
 .cards h3 { margin-block-start: 0; }

@@ -216,7 +216,7 @@ test('navigates to Access logout by keyboard or touch and denies the return afte
     authorized = true
     await page.setViewportSize({ width, height: 844 })
     await page.goto(origin + '/resumo')
-    await expect(page.getByRole('region', { name: 'Resumo RSVP' }).locator('dd')).toHaveCount(5)
+    await expect(page.getByRole('region', { name: 'Resumo RSVP' }).locator('.guest-metric-value')).toHaveCount(5)
     await page.evaluate(() => window.addEventListener('pagehide', () => {
       const shell = document.querySelector<HTMLElement>('.admin-shell')
       sessionStorage.setItem('private-shell-hidden', String(!shell || shell.hidden && getComputedStyle(shell).display === 'none'))
@@ -259,7 +259,14 @@ test('renders empty totals, loading and a summary failure without stale values',
   await expect(summary.getByRole('status')).toHaveText('Carregando…')
   release()
   await expect(summary.locator('dl dt')).toHaveText(['Convidados', 'Acompanhantes', 'A confirmar', 'Rejeitados', 'Confirmados'])
-  await expect(summary.locator('dl dd')).toHaveText(['0', '0', '00 vagas de acompanhante a preencher', '0', '0Nominais 0 · Acompanhantes 0'])
+  await expect(summary.locator('.guest-metric-value')).toHaveText(['0', '0', '0', '0', '0'])
+  await expect(summary.locator('.guest-metric-detail')).toHaveText(['0 vagas de acompanhante a preencher', 'Nominais 0 · Acompanhantes 0'])
+  const metrics = summary.locator('.guest-metrics')
+  for (const [width, columns] of [[320, 2], [390, 2], [768, 3], [1440, 5]]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => metrics.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(columns)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
   await page.route(origin + ADMIN_API + '/summary', route => route.fulfill({ status: 503, json: {} }))
   await page.reload()
   await expect(summary.getByRole('alert')).toBeVisible()

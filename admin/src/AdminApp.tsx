@@ -10,6 +10,7 @@ import { MessagesAdmin } from './MessagesAdmin'
 import { GalleryAdmin } from './GalleryAdmin'
 import { SiteContentAdmin } from './SiteContentAdmin'
 import { GuestsPage } from './GuestsPage'
+import { GuestMetrics } from './GuestPresentation'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: IssuedInvitation }
@@ -39,19 +40,26 @@ function SummaryPage() {
   const [revision, retry] = useState(0)
   const summary = useQuery<AdminSummary>('/summary', revision)
   const totals = summary.data
-  return <section className="panel rsvp-summary" id="resumo" aria-labelledby="summary-title">
-    <h2 id="summary-title">Resumo RSVP</h2>
-    <QueryFeedback {...(summary.refreshing ? {} : summary)} />
-    {summary.error && <button type="button" onClick={() => retry(current => current + 1)} disabled={summary.refreshing}>Tentar novamente</button>}
+  return <section className="guests-workspace rsvp-summary" id="resumo" aria-labelledby="summary-title">
+    <header className="guest-context">
+      <h2 id="summary-title">Resumo RSVP</h2>
+    </header>
+    {!totals && <div className="guest-surface">
+      <div className="guest-surface-head">
+        <QueryFeedback {...(summary.refreshing ? {} : summary)} />
+        {summary.error && !summary.refreshing &&
+          <button type="button" onClick={() => retry(current => current + 1)}>Tentar novamente</button>}
+      </div>
+    </div>}
     {totals && <>
-      {totals.nominal === 0 && totals.additionalSlots === 0 && <p>Ainda não há convidados ou vagas para acompanhar.</p>}
-      <dl className="metrics">
-        <div><dt>Convidados</dt><dd>{totals.nominal}</dd></div>
-        <div><dt>Acompanhantes</dt><dd>{totals.additionalSlots}</dd></div>
-        <div><dt>A confirmar</dt><dd>{totals.pendingNominal}<small>{totals.availableAdditionalSlots} vagas de acompanhante a preencher</small></dd></div>
-        <div><dt>Rejeitados</dt><dd>{totals.declined}</dd></div>
-        <div className="summary-confirmed"><dt>Confirmados</dt><dd>{totals.confirmed}<small>Nominais {totals.confirmedNominal} · Acompanhantes {totals.confirmedAdditional}</small></dd></div>
-      </dl>
+      {totals.nominal === 0 && totals.additionalSlots === 0 && <p className="guest-muted">Ainda não há convidados ou vagas para acompanhar.</p>}
+      <GuestMetrics stats={[
+        ['Convidados', totals.nominal],
+        ['Acompanhantes', totals.additionalSlots],
+        ['A confirmar', totals.pendingNominal, `${totals.availableAdditionalSlots} vagas de acompanhante a preencher`],
+        ['Rejeitados', totals.declined],
+        ['Confirmados', totals.confirmed, `Nominais ${totals.confirmedNominal} · Acompanhantes ${totals.confirmedAdditional}`],
+      ]} />
     </>}
   </section>
 }

@@ -36,9 +36,20 @@
 .guest-pill[data-state=PENDING] { background: #fff1d2; color: #825b19; }
 .guest-pill:is([data-state=EXPIRED], [data-state=REVOKED], [data-state=DECLINED], [data-state=FINALIZED]) { background: #e9eef1; color: #506474; }
 .guest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin: 18px 0; }
-.guest-metrics div { background: #fff; border: 1px solid var(--guest-line); border-radius: 11px; padding: 16px; display: flex; flex-direction: column-reverse; }
-.guest-metrics dd { margin: 0; font-size: 26px; font-weight: 700; }
+.guest-metrics div { background: #fff; border: 1px solid var(--guest-line); border-radius: 11px; padding: 16px; display: flex; flex-direction: column; }
+.guest-metric-value { order: -1; margin: 0; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.guest-metric-detail { margin: .3rem 0 0; font-size: 12px; color: var(--guest-muted); overflow-wrap: anywhere; }
 .guest-metrics dt { font-size: 13px; color: var(--guest-muted); }
+.rsvp-summary { container-type: inline-size; }
+.rsvp-summary .guest-context h2 { margin: 0; font: 700 19px/1.45 system-ui, sans-serif; }
+.rsvp-summary .guest-surface-head { border-bottom: 0; }
+.rsvp-summary .guest-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 800px) {
+  .rsvp-summary .guest-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  .rsvp-summary .guest-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .guest-surface { background: #fff; border: 1px solid var(--guest-line); border-radius: 12px; overflow: hidden; margin: 16px 0; }
 .guests-workspace .guest-surface { container: guest-list / inline-size; }
 .guest-surface-head { display: block; padding: 19px 20px; border-bottom: 1px solid var(--guest-line); }
@@ -98,7 +109,7 @@
 @media (max-width: 540px) {
   .guest-metrics { gap: 7px; }
   .guest-metrics div { padding: 12px; }
-  .guest-metrics dd { font-size: 23px; }
+  .guest-metric-value { font-size: 23px; }
   .guest-title-actions button { width: 100%; }
   .guest-status-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 15px; scroll-snap-type: x proximity; }
   .guest-status-filters button { flex: none; scroll-snap-align: start; }
