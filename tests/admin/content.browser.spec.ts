@@ -34,6 +34,8 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   await expect(preview.locator('summary')).toHaveText(['Pergunta sintética número 2?', 'Pergunta sintética número 1?'])
   await activate(publish)
   const modal = page.getByRole('dialog')
+  await expect(modal.getByRole('button', { name: 'Cancelar' })).toHaveCSS('background-color', 'rgb(233, 242, 250)')
+  await expect(modal.getByRole('button', { name: 'Confirmar' })).toHaveCSS('background-color', 'rgb(23, 77, 121)')
   await activate(modal.getByRole('button', { name: 'Cancelar' }))
   await expect(panel.getByText('Sem versão pública')).toBeVisible()
   await activate(publish)
@@ -249,6 +251,8 @@ test('uses one horizontal menu for all editor sections and restores the current 
     await page.keyboard.press('Enter')
     await expect(link).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: section === 'home' ? 'Capa da página inicial' : sectionNames[section], exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Salvar rascunho', exact: true })).toHaveCSS('background-color', 'rgb(23, 77, 121)')
+    await expect(page.getByRole('button', { name: 'Descartar alterações', exact: true })).toHaveCSS('background-color', 'rgb(233, 242, 250)')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   }
   await page.reload()

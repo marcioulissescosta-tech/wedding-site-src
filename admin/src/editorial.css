@@ -1,8 +1,12 @@
-#conteudo-admin, .editorial-catalog, .editorial-drawer, .editorial-preview-dialog {
+.editorial-area, .editorial-drawer, .editorial-preview-dialog, .frame:has(.editorial-area) > dialog {
   --ed-ink: #14253b;
   --ed-muted: #5d6d7d;
   --ed-line: #dbe3e9;
   --ed-blue: #174d79;
+  --ed-blue-light: #e9f2fa;
+  --ed-blue-border: #c5d9eb;
+  --ed-blue-hover: #123d61;
+  --ed-blue-light-hover: #dbeaf6;
   color: var(--ed-ink);
 }
 .frame:has(.editorial-area) > dialog {
@@ -12,8 +16,6 @@
 .frame:has(.editorial-area) > dialog::backdrop { background: #0b243a91; }
 .frame:has(.editorial-area) > dialog h2 { font: normal 27px Georgia, serif; margin: 0 0 10px; }
 .frame:has(.editorial-area) > dialog .actions { justify-content: end; margin: 21px 0 0; }
-.frame:has(.editorial-area) > dialog button { border-color: #dbe3e9; border-radius: 8px; background: #fff; color: #14253b; }
-.frame:has(.editorial-area) > dialog button.primary { border-color: #174d79; background: #174d79; color: #fff; }
 .frame:has(.editorial-area) > .feedback { position: static; }
 .editorial-catalog { container: editorial-catalog / inline-size; }
 .editorial-groups > summary { padding-inline: 20px; border-bottom: 1px solid var(--ed-line); }
@@ -67,11 +69,30 @@
 .editorial-list-footer { padding: 14px 19px; }
 .editorial-footer { justify-content: end; margin: 18px 0; }
 .editorial-secondary-actions { display: flex; justify-content: end; }
-.editorial-catalog button, .editorial-editor button, .editorial-drawer button, .editorial-preview-dialog button {
-  border: 1px solid var(--ed-line); border-radius: 8px; background: #fff; color: var(--ed-ink); padding: 9px 14px; font-weight: 600;
+:is(.editorial-area, .editorial-drawer, .editorial-preview-dialog, :where(.frame:has(.editorial-area)) > dialog) button,
+.editorial-area input[type="file"]::file-selector-button {
+  border: 1px solid var(--ed-blue-border);
+  border-radius: 8px;
+  background: var(--ed-blue-light);
+  color: var(--ed-blue);
+  padding: 9px 14px;
+  font-weight: 600;
 }
-.editorial-catalog :is(.primary, button[aria-pressed=true]), .editorial-editor .primary, .editorial-drawer .primary { background: var(--ed-blue); color: #fff; border-color: var(--ed-blue); }
-:is(.editorial-catalog, .editorial-editor) .editorial-danger { color: #ad3440; border-color: #ebc1c6; }
+:is(.editorial-area, .editorial-drawer, .editorial-preview-dialog, :where(.frame:has(.editorial-area)) > dialog) button:enabled:hover,
+.editorial-area input[type="file"]:enabled::file-selector-button:hover {
+  background: var(--ed-blue-light-hover);
+}
+:is(.editorial-area, .editorial-drawer, .editorial-preview-dialog, :where(.frame:has(.editorial-area)) > dialog) button:is(.primary, [aria-pressed=true]) {
+  background: var(--ed-blue);
+  color: #fff;
+  border-color: var(--ed-blue);
+}
+:is(.editorial-area, .editorial-drawer, .editorial-preview-dialog, :where(.frame:has(.editorial-area)) > dialog) button:is(.primary, [aria-pressed=true]):enabled:hover {
+  background: var(--ed-blue-hover);
+  border-color: var(--ed-blue-hover);
+}
+.editorial-area button.editorial-danger { background: #fff; color: #ad3440; border-color: #ebc1c6; }
+.editorial-area button.editorial-danger:enabled:hover { background: #fdf0f1; }
 .editorial-catalog .editorial-small { padding: 5px 9px; font-size: 13px; min-height: 36px; }
 .editorial-area > .field select, .editorial-catalog :is(input, select),
 :is(.editorial-editor, .editorial-drawer) :is(input, select, textarea) { border-color: #b4c2cb; border-radius: 8px; padding: 10px 12px; }
@@ -109,12 +130,6 @@
 .editorial-editor .editorial-secondary-actions { margin-top: 12px; }
 .editorial-document-preview { margin-top: 16px; }
 .editorial-document-preview-body { padding: clamp(12px, 2vw, 22px); }
-.editorial-site-selection button {
-  border: 1px solid var(--ed-line); border-radius: 8px; background: #fff; color: var(--ed-ink);
-  padding: 9px 14px; font-weight: 600;
-}
-.editorial-site-selection button.primary { background: var(--ed-blue); border-color: var(--ed-blue); color: #fff; }
-.editorial-site-selection button.primary:not(:disabled):hover { background: #123d61; }
 .editorial-rows { list-style: none; padding: 0; margin: .6rem 0; display: grid; gap: .5rem; }
 .editorial-rows > li, .editorial-fields { padding: .85rem; min-width: 0; border: 1px solid var(--ed-line); border-radius: .5rem; }
 .editorial-row-header strong { flex: 1 1 12rem; }
