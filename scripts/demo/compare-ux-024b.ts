@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect } from '@playwright/test'
-import { ADMIN_CONTENT_API, HOME_MEDIA_API, type ContentState, type DressCodeContent, type HomeContent, type PlaylistContent } from '../../shared/siteContent.ts'
+import { ADMIN_CONTENT_API, HOME_MEDIA_API, sectionNames, type ContentSection, type ContentState, type DressCodeContent, type HomeContent, type PlaylistContent } from '../../shared/siteContent.ts'
 import { MAIN_EVENT } from './constants.ts'
 import { abstractImage } from './image.ts'
 import { bindLocal, closeServer, demoContext, launchDemoBrowser, prepareDemo, runDemoWorkers } from './runtime.ts'
@@ -126,7 +126,8 @@ try {
     if (!response.ok) throw new Error('Falha ao consultar a revisão da fixture.')
     return response.json() as Promise<ContentState>
   }, contentPath + '/' + section)
-  const sectionPicker = app.getByLabel('Seção do site')
+  const selectSection = (section: ContentSection) => app.getByRole('navigation', { name: 'Seções do site' })
+    .getByRole('link', { name: sectionNames[section], exact: true }).click()
   const editor = app.locator('.editorial-drawer')
   const confirmation = app.locator('dialog[open]').last()
   const preview = app.getByRole('button', { name: 'Pré-visualizar rascunho' })
@@ -138,9 +139,9 @@ try {
   await capture('home-capa', ['main', stage === 'antes' ? '#conteudo-admin' : '.editorial-home'])
   await reference.goto(origin + '/catalog')
   await reference.evaluate(fixture => window.dispatchEvent(new CustomEvent('editorial-fixture', { detail: fixture })), fixture)
-  for (const [kind, key] of [['playlist', 'playlist'], ['dress-code', 'dress']]) {
+  for (const [kind, key] of [['playlist', 'playlist'], ['dress-code', 'dress']] as const) {
     await reference.locator(`[data-kind=${key}]`).click()
-    await sectionPicker.selectOption(kind)
+    await selectSection(kind)
     await expect(app.getByRole('button', { name: 'Pré-visualizar rascunho' })).toBeEnabled()
     const surface = stage === 'antes' ? '#conteudo-admin' : '.editorial-catalog'
     await expect(app.locator(surface)).toBeVisible()
@@ -195,7 +196,7 @@ try {
     await capture('dress-code-vazio', ['.content', '.editorial-catalog'])
   }
   if (audit) {
-    await sectionPicker.selectOption('playlist')
+    await selectSection('playlist')
     const edit = app.locator('.editorial-catalog tbody').getByRole('button', { name: 'Editar', exact: true }).first()
     for (let attempt = 0; attempt < 3; attempt++) {
       await edit.click()
@@ -243,7 +244,7 @@ try {
     await functional('conflito-de-revisao', '#painel')
     await app.getByRole('button', { name: 'Descartar alterações', exact: true }).click()
     await confirmation.getByRole('button', { name: 'Confirmar', exact: true }).click()
-    await sectionPicker.selectOption('home')
+    await selectSection('home')
 
     const homeBefore = await readState('home')
     const mediaId = (homeBefore.draft as HomeContent).hero!.id
@@ -278,7 +279,7 @@ try {
     expect((await publicPage.request.get(publicMedia)).status()).toBe(404)
     await publicPage.close()
     await app.route('**' + contentPath + '/playlist', route => route.fulfill({ status: 503, json: {} }))
-    await sectionPicker.selectOption('playlist')
+    await selectSection('playlist')
     await expect(app.getByRole('alert').first()).toBeVisible()
     await functional('erro-carregamento', '#painel')
 

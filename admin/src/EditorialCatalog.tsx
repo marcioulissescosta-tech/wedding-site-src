@@ -15,9 +15,9 @@ function move<T>(rows: T[], index: number, delta: number) {
   return next
 }
 
-export function EditorialCatalog({ section, groups, update, dirty, pending, confirm, choose, status, topActions, bottomActions }: {
+export function EditorialCatalog({ section, groups, update, dirty, pending, confirm, status, topActions, bottomActions }: {
   section: EventExtraSection; groups: CatalogGroup[]; update: (groups: CatalogGroup[]) => void
-  dirty: boolean; pending: boolean; confirm: Confirm; choose: (section: EventExtraSection) => void
+  dirty: boolean; pending: boolean; confirm: Confirm
   status: ReactNode; topActions: ReactNode; bottomActions: ReactNode
 }) {
   const [filter, setFilter] = useState('')
@@ -65,10 +65,6 @@ export function EditorialCatalog({ section, groups, update, dirty, pending, conf
       <div className="editorial-buttons">{topActions}</div>
     </div>
     <div className="editorial-context">{status}</div>
-    <div className="editorial-tabs" role="group" aria-label="Áreas editoriais">
-      <button type="button" disabled={pending} aria-pressed={playlist} onClick={() => choose('playlist')}><span aria-hidden="true">♫ </span>Playlist</button>
-      <button type="button" disabled={pending} aria-pressed={!playlist} onClick={() => choose('dress-code')}><span aria-hidden="true">◈ </span>Dress-code</button>
-    </div>
     <div className="editorial-stats">
       <div><strong>{groups.length}</strong><small>Seções</small></div>
       <div><strong>{all.length}</strong><small>{playlist ? 'Músicas' : 'Cores'}</small></div>

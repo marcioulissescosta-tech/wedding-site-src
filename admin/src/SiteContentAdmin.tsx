@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { EventOption, Page } from '../../shared/admin'
-import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultContent, eventDate, sectionNames, type ContentDraft, type ContentPreview,
+import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultContent, eventDate, isContentSection, sectionNames, type ContentDraft, type ContentPreview,
   type ContentSection, type ContentSelection, type ContentState, type FaqContent, type HomeContent,
   type LodgingContent, type StoryContent, type EventContent, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
 import { EventExtraContent } from '../../src/EventExtras'
@@ -174,7 +174,10 @@ function Preview({ section, preview }: { section: ContentSection; preview: Conte
     playlist: () => <EventExtraContent section="playlist" content={draft as PlaylistContent} />,
     'dress-code': () => <EventExtraContent section="dress-code" content={draft as DressCodeContent} />,
   }
-  return <section className="panel" aria-label="Prévia do rascunho"><h3>Prévia do rascunho · versão {preview.revision}</h3>{render[section]()}</section>
+  return <section className="editorial-surface editorial-document-preview" aria-label="Prévia do rascunho">
+    <header className="editorial-surface-head"><h3>Prévia do rascunho · versão {preview.revision}</h3></header>
+    <div className="editorial-document-preview-body">{render[section]()}</div>
+  </section>
 }
 
 function CatalogPreview({ section, preview, close, trigger }: {
@@ -191,9 +194,9 @@ function CatalogPreview({ section, preview, close, trigger }: {
   </Dialog>
 }
 
-function Editor({ path, section, state, ops, dirty, mark, discard, choose, context, selected }: {
+function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   path: string; section: ContentSection; state: ContentState; ops: Operations; dirty: boolean; mark: (value: boolean) => void
-  discard: () => void; choose: (section: ContentSection) => void; context?: ReactNode; selected: boolean
+  discard: () => void; selected: boolean
 }) {
   const [draft, edit] = useState(state.draft ?? defaultContent[section])
   const [baseRevision, setBaseRevision] = useState(state.revision)
@@ -244,11 +247,15 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
   const publishButton = <button className="primary"
     disabled={!preview || dirty || ops.pending || heroUnapproved} onClick={publish}>
     {editorialOnly ? 'Publicar avisos e instruções' : catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
-  const unpublish = <button className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
+  const unpublish = <button type="button" className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
     onClick={() => withdraw(false)}>{catalog ? 'Despublicar' : 'Despublicar seção'}</button>
   const remove = <button disabled={!state.draft || dirty || ops.pending} onClick={() => withdraw(true)}>Retirar conteúdo</button>
   const saveButton = <button type="button" className="primary" disabled={!dirty || ops.pending} onClick={save}>Salvar rascunho</button>
   const discardButton = <button type="button" disabled={!dirty || ops.pending} onClick={discard}>Descartar alterações</button>
+  const status = <div className="editorial-buttons">
+    <span className="editorial-chip" role="status" data-dirty={dirty}>{dirty ? 'Alterações não salvas · salve o rascunho' : draftLabel}</span>
+    <span className="editorial-chip" data-published={state.publishedRevision !== null}>{published}</span>
+  </div>
   if (section === 'playlist' || section === 'dress-code') {
     const playlist = section === 'playlist'
     const groups: CatalogGroup[] = playlist
@@ -257,15 +264,12 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
       : (draft as DressCodeContent).sections.map(group => ({ id: group.id, title: group.title, note: group.note,
         items: group.colors.map(color => ({ id: color.id, title: color.name, detail: color.note })) }))
     return <>
-      <EditorialCatalog section={section} groups={groups} dirty={dirty} pending={ops.pending} confirm={ops.confirm} choose={choose}
+      <EditorialCatalog section={section} groups={groups} dirty={dirty} pending={ops.pending} confirm={ops.confirm}
         update={next => update(playlist ? { sections: next.map(group => ({ id: group.id, title: group.title,
           tracks: group.items.map(item => ({ id: item.id, title: item.title, artist: item.detail })) })) }
           : { sections: next.map(group => ({ id: group.id, title: group.title, note: group.note ?? '',
             colors: group.items.map(item => ({ id: item.id, name: item.title, note: item.detail })) })) })}
-        status={<>{context}<div className="editorial-buttons">
-          <span className="editorial-chip" role="status" data-dirty={dirty}>{dirty ? 'Alterações não salvas · salve o rascunho' : draftLabel}</span>
-          <span className="editorial-chip" data-published={state.publishedRevision !== null}>{published}</span>
-        </div></>}
+        status={status}
         topActions={<>{previewButton}{publishButton}</>}
         bottomActions={<>{unpublish}{discardButton}{saveButton}</>} />
       <div className="editorial-secondary-actions">{remove}</div>
@@ -305,23 +309,23 @@ function Editor({ path, section, state, ops, dirty, mark, discard, choose, conte
       </div>
     </>
   }
-  return <>
-    <p>{state.publishedRevision === null ? 'Sem versão pública' : `Versão publicada ${state.publishedRevision} · ${dateLabel(state.publishedAt!)}`}</p>
-    {state.draft && <p>Rascunho disponível · revisão {state.revision}</p>}
-    {dirty && <p role="status">Há alterações ainda sem salvar.</p>}
-    <form onSubmit={event => {
-      event.preventDefault()
-      save()
-    }}><fieldset disabled={ops.pending}>
-      <legend>Rascunho de {sectionNames[section].toLowerCase()}</legend>
-      <Fields section={section} state={state} draft={draft} update={update} />
-      <button className="primary" disabled={!dirty}>Salvar rascunho</button>
-    </fieldset></form>
-    <div className="actions">
-      {previewButton}{publishButton}{unpublish}{remove}
-    </div>
+  return <div className="editorial-editor">
+    <header className="editorial-title">
+      <h2>{sectionNames[section]}</h2>
+      <div className="editorial-buttons">{previewButton}{publishButton}</div>
+    </header>
+    <form className="editorial-surface" onSubmit={event => { event.preventDefault(); if (dirty && !ops.pending) save() }}>
+      <header className="editorial-surface-head"><h3 id="editorial-draft-title">Rascunho</h3>{status}</header>
+      <fieldset className="editorial-editor-fields" aria-labelledby="editorial-draft-title" disabled={ops.pending}>
+        <Fields section={section} state={state} draft={draft} update={update} />
+      </fieldset>
+      <div className="editorial-buttons editorial-editor-footer">
+        {unpublish}{discardButton}<button type="submit" className="primary" disabled={!dirty || ops.pending}>Salvar rascunho</button>
+      </div>
+    </form>
+    <div className="editorial-secondary-actions">{remove}</div>
     {preview && <Preview section={section} preview={preview} />}
-  </>
+  </div>
 }
 
 function ContentAudit({ event, revision }: { event: string; revision: number }) {
@@ -347,14 +351,27 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
   events: EventOption[]; dirty: boolean; mark: (value: boolean) => void
 }) {
   const [eventChoice, choose] = useState('')
-  const [section, setSection] = useState<ContentSection>('home')
+  const [section, setSection] = useState<ContentSection>(() => {
+    const value = new URLSearchParams(window.location.search).get('secao')
+    return value && isContentSection(value) ? value : 'home'
+  })
   const [editorVersion, resetEditor] = useState(0)
+  const sectionMenu = useRef<HTMLElement>(null)
   const selection = useQuery<ContentSelection>('/content/selection', ops.revision)
   const suggestedEvent = events.find(item => item.id === selection.data?.eventId) ?? events[0]
   const event = selection.data || selection.error ? events.find(item => item.id === eventChoice)?.id ?? suggestedEvent?.id : undefined
   const path = event ? `/content/${event}/${section}` : undefined
   const state = useQuery<ContentState>(path, ops.revision)
   const selected = selection.data?.eventId === event
+  useEffect(() => {
+    const menu = sectionMenu.current
+    const active = menu?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!menu || !active) return
+    const bounds = menu.getBoundingClientRect()
+    const link = active.getBoundingClientRect()
+    if (link.right > bounds.right) menu.scrollLeft += link.right - bounds.right
+    else if (link.left < bounds.left) menu.scrollLeft += link.left - bounds.left
+  }, [event, section])
   useEffect(() => {
     if (!dirty) return
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
@@ -368,22 +385,17 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
       next()
     })
   }
-  const catalog = section === 'playlist' || section === 'dress-code'
-  const chooseSection = (next: ContentSection) => {
-    if (next !== section) changeEditor(() => setSection(next))
-  }
-  const eventField = <div className="field"><label htmlFor="site-content-event">{catalog ? 'Evento' : 'Evento do conteúdo'}</label>
+  const eventField = <div className="field"><label htmlFor="site-content-event">Evento do conteúdo</label>
         <select id="site-content-event" aria-label="Evento do conteúdo" value={event} disabled={ops.pending} onChange={change => {
           const value = change.target.value
           changeEditor(() => choose(value))
         }}>
           {events.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}
         </select></div>
-  return <section id="conteudo-admin" className={catalog || section === 'home' ? 'editorial-area' : 'panel'} aria-labelledby="site-content-admin-title">
-    <h2 id="site-content-admin-title" className={catalog || section === 'home' ? 'editorial-visually-hidden' : undefined}>Conteúdo do site</h2>
+  return <section id="conteudo-admin" className="editorial-area" aria-label="Conteúdo do site">
     {!event ? selection.data || selection.error ? <p>Configure um evento para editar o conteúdo do site.</p>
       : <QueryFeedback {...selection} /> : <>
-      {(!catalog || !state.data) && eventField}
+      {eventField}
       <QueryFeedback {...selection} />
       {selection.data && <div className="editorial-site-selection">
         <p>{selected ? 'Este é o evento selecionado para o site público.' : selection.data.eventId
@@ -395,23 +407,24 @@ export function SiteContentAdmin({ events, dirty, mark, ...ops }: Operations & {
             await request('/content/selection', 'POST', { eventId: event, revision: selection.data?.revision, approve: true })
           }, 'Evento selecionado para o site público.') })}>Selecionar evento para o site</button>
       </div>}
-      <div className="field"><label htmlFor="site-content-section">Seção do site</label>
-        <select id="site-content-section" value={section} disabled={ops.pending} onChange={change => {
-          const value = change.target.value as ContentSection
-          chooseSection(value)
-        }}>
-          {contentSections.slice(0, 2).map(item => <option key={item} value={item}>{sectionNames[item]}</option>)}
-          <optgroup label="O evento">
-            {contentSections.slice(2).map(item => <option key={item} value={item}>{sectionNames[item]}</option>)}
-          </optgroup>
-        </select></div>
+      <nav className="editorial-tabs" ref={sectionMenu} aria-label="Seções do site">
+        {contentSections.map(item => {
+          const href = item === 'home' ? '/conteudo' : `/conteudo?secao=${item}`
+          return <a key={item} href={href} tabIndex={0} aria-current={section === item ? 'page' : undefined}
+            aria-disabled={ops.pending || undefined} onClick={event => {
+              if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              if (ops.pending || item === section) return
+              changeEditor(() => { window.history.replaceState(null, '', href); setSection(item) })
+            }}>{item === 'playlist' && <span aria-hidden="true">♫ </span>}
+            {item === 'dress-code' && <span aria-hidden="true">◈ </span>}{sectionNames[item]}</a>
+        })}
+      </nav>
       <QueryFeedback {...state} />
-      {path && state.data && <>
-        {!catalog && section !== 'home' && dirty && <button type="button" disabled={ops.pending} onClick={() => changeEditor(() => resetEditor(value => value + 1))}>Descartar alterações</button>}
+      {path && state.data &&
         <Editor key={`${path}-${editorVersion}`} path={path} section={section}
           state={state.data} ops={{ ...ops, pending: ops.pending || Boolean(state.refreshing) }} dirty={dirty} mark={mark} selected={selected}
-          discard={() => changeEditor(() => resetEditor(value => value + 1))} choose={chooseSection} context={catalog ? eventField : undefined} />
-      </>}
+          discard={() => changeEditor(() => resetEditor(value => value + 1))} />}
       <ContentAudit key={event} event={event} revision={ops.revision} />
     </>}
   </section>

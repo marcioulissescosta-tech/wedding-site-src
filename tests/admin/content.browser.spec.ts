@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
-import { CONTENT_API, HOME_MEDIA_API } from '../../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, contentSections, sectionNames } from '../../shared/siteContent'
 import { fixture, runtime } from './helpers'
 
 test('previews, reorders, approves and withdraws FAQ using the Access-protected editor', async ({ page, hasTouch }, info) => {
@@ -13,7 +13,7 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   await page.goto(origin + '/conteudo')
   const panel = page.getByRole('region', { name: 'Conteúdo do site' })
   await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
-  await panel.getByLabel('Seção do site').selectOption('faq')
+  await activate(panel.getByRole('link', { name: 'Perguntas frequentes', exact: true }))
   const add = panel.getByRole('button', { name: 'Adicionar pergunta' })
   for (const index of [1, 2]) {
     await activate(add)
@@ -59,8 +59,10 @@ test('edits, moves and previews both independent catalogs with draft protection'
   await page.goto(origin + '/conteudo')
   const panel = page.getByRole('region', { name: 'Conteúdo do site' })
   await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
-  const sectionSelect = panel.getByLabel('Seção do site')
-  await sectionSelect.selectOption('playlist')
+  const sections = panel.getByRole('navigation', { name: 'Seções do site' })
+  const playlistLink = sections.getByRole('link', { name: 'Playlist da festa', exact: true })
+  const dressCodeLink = sections.getByRole('link', { name: 'Dress-code', exact: true })
+  await activate(playlistLink)
   const catalog = panel.getByRole('region', { name: 'Playlist da festa' })
   const dialog = page.getByRole('dialog')
   const confirm = dialog.getByRole('button', { name: 'Confirmar' })
@@ -93,10 +95,10 @@ test('edits, moves and previews both independent catalogs with draft protection'
   await page.keyboard.press('Escape')
   await expect(row).toBeVisible()
   if (!hasTouch) await expect(edit).toBeFocused()
-  await sectionSelect.selectOption('dress-code')
+  await activate(dressCodeLink)
   await expect(dialog).toContainText('Descartar alterações sem salvar?')
   await activate(dialog.getByRole('button', { name: 'Cancelar' }))
-  await expect(sectionSelect).toHaveValue('playlist')
+  await expect(playlistLink).toHaveAttribute('aria-current', 'page')
   await activate(catalog.getByRole('button', { name: 'Remover seção' }))
   await expect(dialog).toContainText('Remover seção e seus itens?')
   await activate(dialog.getByRole('button', { name: 'Cancelar' }))
@@ -114,7 +116,7 @@ test('edits, moves and previews both independent catalogs with draft protection'
   await activate(confirm)
   await expect(panel.getByText('Versão publicada 1')).toBeVisible()
 
-  await activate(catalog.getByRole('button', { name: 'Dress-code', exact: true }))
+  await activate(dressCodeLink)
   await expect(panel.getByText('Sem versão pública')).toBeVisible()
   await addGroup('Orientação sintética', 'Texto de demonstração')
   await activate(panel.getByRole('button', { name: 'Adicionar cor' }))
@@ -138,7 +140,7 @@ test('edits, moves and previews both independent catalogs with draft protection'
   await activate(publish)
   await activate(confirm)
   await expect(panel.getByText('Versão publicada 1')).toBeVisible()
-  await sectionSelect.selectOption('playlist')
+  await activate(playlistLink)
   await expect(panel.getByText('Versão publicada 1')).toBeVisible()
   await activate(row.getByRole('button', { name: 'Excluir' }))
   await activate(confirm)
@@ -160,7 +162,7 @@ test('reopens the playlist editor with saved local fields, focus and the same fi
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(origin + '/conteudo')
   await page.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
-  await page.getByLabel('Seção do site').selectOption('playlist')
+  await page.getByRole('link', { name: 'Playlist da festa', exact: true }).click()
   const catalog = page.getByRole('region', { name: 'Playlist da festa' })
   const groups = catalog.locator('.editorial-groups')
   await activate(groups.locator('summary'))
@@ -215,7 +217,7 @@ test('keeps the story draft preview independent of the public cover and closing 
   await page.goto(origin + '/conteudo')
   const panel = page.getByRole('region', { name: 'Conteúdo do site' })
   await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
-  await panel.getByLabel('Seção do site').selectOption('story')
+  await panel.getByRole('link', { name: 'Nossa história', exact: true }).click()
   await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
   await panel.getByLabel('Título do bloco').fill('Capítulo em rascunho')
   await panel.getByLabel('Texto da história').fill('Trecho fictício de prévia.')
@@ -228,4 +230,28 @@ test('keeps the story draft preview independent of the public cover and closing 
   await expect(preview.locator('img, .story-ending')).toHaveCount(0)
   await expect(panel.getByText('Sem versão pública')).toBeVisible()
   expect(publicReads).toEqual([])
+})
+
+test('uses one horizontal menu for all editor sections and restores the current section on reload', async ({ page }) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(origin + '/conteudo')
+  const menu = page.getByRole('navigation', { name: 'Seções do site' })
+  await expect(menu.getByRole('link')).toHaveText(contentSections.map(section => new RegExp(sectionNames[section] + '$')))
+  expect(await menu.evaluate(node => new Set([...node.querySelectorAll('a')].map(link => link.offsetTop)).size)).toBe(1)
+  await page.setViewportSize({ width: 320, height: 780 })
+  for (const section of contentSections) {
+    const link = menu.getByRole('link', { name: sectionNames[section], exact: true })
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: section === 'home' ? 'Capa da página inicial' : sectionNames[section], exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  }
+  await page.reload()
+  await expect(menu.getByRole('link', { name: 'Dress-code' })).toHaveAttribute('aria-current', 'page')
+  await expect.poll(() => menu.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
 })
