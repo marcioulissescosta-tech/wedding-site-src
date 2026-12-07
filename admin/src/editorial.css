@@ -145,7 +145,6 @@
 .editorial-home .editorial-muted { font-size: .85rem; color: var(--ed-muted); }
 .editorial-home input[type="file"] { min-width: 0; width: 100%; }
 .editorial-home-welcome { text-align: center; font: normal clamp(1.3rem, 3vw, 2rem) Georgia, serif; }
-.editorial-home .editorial-home-status { background: #f1f6ef; border-left: 3px solid #899c80; padding: .6rem .75rem; }
 .editorial-area:has(> .editorial-home) { container: editorial-cover / inline-size; }
 .editorial-home-art { position: relative; isolation: isolate; min-height: clamp(15rem, 24vw, 23rem); display: grid; place-items: center; align-content: center; text-align: center; padding: 1rem; background: #344b3d; color: #fff; border-radius: .4rem; overflow-wrap: anywhere; }
 .editorial-home-art::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(#1724194d, #1724197a); }

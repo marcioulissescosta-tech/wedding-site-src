@@ -319,10 +319,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
             <Fields section={section} state={state} draft={draft} update={update} />
           </fieldset>
           <div className="actions">{discardButton}{saveButton}</div>
-          <div className="editorial-home-status" role="status">
-            <p>{dirty ? 'Há alterações ainda sem salvar.' : draftLabel}</p><p>{published}</p>
-            {heroUnapproved && <p>Para publicar a foto, informe o texto alternativo e confirme a autorização de uso público.</p>}
-          </div>
+          {status}
+          {heroUnapproved && <p className="editorial-muted">Para publicar a foto, informe o texto alternativo e confirme a autorização de uso público.</p>}
         </section>
         <section aria-label={preview ? 'Prévia do rascunho' : 'Composição da capa'}>
           <h3>Pré-visualização da página pública</h3>
