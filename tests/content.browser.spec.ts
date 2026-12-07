@@ -163,7 +163,7 @@ test('renders the approved wedding time in the event time zone while the locatio
     await expect(date).toHaveAttribute('datetime', '2037-07-04T22:45:00.000Z')
     await expect(date).toContainText('4 de julho de 2037')
     await expect(date).toContainText('18:45')
-    await expect(page.locator('main')).toContainText('America/New_York')
+    await expect(page.locator('main')).not.toContainText('America/New_York')
     await expect(page.getByText('Local da celebração', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: /Abrir endereço no mapa/ })).toHaveCount(0)
   } finally { await context.close() }

@@ -41,7 +41,7 @@ export function EventCards({ event, lodging }: { event?: EventPublic; lodging?: 
     <EventCard title="Cerimônia" icon="💍">
       {details ? <dl className="event-facts">
         <dt>Data e horário da celebração</dt>
-        <dd><time dateTime={new Date(details.eventAt).toISOString()}>{eventDate(details.eventAt, details.timeZone)}</time> ({details.timeZone})</dd>
+        <dd><time dateTime={new Date(details.eventAt).toISOString()}>{eventDate(details.eventAt, details.timeZone)}</time></dd>
       </dl> : <><p>Data, horário e endereço serão informados aqui após a confirmação.</p>{pending}</>}
     </EventCard>
     <EventCard title="Recepção" icon="🥂">
