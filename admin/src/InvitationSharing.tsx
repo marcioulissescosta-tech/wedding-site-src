@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AdminInvitation, InvitationDispatch, InvitationShare, InviteChannel, Page } from '../../shared/admin'
 import { InvitationArtwork } from '../../src/rsvp/InvitationArtwork'
 import blueArtwork from '../../public/visual/invitation-blue.webp?url'
@@ -6,14 +6,16 @@ import orangeArtwork from '../../public/visual/invitation-orange.webp?url'
 import { messageFor, request } from './api'
 import { dateLabel, Dialog, pageSize, Pagination, QueryFeedback, useQuery } from './components'
 import type { Run } from './forms'
+import { emailInvite, invitationSubject, outlookInvite, whatsappInvite } from './invitation-delivery'
 import './invitation-sharing.css'
 
-const channels: Record<InviteChannel, { label: string; icon: string; target: string }> = {
-  WHATSAPP: { label: 'WhatsApp', icon: '◉', target: 'https://web.whatsapp.com/' },
-  EMAIL: { label: 'E-mail', icon: '✉', target: 'mailto:?subject=Convite%20de%20casamento' },
-  INSTAGRAM: { label: 'Instagram', icon: '◎', target: 'https://www.instagram.com/direct/inbox/' },
-  FACEBOOK: { label: 'Facebook', icon: 'f', target: 'https://www.facebook.com/messages/' },
+const channels: Record<InviteChannel, { label: string; icon: string }> = {
+  WHATSAPP: { label: 'WhatsApp', icon: '◉' },
+  EMAIL: { label: 'E-mail', icon: '✉' },
+  INSTAGRAM: { label: 'Instagram', icon: '◎' },
+  FACEBOOK: { label: 'Facebook', icon: 'f' },
 }
+const inboxes = { INSTAGRAM: 'https://www.instagram.com/direct/inbox/', FACEBOOK: 'https://www.facebook.com/messages/' }
 const channelOrder = ['WHATSAPP', 'EMAIL', 'INSTAGRAM', 'FACEBOOK'] as const
 
 export const dispatchLabel = (invitation: AdminInvitation) => invitation.dispatchStatus === 'SENT' ? 'Enviado' : 'Não enviado'
@@ -37,7 +39,7 @@ export function DispatchHistory({ invitation, revision }: { invitation: AdminInv
   </section>
 }
 
-async function downloadArtwork(element: HTMLElement) {
+async function prepareArtwork(element: HTMLElement) {
   const flowers = Array.from(element.querySelectorAll('img'))
   await Promise.all(flowers.map(image => image.decode()))
   const canvas = document.createElement('canvas')
@@ -84,10 +86,14 @@ async function downloadArtwork(element: HTMLElement) {
   }
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
   if (!blob) throw new Error('Imagem indisponível')
+  return new File([blob], 'convite-luzia-e-marcio.png', { type: 'image/png' })
+}
+
+function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = 'convite-luzia-e-marcio.png'
+  anchor.download = name
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -99,9 +105,20 @@ function ShareControls({ value, run, close, sent }: { value: InvitationShare; ru
   const [manual, setManual] = useState('')
   const [opened, setOpened] = useState(false)
   const [pending, setPending] = useState(false)
+  const [artwork, setArtwork] = useState<File | null>()
   const preview = useRef<HTMLDivElement>(null)
   const operation = useRef(crypto.randomUUID())
   const credential = value.credentials!
+  useEffect(() => {
+    const element = preview.current
+    if (!element) return
+    let active = true
+    void prepareArtwork(element).then(
+      file => { if (active) setArtwork(file) },
+      () => { if (active) setArtwork(null) },
+    )
+    return () => { active = false }
+  }, [value])
   const deadline = value.deadline > Date.now()
     ? `Confirme sua presença na seção RSVP até ${dateLabel(value.deadline, value.invitation.timeZone)}.`
     : 'O prazo de RSVP terminou. Consulte sua resposta em Meu Convite.'
@@ -116,17 +133,28 @@ function ShareControls({ value, run, close, sent }: { value: InvitationShare; ru
     try { await navigator.clipboard.writeText(text); setManual(''); setNotice(success) }
     catch { setManual(text); setNotice('Selecione e copie o conteúdo do campo abaixo.') }
   }
+  const supportsFileSharing = !!artwork && typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' && navigator.canShare({ files: [artwork] })
   async function nativeShare() {
+    if (!artwork) return
     try {
-      await navigator.share({ title: 'Convite de Luzia e Marcio', text: message })
+      await navigator.share({ title: invitationSubject, text: message, files: [artwork] })
       setOpened(true)
       setNotice('Confirme abaixo apenas se concluiu o envio pelo canal selecionado.')
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         setManual(message)
-        setNotice('Use a mensagem abaixo para compartilhar manualmente.')
+        setNotice('O dispositivo não abriu o compartilhamento. Use a alternativa do canal para enviar.')
       }
     }
+  }
+  async function prepareEmail() {
+    if (!artwork) return
+    try {
+      download(await outlookInvite(message, credential.link, artwork), 'convite-luzia-e-marcio.eml')
+      setOpened(true)
+      setNotice('Abra o rascunho baixado no Outlook e preencha o destinatário.')
+    } catch { setNotice('Não foi possível preparar o rascunho. Abra o e-mail em texto ou tente novamente.') }
   }
   async function confirm() {
     setPending(true)
@@ -169,12 +197,17 @@ function ShareControls({ value, run, close, sent }: { value: InvitationShare; ru
         <div className="share-actions">
           <button type="button" onClick={() => void copy(message, 'Mensagem copiada.')}>Copiar mensagem</button>
           <button type="button" onClick={() => void copy(credential.link, 'Link copiado.')}>Copiar link</button>
-          <button type="button" onClick={() => {
-            if (preview.current) void downloadArtwork(preview.current).catch(() => setNotice('Não foi possível gerar a imagem.'))
-          }}>Baixar imagem</button>
-          {typeof navigator.share === 'function' && <button type="button" onClick={() => void nativeShare()}>Compartilhar pelo dispositivo</button>}
+          <button type="button" disabled={!artwork} onClick={() => { if (artwork) download(artwork, artwork.name) }}>Baixar imagem</button>
+          {supportsFileSharing && channel === 'WHATSAPP' && <button type="button" onClick={() => void nativeShare()}>Compartilhar imagem e mensagem</button>}
         </div>
-        <p className="share-info">Copie a mensagem, abra o canal escolhido e cole no destinatário correto. A plataforma é aberta separadamente.</p>
+        <p className="share-info">{channel === 'EMAIL'
+          ? 'O rascunho para Outlook inclui o texto e a imagem no corpo. Se o seu Outlook abrir o arquivo em modo de leitura, use a alternativa em texto e insira a imagem.'
+          : channel === 'WHATSAPP'
+            ? 'Escolha o contato no WhatsApp com a mensagem já preenchida. Anexe a imagem baixada ou use o compartilhamento do dispositivo, quando disponível.'
+            : supportsFileSharing
+              ? 'Escolha o aplicativo no compartilhamento do dispositivo. Se necessário, abra uma conversa privada, cole a mensagem e anexe a imagem.'
+              : 'Abra uma conversa privada, cole a mensagem e anexe a imagem baixada.'}</p>
+        {artwork === null && <p role="alert">A imagem do convite está indisponível. Você ainda pode compartilhar o texto e o link.</p>}
         {notice && <p role="status">{notice}</p>}
         {manual && <label className="field">Conteúdo para copiar
           <textarea readOnly value={manual} rows={5} onFocus={event => event.currentTarget.select()} />
@@ -183,8 +216,19 @@ function ShareControls({ value, run, close, sent }: { value: InvitationShare; ru
     </div>
     <footer className="share-footer">
       <button type="button" onClick={close} disabled={pending}>Cancelar</button>
-      <a className="share-primary" href={channels[channel].target} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-        onClick={() => { setOpened(true); void copy(message, 'Mensagem copiada. Cole-a no canal escolhido.') }}>Abrir canal e continuar</a>
+      {channel === 'WHATSAPP' && <a className="share-primary" href={whatsappInvite(message)} target="_blank" rel="noopener noreferrer"
+        referrerPolicy="no-referrer" onClick={() => setOpened(true)}>Enviar pelo WhatsApp</a>}
+      {channel === 'EMAIL' && <>
+        <a className="share-primary" href={emailInvite(message)} onClick={() => setOpened(true)}>Abrir e-mail em texto</a>
+        <button type="button" className="primary" disabled={!artwork || pending} onClick={() => void prepareEmail()}>Preparar rascunho para Outlook</button>
+      </>}
+      {(channel === 'INSTAGRAM' || channel === 'FACEBOOK') && <>
+        <a className="share-primary" href={inboxes[channel]} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => {
+          setOpened(true)
+          void copy(message, 'Mensagem copiada. Cole-a na conversa privada e anexe a imagem.')
+        }}>Abrir conversa para colar</a>
+        {supportsFileSharing && <button type="button" className="primary" onClick={() => void nativeShare()}>Compartilhar imagem e mensagem</button>}
+      </>}
       {opened && <button className="primary" type="button" disabled={pending}
         onClick={() => void confirm()}>Confirmar envio por {channels[channel].label}</button>}
     </footer>

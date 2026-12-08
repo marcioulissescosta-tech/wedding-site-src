@@ -252,6 +252,11 @@ test('shares a saved invitation, downloads artwork and confirms sending independ
     headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
   }))
   await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: async (data: ShareData) => {
+      document.body.dataset.sharedText = data.text
+      document.body.dataset.sharedFile = data.files?.[0]?.name
+    }, configurable: true })
     document.addEventListener('click', event => {
       if (event.target instanceof Element && event.target.closest('a.share-primary')) event.preventDefault()
     })
@@ -273,8 +278,42 @@ test('shares a saved invitation, downloads artwork and confirms sending independ
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Baixar imagem' }).click()
   expect((await download).suggestedFilename()).toBe('convite-luzia-e-marcio.png')
+  const whatsapp = new URL((await dialog.getByRole('link', { name: 'Enviar pelo WhatsApp' }).getAttribute('href'))!)
+  expect(whatsapp.origin).toBe('https://wa.me')
+  const message = whatsapp.searchParams.get('text')!
+  expect(message).toContain('Mensagem de teste')
+  expect(message).toContain(issued.link)
+  expect(message).toContain(issued.code)
+  expect(message).toContain('Abra o link ou digite o código')
+  expect(message).toContain('RSVP')
+  await dialog.getByRole('button', { name: 'E-mail', exact: true }).click()
+  const email = new URL((await dialog.getByRole('link', { name: 'Abrir e-mail em texto' }).getAttribute('href'))!)
+  const subject = 'Convite de casamento Luzia e Marcio'
+  expect(email.pathname).toBe('')
+  expect(email.searchParams.get('subject')).toBe(subject)
+  expect(email.searchParams.get('body')?.replaceAll('\r\n', '\n')).toBe(message)
+  const draft = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Preparar rascunho para Outlook' }).click()
+  const savedDraft = await draft
+  expect(savedDraft.suggestedFilename()).toBe('convite-luzia-e-marcio.eml')
+  const eml = await readFile(await savedDraft.path(), 'utf8')
+  expect(eml).toContain('X-Unsent: 1\r\nSubject: ' + subject + '\r\n')
+  expect(eml).not.toMatch(/^To:/mi)
+  const parts = eml.split(/\r\n--(?:alternative|related)-[\w-]+\r\n|\r\n--(?:alternative|related)-[\w-]+--/)
+  const decode = (type: string) => Buffer.from(parts.find(part => part.startsWith('Content-Type: ' + type))!.split('\r\n\r\n')[1], 'base64')
+  expect(decode('text/plain').toString()).toBe(message)
+  const html = decode('text/html').toString()
+  expect(html).toContain('href="' + issued.link + '"')
+  expect(html).toContain(issued.code)
+  const cid = /Content-ID: <([^>]+)>/.exec(eml)?.[1]
+  expect(cid).toBeTruthy()
+  expect(html).toContain('src="cid:' + cid + '"')
+  expect(decode('image/png').subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   await dialog.getByRole('button', { name: 'Instagram' }).click()
-  const open = dialog.getByRole('link', { name: 'Abrir canal e continuar' })
+  await dialog.getByRole('button', { name: 'Compartilhar imagem e mensagem' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-shared-text', message)
+  await expect(page.locator('body')).toHaveAttribute('data-shared-file', 'convite-luzia-e-marcio.png')
+  const open = dialog.getByRole('link', { name: 'Abrir conversa para colar' })
   await expect(open).toHaveAttribute('href', 'https://www.instagram.com/direct/inbox/')
   await open.click()
   expect(await (await call(`/invitations/${issued.id}/dispatches`)).json()).toEqual({ items: [], hasMore: false })
