@@ -110,9 +110,14 @@ export function LodgingItems({ content }: { content: LodgingContent }) {
     const items = content.items.filter(item => item.kind === kind)
     return items.length ? <section className="content-panel" key={kind}>
       <h3>{kind === 'LODGING' ? 'Opções de hospedagem' : 'Orientações de transporte'}</h3>
-      {items.map(({ title, body, url }, index) => <article key={index}>
-        <h4>{title}</h4><p className="editorial-text">{body}</p>
-        {url && <a className="text-link" href={url} target="_blank" rel="noopener noreferrer">Abrir site de {title} (link externo)</a>}
+      {items.map(({ title, body, url }, index) => <article className="event-paper-row" key={index}>
+        <span className="event-paper-seal" aria-hidden="true">{kind === 'LODGING' ? '⌂' : '↗'}</span>
+        <div>
+          <h4>{title}</h4><p className="editorial-text">{body}</p>
+          {url && <a className="text-link event-lodging-link" href={url} target="_blank" rel="noopener noreferrer">
+            Abrir site de {title} (link externo)<span aria-hidden="true">&nbsp;↗</span>
+          </a>}
+        </div>
       </article>)}
     </section> : null
   })}</div>

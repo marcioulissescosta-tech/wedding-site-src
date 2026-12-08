@@ -7,7 +7,8 @@ import { LodgingItems } from './SiteContentViews'
 function LodgingCard({ content }: { content?: LodgingContent }) {
   return <EventCard id="hospedagem" title="Hospedagem" icon="🛎️">
     <p>Sugestões de estadia e orientações de viagem — agora dentro de O evento.</p>
-    <EventDialog title="Hospedagem" action="Ver orientações" closeLabel="Fechar hospedagem" anchor="#hospedagem">
+    <EventDialog title="Hospedagem" subtitle="Estadia e deslocamento para os convidados." seal="⌂"
+      action="Ver orientações" closeLabel="Fechar hospedagem" anchor="#hospedagem">
       {content?.items.length ? <LodgingItems content={content} /> : <p>As orientações serão publicadas após revisão.</p>}
     </EventDialog>
   </EventCard>

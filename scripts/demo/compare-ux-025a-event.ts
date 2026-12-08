@@ -170,7 +170,7 @@ try {
     await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toBeVisible()
     await app.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await save(app, 'playlist-aberta-react')
-    await playlist.getByRole('button', { name: 'Fechar', exact: true }).click()
+    await playlist.getByRole('button', { name: 'Fechar Playlist da festa', exact: true }).click()
     await app.getByRole('button', { name: 'Ver orientações · Dress-code' }).click()
     await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
     await app.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
