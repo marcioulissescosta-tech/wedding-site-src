@@ -1,0 +1,83 @@
+.share-dialog, .share-card, .share-info, .share-badge, .share-entry, .share-filter {
+  --share-ink: #112e48;
+  --share-blue: #174d79;
+  --share-light: #e9f2fa;
+  --share-border: #c8d8e8;
+  color: var(--share-ink);
+}
+.share-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 24px), 960px);
+  max-height: calc(100% - 24px);
+  padding: clamp(14px, 3vw, 28px);
+  border: 1px solid var(--share-border);
+  border-radius: 16px;
+  background: #f7f9fc;
+  box-shadow: 0 20px 65px #112e4840;
+}
+.share-dialog::backdrop { background: #112e4866; }
+.share-dialog > h2 { padding-right: 44px; font: 36px/1.12 Georgia, serif; margin: 0; }
+.share-dialog > p { margin: 6px 44px 16px 0; }
+.share-dialog h3, .share-card h3 { margin: 0 0 8px; }
+.share-dialog .share-close { position: absolute; top: 12px; right: 12px; font-size: 22px; }
+.share-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); gap: 18px; border-block: 1px solid var(--share-border); padding-block: 16px; }
+.share-preview { padding: 14px; background: #edf2f8; border-radius: 12px; }
+.share-preview p { margin: 12px 0 0; font-size: 13px; }
+.share-preview .invitation-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: 44px 16px; border: 7px solid white; border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 32%, #fffdf9, #eeece3);
+  box-shadow: 0 5px 16px #112e4820; text-align: center;
+  overflow-wrap: anywhere; font-family: Georgia, serif;
+}
+.share-preview .invitation-card::before {
+  content: ''; position: absolute; inset: 10px; border: 1px solid #b5b3a4; border-radius: 96px 96px 4px 4px; z-index: -1;
+}
+.share-preview .invitation-floral { position: absolute; z-index: -1; width: 38%; }
+.share-preview .invitation-floral-0 { top: 0; left: 0; }
+.share-preview .invitation-floral-1 { bottom: 0; right: 0; }
+.share-preview .invitation-couple { font: italic clamp(23px, 3vw, 36px)/1.13 Georgia, serif; }
+.share-preview .invitation-intro, .share-preview .invitation-dedication { font-style: italic; }
+.share-preview .invitation-rule { width: 44%; margin: 14px auto; border-top: 1px solid #b5b3a4; }
+.share-preview .invitation-letterpress h2 { font: italic 24px Georgia, serif; overflow-wrap: anywhere; }
+.share-preview .invitation-ceremony { font: 16px/1.35 Georgia, serif; }
+.share-controls { min-width: 0; }
+.share-actions, .share-footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-footer { justify-content: flex-end; padding-top: 16px; }
+.share-dialog :is(button, .share-primary), .guests-workspace .share-entry, .guest-drawer .share-entry {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 44px; padding: 8px 13px; border: 1px solid #c8d8e8;
+  border-radius: 8px; background: #e9f2fa; color: #112e48; text-decoration: none;
+}
+.share-dialog :is(.primary, .share-primary, button[aria-pressed=true]), .guests-workspace .share-entry, .guest-drawer .share-entry {
+  border-color: #174d79; background: #174d79; color: white; font-weight: 650;
+}
+.share-dialog :is(button, a):focus-visible, .share-entry:focus-visible { outline: 2px solid #174d79; outline-offset: 2px; }
+.share-dialog textarea { border-color: var(--share-border); border-radius: 8px; }
+.share-channels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-block: 14px; }
+.share-channels legend { font-weight: 700; margin-bottom: 7px; }
+.share-channels button { flex-direction: column; padding-inline: 5px; overflow-wrap: anywhere; }
+.share-channels span { font-size: 21px; line-height: 1; }
+.share-info { margin-block: 12px; padding: 10px 13px; border-radius: 9px; background: var(--share-light); }
+.share-info ul { padding-inline-start: 21px; margin: 5px 0 0; }
+.share-list-notice { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-inline: 14px; }
+.share-list-notice p { margin: 3px 0 0; }
+.share-credentials { overflow-wrap: anywhere; }
+.share-card { padding: 14px; border: 1px solid var(--share-border); border-radius: 10px; background: #f7f9fc; }
+.share-badge { display: inline-block; background: var(--share-light); padding: 4px 10px; border-radius: 30px; white-space: nowrap; }
+.share-filter { min-width: 0; flex: 0 1 180px; }
+.share-history-table { overflow-x: auto; }
+.share-history-table table { width: 100%; border-collapse: collapse; }
+.share-history-table th { background: #e9f2fa; text-align: start; }
+.share-history-table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--share-border); }
+.share-group-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; }
+.share-group-layout .share-card { align-self: start; }
+.share-group-layout .share-entry { width: 100%; }
+.guests-drawer:has(.share-group-layout) { width: min(100%, 830px); }
+@media (max-width: 700px) {
+  .share-columns, .share-group-layout { grid-template-columns: minmax(0, 1fr); }
+  .share-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .share-preview .invitation-card { max-width: 380px; margin-inline: auto; }
+}

@@ -5,6 +5,9 @@ export const ACCESS_ASSERTION_HEADER = 'Cf-Access-Jwt-Assertion'
 export const RSVP_TABLE_COLUMNS = ['Nome do convidado', 'Grupo do convite', 'Tipo de convidado', 'Estado'] as const
 export const INVITE_STATES = ['ACTIVE', 'FINALIZED', 'EXPIRED', 'REVOKED'] as const
 export type InviteState = typeof INVITE_STATES[number]
+export const INVITE_CHANNELS = ['WHATSAPP', 'EMAIL', 'INSTAGRAM', 'FACEBOOK'] as const
+export type InviteChannel = typeof INVITE_CHANNELS[number]
+export type DispatchStatus = 'SENT' | 'UNSENT'
 
 export interface EventOption {
   id: string
@@ -41,6 +44,7 @@ export interface AdminInvitation {
   declined: number
   pending: number
   additional: number
+  dispatchStatus: DispatchStatus
 }
 
 export type AdminGuest = Guest
@@ -72,3 +76,15 @@ export interface AdminAuditEntry {
 export interface Page<T> { items: T[]; hasMore: boolean }
 export interface AdminAuditPage extends Page<AdminAuditEntry> { nextCursor?: string }
 export interface IssuedInvitation { id: string; link: string; code: string }
+export interface InvitationDispatch {
+  id: string
+  channel: InviteChannel
+  actor: string
+  occurredAt: number
+}
+export interface InvitationShare {
+  invitation: AdminInvitation
+  credentials: IssuedInvitation | null
+  deadline: number
+  details: import('./siteContent').EventDetails | null
+}

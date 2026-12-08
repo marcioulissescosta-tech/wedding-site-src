@@ -1,28 +1,39 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { INVITE_STATES, RSVP_TABLE_COLUMNS, type AdminAuditPage, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
+import { INVITE_STATES, RSVP_TABLE_COLUMNS, type AdminAuditPage, type AdminGuest, type AdminInvitation, type AdminParticipantsPage, type DispatchStatus, type EventOption, type InviteState, type IssuedInvitation, type Page } from '../../shared/admin'
 import { RSVP_STATUSES, type RsvpStatus } from '../../shared/rsvp'
 import { get, messageFor, request } from './api'
 import { dateLabel, inviteNames, pageSize, QueryFeedback, statusNames, useQuery } from './components'
 import { ExpirationFields, GuestEditor, InvitationForm, type Confirm, type Run } from './forms'
 import { expirationLabel, readExpiration } from './expiration'
 import { GuestDrawer, GuestMetrics, GuestStatusFilters } from './GuestPresentation'
+import { canShare, dispatchLabel, DispatchHistory, InvitationSharing } from './InvitationSharing'
 import './guests.css'
 
 interface OperationProps { revision: number; pending: boolean; run: Run; confirm: Confirm }
 const listSize = 8
 const participantCount = (group: AdminInvitation) => group.confirmed + group.pending + group.declined
+type OpenSharing = (invitation: AdminInvitation, trigger: HTMLElement) => void
 
-function Invitations({ remember, filter, setFilter, link, ...ops }: OperationProps & {
-  remember: (item: AdminInvitation) => void; filter: string; setFilter: (filter: string) => void; link: (value: IssuedInvitation) => void
+async function loadInvitations(path: string, signal?: AbortSignal): Promise<Page<AdminInvitation>> {
+  const query = new URLSearchParams(path.split('?')[1])
+  if (!query.get('q')) return get(path, signal)
+  return (await request('/invitations/search', 'POST', Object.fromEntries(query), signal)).json() as Promise<Page<AdminInvitation>>
+}
+
+function Invitations({ remember, filter, setFilter, link, share, ...ops }: OperationProps & {
+  remember: (item: AdminInvitation) => void; filter: string; setFilter: (filter: string) => void; link: (value: IssuedInvitation) => void; share: OpenSharing
 }) {
   const [query, setQuery] = useState(filter)
   const [state, setState] = useState<InviteState | ''>('')
+  const [dispatch, setDispatch] = useState<DispatchStatus | ''>('')
+  const [sharingNotice, setSharingNotice] = useState(true)
   const [offset, setOffset] = useState(0)
   const [open, setOpen] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
   const search = new URLSearchParams({ q: filter, limit: String(listSize), offset: String(offset) })
   if (state) search.set('state', state)
-  const result = useQuery<Page<AdminInvitation>>(`/invitations?${search}`, ops.revision)
+  if (dispatch) search.set('dispatch', dispatch)
+  const result = useQuery<Page<AdminInvitation>>(`/invitations?${search}`, ops.revision, loadInvitations)
   const [notice, setNotice] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const items = result.data?.items ?? []
@@ -47,24 +58,37 @@ function Invitations({ remember, filter, setFilter, link, ...ops }: OperationPro
     <section className="guest-surface" id="convites" aria-labelledby="convites-heading">
       <header className="guest-surface-head">
         <h2 id="convites-heading" tabIndex={-1} ref={heading}>Grupos e convites</h2>
-        <p>Selecione um registro para abrir seu detalhe sem perder busca e filtros.</p>
+        <p>Organize os grupos e acompanhe o status de envio dos convites.</p>
       </header>
+      {sharingNotice && <div className="share-info share-list-notice">
+        <div><strong>Envie o convite pelos seus canais preferidos</strong>
+          <p>Compartilhe por WhatsApp, e-mail, Instagram ou Facebook e registre o envio após concluí-lo.</p></div>
+        <button type="button" className="guest-small" aria-label="Fechar orientação de envio" onClick={() => setSharingNotice(false)}>×</button>
+      </div>}
       <form className="guest-filters" onSubmit={event => { event.preventDefault(); setOffset(0); setFilter(query.trim()) }}>
-        <input type="search" aria-label="Buscar grupo" placeholder="Buscar grupo ou convite..." maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
+        <input type="search" aria-label="Buscar grupo" placeholder="Buscar grupo por nome ou código…" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
         <button type="submit">Buscar</button>
+        <label className="share-filter">Status de envio<select value={dispatch} onChange={event => {
+          setOffset(0); setDispatch(event.target.value as DispatchStatus | '')
+        }}><option value="">Todos os status</option><option value="UNSENT">Não enviado</option><option value="SENT">Enviado</option></select></label>
       </form>
       <GuestStatusFilters values={statusFilters} active={state} select={value => { setOffset(0); setState(value) }} />
       <QueryFeedback {...result} />
       {notice && <p className="guest-notice" role="status">{notice}</p>}
       {result.data && <>
-        <div className="guest-table"><table><thead><tr>{['Grupo', 'Participantes', 'Estado', 'Ação'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <div className="guest-table"><table><thead><tr>{['Grupo', 'Participantes', 'Estado', 'Status de envio', 'Ações'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{items.map(item => <tr key={item.id}>
             <td data-label="Grupo">{item.groupName}</td>
             <td data-label="Participantes">{participantCount(item)}</td>
-            <td data-label="Estado"><span className="guest-pill" data-state={item.state}>{inviteNames[item.state]}</span></td>
-            <td data-label="Ação"><button type="button" className="guest-small" aria-haspopup="dialog" aria-controls={`group-${item.id}`}
+            <td data-label="Estado"><span className="share-badge" data-state={item.state}>{inviteNames[item.state]}</span></td>
+            <td data-label="Status de envio"><span className="share-badge">{dispatchLabel(item)}</span></td>
+            <td data-label="Ações"><div className="guest-row-actions">
+              <button type="button" className="share-entry" aria-haspopup="dialog" disabled={ops.pending || !canShare(item)}
+                onClick={event => share(item, event.currentTarget)}><span aria-hidden="true">➤</span> Enviar convite</button>
+              <button type="button" className="guest-small" aria-haspopup="dialog" aria-controls={`group-${item.id}`}
               aria-label={`Abrir grupo ${item.groupName}`}
-              onClick={event => { trigger.current = event.currentTarget; setNotice(''); setOpen(item.id) }}>Abrir grupo</button></td>
+              onClick={event => { trigger.current = event.currentTarget; setNotice(''); setOpen(item.id) }}>Abrir grupo</button>
+            </div></td>
           </tr>)}</tbody>
         </table></div>
         {!items.length && <p role="status" className="guest-empty">Nenhum registro encontrado. Ajuste a busca ou os filtros.</p>}
@@ -75,7 +99,7 @@ function Invitations({ remember, filter, setFilter, link, ...ops }: OperationPro
         </div>
       </>}
     </section>
-    {active && <InvitationDetails invite={active} link={link} {...ops} returnFocus={trigger.current} close={() => setOpen('')} />}
+    {active && <InvitationDetails invite={active} link={link} share={share} {...ops} returnFocus={trigger.current} close={() => setOpen('')} />}
   </>
 }
 
@@ -198,8 +222,8 @@ function Participants({ invite, revision, pending, run, confirm }: OperationProp
   </>
 }
 
-function InvitationDetails({ invite, link, close, returnFocus, ...ops }: OperationProps & {
-  invite: AdminInvitation; link: (value: IssuedInvitation) => void; close: () => void; returnFocus: HTMLButtonElement | null
+function InvitationDetails({ invite, link, share, close, returnFocus, ...ops }: OperationProps & {
+  invite: AdminInvitation; link: (value: IssuedInvitation) => void; share: OpenSharing; close: () => void; returnFocus: HTMLButtonElement | null
 }) {
   const base = `/invitations/${invite.id}`
   const [editor, setEditor] = useState<AdminInvitation>()
@@ -208,6 +232,9 @@ function InvitationDetails({ invite, link, close, returnFocus, ...ops }: Operati
   const [error, setError] = useState('')
   const [needsReview, setNeedsReview] = useState(false)
   const [reading, setReading] = useState(false)
+  const [editDirty, markEditDirty] = useState(false)
+  const [savedGroup, setSavedGroup] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const edit = useRef<HTMLButtonElement>(null)
   const rotate = useRef<HTMLButtonElement>(null)
   const loading = useRef<AbortController | null>(null)
@@ -225,6 +252,7 @@ function InvitationDetails({ invite, link, close, returnFocus, ...ops }: Operati
       setLatest(Boolean(editor))
       setNeedsReview(false)
       setEditor(current)
+      if (!editor) { markEditDirty(false); setSavedGroup(false) }
     } catch (failure) { if (!controller.signal.aborted) setError(messageFor(failure)) }
     finally { loading.current = null; if (!controller.signal.aborted) setReading(false) }
   }
@@ -260,16 +288,28 @@ function InvitationDetails({ invite, link, close, returnFocus, ...ops }: Operati
     <button className="primary" ref={edit} type="button" aria-disabled={ops.pending || reading}
       onClick={() => { if (!ops.pending) void readEditor() }}>Editar grupo</button>
   </>
+  const shareEntry = (disabled = false) => <button type="button" className="share-entry" aria-haspopup="dialog"
+    disabled={disabled || ops.pending || !canShare(invite)} onClick={event => share(invite, event.currentTarget)}>
+    <span aria-hidden="true">➤</span> {invite.dispatchStatus === 'SENT' ? 'Reenviar convite' : 'Enviar convite'}
+  </button>
   return <GuestDrawer id={`group-${invite.id}`} title={invite.groupName} close={close} returnFocus={returnFocus} busy={ops.pending}
     footer={footer} initialFocus=".guest-drawer-close">
     <p className="guest-muted">Resumo do grupo e participantes, com ações claras e edição sob demanda.</p>
     <dl className="guest-detail-facts">
-      <div><dt>Estado</dt><dd><span className="guest-pill" data-state={invite.state}>{inviteNames[invite.state]}</span></dd></div>
+      <div><dt>Estado</dt><dd><span className="share-badge" data-state={invite.state}>{inviteNames[invite.state]}</span></dd></div>
       <div><dt>Convidados</dt><dd>{participantCount(invite)}</dd></div>
       <div><dt>Confirmados</dt><dd>{invite.confirmed}</dd></div>
       <div><dt>Pendentes</dt><dd>{invite.pending}</dd></div>
       <div><dt>Acompanhantes</dt><dd>{invite.additional}</dd></div>
     </dl>
+    <div className="share-card">
+      <h3>Convite <span className="share-badge">{dispatchLabel(invite)}</span></h3>
+      {shareEntry()}
+      <details onToggle={event => setHistoryOpen(event.currentTarget.open)}>
+        <summary>Consultar histórico de envios</summary>
+        {historyOpen && <DispatchHistory invitation={invite} revision={ops.revision} />}
+      </details>
+    </div>
     <Participants invite={invite} {...ops} />
     <p>Expiração {expirationLabel(invite.expiresAt, invite.timeZone)} · Limite de presenças {invite.maxAttendees} · Vagas adicionais {invite.maxAdditionalGuests}</p>
     <div className="guest-row-actions">
@@ -293,19 +333,29 @@ function InvitationDetails({ invite, link, close, returnFocus, ...ops }: Operati
       {latest && <p role="status">Versão atual carregada. Confira o rascunho antes de salvar. Nome atual {editor.groupName}, {editor.maxAttendees} presenças, {editor.maxAdditionalGuests} vagas e expiração em {dateLabel(editor.expiresAt, editor.timeZone)}.</p>}
       {error && <p role="alert">{error}</p>}
       {needsReview && <button type="button" disabled={reading || ops.pending} onClick={() => void readEditor()}>Carregar versão atual</button>}
+      {savedGroup && <p className="share-info" role="status">Grupo salvo. Você já pode enviar o convite.</p>}
+      <div className="share-group-layout">
+      <section aria-label="Dados do grupo" onChange={() => { markEditDirty(true); setSavedGroup(false) }}>
       <InvitationForm invitation={editor} events={[]} pending={ops.pending || reading} submitBlocked={needsReview} cancel={closeEditor} submit={async body => {
         setError('')
         const saved = await ops.run(async () => {
-          try { await request(base, 'PATCH', body) }
+          try { await request(base, 'PATCH', body); setEditor(await get<AdminInvitation>(base)) }
           catch (failure) {
             setError(messageFor(failure))
             setNeedsReview(failure instanceof Error && failure.message === 'mutation_conflict')
             throw failure
           }
         }, 'Convite atualizado.')
-        if (saved) closeEditor()
+        if (saved) { markEditDirty(false); setSavedGroup(true); setLatest(false) }
         return saved
       }} />
+      </section>
+      <section className="share-card">
+        <h3>Convite</h3><p><span className="share-badge">{dispatchLabel(invite)}</span></p>
+        {editDirty && <p>Salve as alterações para continuar.</p>}
+        {shareEntry(editDirty || reading || needsReview)}
+      </section>
+      </div>
       <AddParticipant pending={ops.pending || reading} add={body => {
         setError('')
         return ops.run(async () => {
@@ -389,9 +439,10 @@ export function GuestsPage({ events, revision, inviteRevision, pending, runInvit
   const [createError, setCreateError] = useState('')
   const createTrigger = useRef<HTMLButtonElement>(null)
   const [filter, setFilter] = useState('')
+  const [sharing, setSharing] = useState<{ invitation: AdminInvitation; trigger: HTMLElement }>()
   const ops = { revision: inviteRevision, pending, run: runInvitation, confirm }
   useEffect(() => {
-    function restore() { setTab(readTab()); setCreating(false) }
+    function restore() { setTab(readTab()); setCreating(false); setSharing(undefined) }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
@@ -433,7 +484,10 @@ export function GuestsPage({ events, revision, inviteRevision, pending, runInvit
       {tabs.map(([value, label]) => <a key={value} href={tabUrl(value)} aria-current={tab === value ? 'page' : undefined}
         onClick={event => navigate(value, event)}>{label}</a>)}
     </nav>
-    {tab === 'grupos' && <Invitations remember={setSelected} filter={filter} setFilter={setFilter} link={showLink} {...ops} />}
+    {tab === 'grupos' && <Invitations remember={setSelected} filter={filter} setFilter={setFilter} link={showLink}
+      share={(invitation, trigger) => setSharing({ invitation, trigger })} {...ops} />}
+    {tab === 'grupos' && sharing && <InvitationSharing invitation={sharing.invitation} returnFocus={sharing.trigger}
+      run={runInvitation} close={() => setSharing(undefined)} />}
     {creating && <GuestDrawer title="Novo convite" close={() => setCreating(false)} returnFocus={createTrigger.current} busy={pending} initialFocus="[name=eventId]">
         <QueryFeedback {...events} />
         {createError && <p role="alert">{createError}</p>}

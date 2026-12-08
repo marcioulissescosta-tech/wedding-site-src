@@ -17,6 +17,7 @@ import type { ContentBindings } from '../content/public'
 
 interface AdminEnv extends AccessBindings, GiftAdminEnv, GalleryEnv, ContentBindings {
   INVITE_CODE_PEPPER?: string
+  INVITE_SHARE_KEY?: string
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: AdminDatabase & GiftAdminEnv['DB']
 }
@@ -48,7 +49,7 @@ export default {
       return protect(await adminGiftApi(request, url, env, identity))
     }
     if (url.pathname.startsWith(`${ADMIN_API}/`)) {
-      return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin, env.INVITE_CODE_PEPPER))
+      return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin, env))
     }
     const page = adminPage(url.pathname)
     const asset = /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)

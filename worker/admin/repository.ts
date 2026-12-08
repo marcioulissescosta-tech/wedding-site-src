@@ -1,4 +1,4 @@
-import type { AdminAuditEntry, AdminGuest, AdminInvitation, AdminParticipant, AdminParticipantsPage, AdminSummary, EventOption, InviteState, Page } from '../../shared/admin'
+import type { AdminAuditEntry, AdminGuest, AdminInvitation, AdminParticipant, AdminParticipantsPage, AdminSummary, DispatchStatus, EventOption, InvitationDispatch, InviteChannel, InviteState, Page } from '../../shared/admin'
 import type { GuestType, RsvpStatus } from '../../shared/rsvp'
 
 type Value = string | number | null
@@ -34,7 +34,10 @@ const inviteState = `CASE WHEN i.state = 'REVOKED' THEN 'REVOKED' WHEN i.expires
 const counts = `count(CASE WHEN g.rsvp_status = 'CONFIRMED' THEN 1 END) AS confirmed,
   count(CASE WHEN g.rsvp_status = 'DECLINED' THEN 1 END) AS declined,
   count(CASE WHEN g.rsvp_status = 'PENDING' THEN 1 END) AS pending`
+const dispatchStatus = `CASE WHEN EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.invitation_id = i.id
+  AND d.generation = i.share_generation) THEN 'SENT' ELSE 'UNSENT' END`
 const invitationColumns = `i.id, i.event_id AS eventId, e.time_zone AS timeZone, i.group_name AS groupName, i.admin_version AS version,
+  ${dispatchStatus} AS dispatchStatus,
   ${inviteState} AS state, i.expires_at AS expiresAt, i.max_attendees AS maxAttendees,
   i.max_additional_guests AS maxAdditionalGuests, ${counts},
   count(CASE WHEN g.guest_type = 'ADDITIONAL' THEN 1 END) AS additional`
@@ -107,18 +110,54 @@ export class AdminRepository {
       coalesce(sum(confirmed - confirmedNominal), 0) AS confirmedAdditional FROM groups`, this.now).first<AdminSummary>()
   }
 
-  async invitations(q: string, state: InviteState | null, { limit, offset }: Pagination) {
+  async invitations(q: string, state: InviteState | null, { limit, offset }: Pagination, dispatch: DispatchStatus | null = null, codeHash: string | null = null) {
     const { results } = await this.bind(`SELECT ${invitationColumns} ${inviteJoin}
-      WHERE ${retainedEvent} AND (?2 = '' OR instr(lower(i.group_name), lower(?2)) > 0)
+      WHERE ${retainedEvent} AND (?2 = '' OR instr(${lowerName('i.group_name')}, ?2) > 0 OR i.short_code_hash = ?7)
         AND (?3 IS NULL OR (${inviteState}) = ?3)
+        AND (?6 IS NULL OR (${dispatchStatus}) = ?6)
       GROUP BY i.id ORDER BY i.group_name COLLATE NOCASE, i.id LIMIT ?4 OFFSET ?5`,
-    this.now, q, state, limit + 1, offset).all<AdminInvitation>()
+    this.now, q.toLowerCase(), state, limit + 1, offset, dispatch, codeHash).all<AdminInvitation>()
     return page(results, limit)
   }
 
   invitation(id: string) {
     return this.bind(`SELECT ${invitationColumns} ${inviteJoin}
       WHERE ${retainedEvent} AND i.id = ?2 GROUP BY i.id`, this.now, id).first<AdminInvitation>()
+  }
+
+  sharing(id: string) {
+    return this.bind(`SELECT i.share_credentials AS sealed, i.token_hash AS tokenHash, i.admin_version AS version,
+      e.id AS eventId, e.rsvp_deadline_at AS deadline, e.event_at AS eventAt, e.time_zone AS timeZone,
+      c.public_json AS content, c.event_fingerprint AS fingerprint
+      FROM invitations i JOIN events e ON e.id = i.event_id
+      LEFT JOIN site_content_selection s ON s.event_id = e.id AND s.id = 1
+      LEFT JOIN site_content c ON c.event_id = s.event_id AND c.section = 'event'
+        AND c.removed_at IS NULL AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL
+      WHERE i.id = ?2 AND i.state = 'ACTIVE' AND i.expires_at > ?1 AND ${writableEvent}`, this.now, id).first<{
+      sealed: string | null; tokenHash: string; version: number; eventId: string; deadline: number; eventAt: number | null
+      timeZone: string; content: string | null; fingerprint: string | null
+    }>()
+  }
+
+  async dispatches(id: string, { limit, offset }: Pagination) {
+    const { results } = await this.bind(`SELECT d.id, d.channel, d.actor_ref AS actor, d.occurred_at AS occurredAt
+      FROM invitation_dispatches d WHERE d.invitation_id = ?2 AND d.invitation_id IN (${retainedInvite})
+      ORDER BY d.occurred_at DESC, d.id DESC LIMIT ?3 OFFSET ?4`, this.now, id, limit + 1, offset).all<InvitationDispatch>()
+    return page(results, limit)
+  }
+
+  async confirmDispatch(id: string, version: number, channel: InviteChannel, operation: string) {
+    const [insert, duplicate] = await this.db.batch<{ id: string }>([
+      this.bind(`INSERT INTO invitation_dispatches(id, invitation_id, generation, channel, actor_ref, occurred_at)
+        SELECT ?3, i.id, i.share_generation, ?4, ?5, ?1 FROM invitations i
+        WHERE i.id = ?2 AND i.state = 'ACTIVE' AND i.expires_at > ?1 AND i.admin_version = ?6
+          AND i.share_credentials IS NOT NULL AND i.id IN (${writableInvite})
+        ON CONFLICT(id) DO NOTHING RETURNING id`, this.now, id, operation, channel, this.actor, version),
+      this.bind(`SELECT d.id FROM invitation_dispatches d JOIN invitations i ON i.id = d.invitation_id
+        WHERE d.id = ? AND d.invitation_id = ? AND d.channel = ? AND d.actor_ref = ?
+          AND d.generation = i.share_generation`, operation, id, channel, this.actor),
+    ])
+    return Boolean(insert.results.length || duplicate.results.length)
   }
 
   async guests(id: string, status: RsvpStatus | null, { limit, offset }: Pagination) {
@@ -148,12 +187,12 @@ export class AdminRepository {
     return { ...total.results[0] as Totals, items: rows.results as AdminParticipant[] }
   }
 
-  async create(id: string, eventId: string, fields: InviteFields, names: string[], hash: string, codeHash: string) {
+  async create(id: string, eventId: string, fields: InviteFields, names: string[], hash: string, codeHash: string, sealed: string) {
     // The audit INSERT is unconditional only after the invitation and all nominal rows succeed.
     const statements = [this.bind(`INSERT INTO invitations(id, event_id, group_name, token_hash, state, expires_at,
-      max_attendees, max_additional_guests, short_code_hash) VALUES (?2, (SELECT e.id FROM events e WHERE e.id = ?3 AND ${writableEvent}),
-        ?4, ?5, 'ACTIVE', ?6, ?7, ?8, ?9)`, this.now, id, eventId, fields.groupName, hash, fields.expiresAt,
-    fields.maxAttendees, fields.maxAdditionalGuests, codeHash), ...names.map(name => this.bind(`INSERT INTO guests(id, invitation_id,
+      max_attendees, max_additional_guests, short_code_hash, share_credentials) VALUES (?2, (SELECT e.id FROM events e WHERE e.id = ?3 AND ${writableEvent}),
+        ?4, ?5, 'ACTIVE', ?6, ?7, ?8, ?9, ?10)`, this.now, id, eventId, fields.groupName, hash, fields.expiresAt,
+    fields.maxAttendees, fields.maxAdditionalGuests, codeHash, sealed), ...names.map(name => this.bind(`INSERT INTO guests(id, invitation_id,
       display_name, guest_type, rsvp_status, created_at, updated_at) VALUES (?, ?, ?, 'REGISTERED', 'PENDING', ?, ?)`,
     crypto.randomUUID(), id, name, this.now, this.now))]
     return this.write('INVITE_CREATE', { id, invitationId: id, eventId }, statements, 'SUCCESS')
@@ -167,11 +206,12 @@ export class AdminRepository {
     fields.expiresAt, fields.maxAttendees, fields.maxAdditionalGuests)])
   }
 
-  rotate(id: string, version: number, hash: string, expiry: number | null, codeHash: string) {
+  rotate(id: string, version: number, hash: string, expiry: number | null, codeHash: string, sealed: string) {
     return this.write('INVITE_ROTATE', { id, invitationId: id }, [this.bind(`UPDATE invitations SET token_hash = ?4,
-      expires_at = coalesce(?5, expires_at), short_code_hash = ?6, admin_version = admin_version + 1
+      expires_at = coalesce(?5, expires_at), short_code_hash = ?6, share_credentials = ?7,
+      share_generation = share_generation + 1, admin_version = admin_version + 1
       WHERE id = ?2 AND admin_version = ?3 AND state = 'ACTIVE' AND coalesce(?5, expires_at) > ?1 AND short_code_hash IS NOT ?6
-        AND id IN (${writableInvite})`, this.now, id, version, hash, expiry, codeHash)])
+        AND id IN (${writableInvite})`, this.now, id, version, hash, expiry, codeHash, sealed)])
   }
 
   revoke(id: string, version: number) {

@@ -1,6 +1,7 @@
 import { ADMIN_API } from '../../shared/admin'
 
 const messages: Record<string, string> = {
+  share_key_unavailable: 'Não foi possível recuperar as credenciais com a chave de compartilhamento configurada.',
   invalid_content: 'Confira os campos obrigatórios, os limites de texto e os links desta seção.',
   invalid_faq_content: 'Preencha cada pergunta e resposta, respeite os limites de texto e use perguntas distintas.',
   event_details_pending: 'A publicação de local e mapa exige aprovação da DEC-010, data e fuso válidos, local e endereço completos.',

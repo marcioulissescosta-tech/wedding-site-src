@@ -19,7 +19,7 @@ interface EventPublication {
   timeZone: string
 }
 
-async function approvedDetails(event: EventContent, row: EventPublication, env: ContentBindings) {
+export async function approvedDetails(event: EventContent, row: EventPublication, env: ContentBindings) {
   if (row.eventId !== env.SITE_EVENT_DETAILS_APPROVED || !row.fingerprint) return null
   const details = eventDetails(event, row.eventAt, row.timeZone)
   return details && row.fingerprint === await fingerprint(details.eventAt, details.timeZone) ? details : null

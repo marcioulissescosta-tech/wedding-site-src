@@ -449,3 +449,84 @@ test('blocks writes at the configured shutdown and hides data after the retentio
     expect(await csv.text()).not.toContain(data.groupName)
   } finally { await runtimeDb.dispose() }
 })
+test('protects recoverable invitation credentials and records only explicitly confirmed dispatches', async () => {
+  const { invitationShareKey, openInvitation, sealInvitation } = await import('../../worker/admin/invite-credentials')
+  const key = (await invitationShareKey('12'.repeat(32)))!
+  const wrongKey = (await invitationShareKey('34'.repeat(32)))!
+  const sampleToken = 'A'.repeat(43)
+  const sampleHash = await tokenHash(sampleToken)
+  const envelope = await sealInvitation(key, 'grupo-fixture', sampleHash, sampleToken, 'TEST-1234')
+  expect(envelope).not.toBe(await sealInvitation(key, 'grupo-fixture', sampleHash, sampleToken, 'TEST-1234'))
+  await expect(openInvitation(key, 'grupo-fixture', sampleHash, envelope)).resolves.toEqual({ token: sampleToken, code: 'TEST-1234' })
+  await expect(openInvitation(key, 'outro-grupo', sampleHash, envelope)).rejects.toThrow()
+  await expect(openInvitation(wrongKey, 'grupo-fixture', sampleHash, envelope)).rejects.toThrow()
+  await expect(openInvitation(key, 'grupo-fixture', sampleHash, envelope + '00')).rejects.toThrow()
+
+  const legacyRuntime = dbState()
+  const legacy = await (async () => {
+    try { return await seedGroup(await legacyRuntime.getD1Database('DB'), 'Grupo legado para compartilhamento') }
+    finally { await legacyRuntime.dispose() }
+  })()
+  const legacyPath = `/invitations/${legacy.invitationId}`
+  const legacyShare = await (await call(legacyPath + '/share')).json()
+  expect(legacyShare.credentials).toBeNull()
+  const created = await call('/invitations', { method: 'POST', body: {
+    groupName: 'Compartilhamento fictício API', eventId: legacy.eventId,
+    expiresAt: new Date(Date.now() + 48 * HOUR).toISOString(), maxAttendees: 2, maxAdditionalGuests: 1, registered: ['Participante sintético'],
+  } })
+  expect(created.status).toBe(201)
+  const issued = await created.json()
+  const base = `/invitations/${issued.id}`
+  const share = await call(base + '/share')
+  expect(share.status).toBe(200)
+  expect(share.headers.get('cache-control')).toBe('private, no-store')
+  expect(await share.json()).toMatchObject({ credentials: issued, invitation: { dispatchStatus: 'UNSENT', pending: 1 } })
+  expect((await call(base + '/share', { jwt: null })).status).toBe(403)
+  expect((await call(base + '/dispatches', { jwt: null })).status).toBe(403)
+  expect(await (await call(base + '/dispatches')).json()).toEqual({ items: [], hasMore: false })
+  const search = await (await call('/invitations/search', { method: 'POST', body: { q: issued.code, dispatch: 'UNSENT' } })).text()
+  expect(search).toContain(issued.id)
+  expect(search).not.toContain(issued.code)
+  expect(search).not.toContain(issued.link)
+
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const stored = await db.prepare('SELECT share_credentials AS sealed, token_hash AS hash FROM invitations WHERE id=?')
+      .bind(issued.id).first<{ sealed: string; hash: string }>()
+    expect(stored?.sealed).toMatch(/^v1\.[a-f0-9]+\.[a-f0-9]+$/)
+    const token = new URL(issued.link).hash.slice(1)
+    expect(stored?.sealed.includes(token)).toBe(false)
+    expect(stored?.hash).toBe(await tokenHash(token))
+    const legacyRow = await db.prepare('SELECT share_credentials AS sealed FROM invitations WHERE id=?').bind(legacy.invitationId).first()
+    expect(legacyRow?.sealed).toBeNull()
+  } finally { await local.dispose() }
+
+  const dispatch = { version: 1, channel: 'WHATSAPP', operation: crypto.randomUUID(), confirmed: true }
+  const send = (body: object, options: { jwt?: string | null; origin?: string } = {}) =>
+    call(base + '/dispatches', { method: 'POST', body, ...options })
+  expect((await send(dispatch, { jwt: null })).status).toBe(403)
+  expect((await send(dispatch, { origin: 'https://other.example.invalid' })).status).toBe(403)
+  expect((await send({ ...dispatch, confirmed: false })).status).toBe(400)
+  expect((await send({ ...dispatch, channel: 'SMS' })).status).toBe(400)
+  expect((await send(dispatch)).status).toBe(204)
+  expect((await send(dispatch)).status).toBe(204)
+  expect((await send({ ...dispatch, channel: 'EMAIL', operation: crypto.randomUUID() }, { jwt: runtime().credentials.second })).status).toBe(204)
+  const history = await (await call(base + '/dispatches?limit=1')).json()
+  expect(history).toMatchObject({ hasMore: true, items: [{ channel: 'EMAIL', occurredAt: expect.any(Number), actor: expect.stringMatching(/^[a-f0-9]{64}$/) }] })
+  const next = await (await call(base + '/dispatches?limit=1&offset=1')).json()
+  expect(next.items[0].actor).not.toBe(history.items[0].actor)
+  expect(await (await call(base + '/share')).json()).toMatchObject({ credentials: issued, invitation: { dispatchStatus: 'SENT', pending: 1 } })
+
+  const rotated = await call(base + '/rotate', { method: 'POST', body: { version: 1, expiresAt: null } })
+  expect(rotated.status).toBe(200)
+  const replacement = await rotated.json()
+  expect(replacement.link).not.toBe(issued.link)
+  expect(replacement.code).not.toBe(issued.code)
+  expect((await send(dispatch)).status).toBe(409)
+  expect(await (await call(base + '/share')).json()).toMatchObject({ credentials: replacement, invitation: { dispatchStatus: 'UNSENT', pending: 1 } })
+  expect((await (await call(base + '/dispatches')).json()).items).toHaveLength(2)
+  const upgraded = await call(legacyPath + '/rotate', { method: 'POST', body: { version: legacyShare.invitation.version, expiresAt: null } })
+  expect(upgraded.status).toBe(200)
+  expect(await (await call(legacyPath + '/share')).json()).toMatchObject({ credentials: await upgraded.json() })
+})
