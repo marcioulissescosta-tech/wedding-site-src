@@ -320,13 +320,14 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       ? (draft as PlaylistContent).sections.map(group => ({ id: group.id, title: group.title,
         items: group.tracks.map(track => ({ id: track.id, title: track.title, detail: track.artist })) }))
       : (draft as DressCodeContent).sections.map(group => ({ id: group.id, title: group.title, note: group.note,
-        items: group.colors.map(color => ({ id: color.id, title: color.name, detail: color.note })) }))
+        items: group.colors.map(color => ({ id: color.id, title: color.name, detail: color.note, swatches: color.swatches })) }))
     return <>
       <EditorialCatalog section={section} groups={groups} dirty={dirty} pending={ops.pending} confirm={ops.confirm}
         update={next => update(playlist ? { sections: next.map(group => ({ id: group.id, title: group.title,
           tracks: group.items.map(item => ({ id: item.id, title: item.title, artist: item.detail })) })) }
           : { sections: next.map(group => ({ id: group.id, title: group.title, note: group.note ?? '',
-            colors: group.items.map(item => ({ id: item.id, name: item.title, note: item.detail })) })) })}
+            colors: group.items.map(item => ({ id: item.id, name: item.title, note: item.detail,
+              ...(item.swatches ? { swatches: item.swatches } : {}) })) })) })}
         status={status}
         topActions={<>{previewButton}{publishButton}</>}
         bottomActions={<>{unpublish}{discardButton}{saveButton}</>} />

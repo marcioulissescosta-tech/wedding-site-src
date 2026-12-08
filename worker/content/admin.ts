@@ -68,7 +68,7 @@ export async function adminContent(request: Request, url: URL, db: GiftDatabase,
     }
     if (method !== 'PATCH' && method !== 'POST' && method !== 'DELETE')
       return problem(405, 'method_not_allowed', { Allow: 'GET, PATCH, POST, DELETE' })
-    const body = await readJson(request, 96 * 1024)
+    const body = await readJson(request, (section === 'playlist' && method === 'PATCH' ? 512 : 96) * 1024)
     if (!body || !integer(body.revision)) return invalid()
     const revision = body.revision
     if (method === 'PATCH' && !action) {

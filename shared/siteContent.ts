@@ -13,7 +13,7 @@ export const sectionNames: Record<ContentSection, string> = {
   playlist: 'Playlist da festa', 'dress-code': 'Dress-code',
 }
 export const contentLimits = { short: 120, introduction: 400, body: 1800, address: 240, origin: 253,
-  story: 8, lodging: 10, faq: 12, extraSections: 8, extraItems: 8, extraNote: 160 } as const
+  story: 8, lodging: 10, faq: 12, extraSections: 8, playlistTracks: 50, dressColors: 8, dressSwatches: 8, extraNote: 160 } as const
 
 export interface HomeHeroDraft { id: string; alt: string; approvedForPublicUse: boolean }
 export interface HomeHero { id: string; alt: string; width: number; height: number }
@@ -27,7 +27,7 @@ export interface EventContent { notice: string; instructions: string; venue: str
 export interface LodgingContent { items: { kind: 'LODGING' | 'TRANSPORT'; title: string; body: string; url: string }[] }
 export interface FaqContent { items: { question: string; answer: string }[] }
 export interface PlaylistTrack { id: string; title: string; artist: string }
-export interface DressColor { id: string; name: string; note: string }
+export interface DressColor { id: string; name: string; note: string; swatches?: string[] }
 export interface PlaylistContent { sections: { id: string; title: string; tracks: PlaylistTrack[] }[] }
 export interface DressCodeContent { sections: { id: string; title: string; note: string; colors: DressColor[] }[] }
 export interface ContentBySection {

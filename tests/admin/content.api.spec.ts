@@ -251,11 +251,17 @@ test('publishes event extras independently and isolates approved snapshots from 
 
     const [first, second] = listing.playlist.sections
     const [a, b] = first.tracks
-    const reordered = { sections: [{ ...second, title: first.title, tracks: [b] }, { ...first, tracks: [a] }] }
+    const tracks = [a, ...Array.from({ length: 11 }, (_, index) => ({ ...a, id: crypto.randomUUID(), title: `Faixa adicional ${index + 1}` }))]
+    const reordered = { sections: [{ ...second, title: first.title, tracks: [b] }, { ...first, tracks }] }
     expect((await save(playlist, 2, { sections: [{ ...first, tracks: [a, { ...b, id: a.id }] }] })).status).toBe(400)
     expect((await save(playlist, 2, { sections: [{ ...first, tracks: [{ ...a, artist: 'https://example.invalid' }] }] })).status).toBe(400)
     expect((await save(playlist, 2, { sections: [{ ...first, tracks: [{ ...a, title: 'spotify:track:ficticia' }] }] })).status).toBe(400)
     expect((await save(dress, 1, { sections: [{ ...listing['dress-code'].sections[0], colors: [{ id: a.id, name: '', note: '' }] }] })).status).toBe(400)
+    const dressSection = listing['dress-code'].sections[0]
+    const [dressColor, legacyColor] = dressSection.colors
+    const dressWith = (swatches: unknown[]) => ({ sections: [{ ...dressSection, colors: [{ ...dressColor, swatches }, legacyColor] }] })
+    for (const swatches of [['#123'], ['#123456\n'], ['url(https://example.com/)'], [123], Array(9).fill('#ffffff')])
+      expect((await save(dress, 1, dressWith(swatches))).status).toBe(400)
     const writes = await Promise.all([
       call(playlist, { method: 'PATCH', body: { revision: 2, draft: reordered }, jwt: credentials.valid }),
       call(playlist, { method: 'PATCH', body: { revision: 2, draft: reordered }, jwt: credentials.second }),
@@ -264,12 +270,17 @@ test('publishes event extras independently and isolates approved snapshots from 
     expect(await (await read(music)).json()).toEqual(listing.playlist)
     expect((await publish(dress, 1, credentials.second)).status).toBe(204)
     expect(await (await read(colors)).json()).toEqual(listing['dress-code'])
+    expect((await save(dress, 2, dressWith(['#FFFFFF', '#C0FFEE']))).status).toBe(204)
+    expect(await (await read(colors)).json()).toEqual(listing['dress-code'])
+    const approvedDress = dressWith(['#ffffff', '#c0ffee'])
+    expect((await publish(dress, 3)).status).toBe(204)
+    expect(await (await read(colors)).json()).toEqual(approvedDress)
     expect((await publish(playlist, 2)).status).toBe(409)
     expect((await publish(playlist, 3)).status).toBe(204)
     expect(await (await read(music)).json()).toEqual(reordered)
     expect((await call(playlist + '/unpublish', { method: 'POST', body: { revision: 4 } })).status).toBe(204)
     expect((await read(music)).status).toBe(204)
-    expect(await (await read(colors)).json()).toEqual(listing['dress-code'])
+    expect(await (await read(colors)).json()).toEqual(approvedDress)
     expect((await call(playlist, { method: 'DELETE', body: { revision: 5 } })).status).toBe(204)
     const audit = await (await call(path(event, 'audit'))).json() as { items: { section: string; action: string; result: string; actor: string }[] }
     expect(audit.items).toEqual(expect.arrayContaining([

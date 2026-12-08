@@ -126,7 +126,7 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
       if (!exactFields(row, ['id','title','tracks'])) return
       const id = getId(row.id)
       const title = catalogText(row.title, contentLimits.short)
-      const tracks = list(row.tracks, contentLimits.extraItems, track => {
+      const tracks = list(row.tracks, contentLimits.playlistTracks, track => {
         const id = getId(track.id)
         const title = catalogText(track.title, contentLimits.short)
         const artist = catalogText(track.artist, contentLimits.short)
@@ -141,11 +141,18 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
       const id = getId(row.id)
       const title = catalogText(row.title, contentLimits.short)
       const note = catalogText(row.note, contentLimits.extraNote, true)
-      const colors = list(row.colors, contentLimits.extraItems, color => {
+      const colors = list(row.colors, contentLimits.dressColors, color => {
         const id = getId(color.id)
         const name = catalogText(color.name, contentLimits.short)
         const note = catalogText(color.note, contentLimits.extraNote, true)
-        if (exactFields(color, ['id','name','note']) && id && name && note !== undefined) return { id, name, note }
+        const withSwatches = Object.hasOwn(color, 'swatches')
+        if (!exactFields(color, withSwatches ? ['id','name','note','swatches'] : ['id','name','note'])
+          || !id || !name || note === undefined) return
+        if (!withSwatches) return { id, name, note }
+        const { swatches } = color
+        if (!Array.isArray(swatches) || swatches.length > contentLimits.dressSwatches
+          || !swatches.every(value => typeof value === 'string' && value.length === 7 && /^#[0-9a-f]{6}$/i.test(value))) return
+        return { id, name, note, swatches: swatches.map(value => value.toLowerCase()) }
       })
       if (id && title && note !== undefined && colors) return { id, title, note, colors }
     })

@@ -215,15 +215,16 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await page.route('**' + music, route => status === 200 ? route.continue() : route.fulfill({ status }))
   const response = await page.goto('/evento')
   expect(await response!.text()).not.toContain('Primeira faixa fictícia')
-  const playlist = page.locator('details[data-catalog=playlist]')
-  const dress = page.locator('details[data-catalog=dress-code]')
-  await expect(playlist).toBeVisible()
-  await expect(playlist.locator('summary')).toHaveAccessibleName('Ver músicas · Playlist da festa')
-  await expect(dress.locator('summary')).toHaveAccessibleName('Ver orientações · Dress-code')
-  await expect(dress).not.toHaveAttribute('open', '')
-  await expect(playlist).not.toHaveAttribute('open', '')
+  const musicButton = page.getByRole('button', { name: 'Ver músicas · Playlist da festa' })
+  const dressButton = page.getByRole('button', { name: 'Ver orientações · Dress-code' })
+  const playlist = page.getByRole('dialog', { name: 'Playlist da festa · O evento' })
+  const dress = page.getByRole('dialog', { name: 'Dress-code · O evento' })
+  await expect(musicButton).toBeVisible()
+  await expect(dressButton).toBeVisible()
+  await expect(dress).toHaveCount(0)
+  await expect(playlist).toHaveCount(0)
   expect(reads).toEqual([])
-  await activate(playlist.locator('summary'))
+  await activate(musicButton)
   await expect(playlist.getByRole('alert')).toBeVisible()
   expect(reads).not.toContain(eventExtraPath('dress-code'))
   status = 200
@@ -231,36 +232,69 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   await expect(playlist.getByRole('listitem')).toHaveText([
     'Primeira faixa fictícia · Intérprete sintético', 'Segunda faixa fictícia · Outro intérprete sintético',
   ])
-  await activate(dress.locator('summary'))
+  if (hasTouch) await playlist.getByRole('button', { name: 'Fechar', exact: true }).tap()
+  else await page.keyboard.press('Escape')
+  await expect(playlist).toHaveCount(0)
+  await expect(musicButton).toBeFocused()
+  await activate(dressButton)
   await expect(dress.getByText('Observação ilustrativa.')).toBeVisible()
   await expect(dress.locator('li strong')).toHaveText(['Azul fictício', 'Verde fictício'])
+  const swatches = dress.locator('.dress-swatches > span')
+  await expect(swatches).toHaveCount(2)
+  await expect(swatches.first()).toHaveCSS('background-color', 'rgb(0, 31, 84)')
+  await expect(swatches.last()).toHaveCSS('background-color', 'rgb(135, 206, 235)')
+  await page.route('**' + eventExtraPath('dress-code'), route => route.fulfill({ json: { sections: [] } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(dress.getByText('Ainda não há orientações publicadas.')).toBeVisible()
+  await activate(dress.getByRole('button', { name: 'Fechar Dress-code' }))
+  await expect(dress).toHaveCount(0)
+  await expect(dressButton).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   status = 204
-  await activate(playlist.locator('summary'))
-  await expect(playlist.locator('.event-catalog')).toHaveCount(0)
-  await activate(playlist.locator('summary'))
+  await activate(musicButton)
   await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
 
   status = 404
   const reopened = page.waitForResponse(response => new URL(response.url()).pathname === music && response.status() === 404)
-  // Two native transitions in one task can be represented by a single toggle.
-  await playlist.evaluate((details: HTMLDetailsElement) => {
-    details.open = false
-    details.open = true
-  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await reopened
   await expect(playlist.getByText('Conteúdo indisponível para esta sessão.')).toBeVisible()
-  await expect(dress.getByText('Azul fictício')).toBeVisible()
-  await page.route('**' + eventExtraPath('dress-code'), route => route.fulfill({ json: { sections: [] } }))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(dress.getByText('Ainda não há orientações publicadas.')).toBeVisible()
   await page.reload()
-  await expect(playlist).not.toHaveAttribute('open', '')
-  await expect(dress).not.toHaveAttribute('open', '')
-  status = 404
-  await activate(playlist.locator('summary'))
+  await expect(playlist).toHaveCount(0)
+  await expect(dress).toHaveCount(0)
+  await activate(musicButton)
   await expect(playlist.getByText('Conteúdo indisponível para esta sessão.')).toBeVisible()
   await expect(playlist.getByRole('listitem')).toHaveCount(0)
+})
+
+test('shows ten tracks per page and switches playlist sections by keyboard and touch', async ({ page, hasTouch }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await openFixture(page)
+  const tracks = Array.from({ length: 12 }, (_, index) => ({
+    id: crypto.randomUUID(), title: `Faixa ${index + 1}`, artist: 'Artista fictício',
+  }))
+  await page.route('**' + eventExtraPath('playlist'), route => route.fulfill({ json: { sections: [
+    { id: crypto.randomUUID(), title: 'Recepção', tracks },
+    { id: crypto.randomUUID(), title: 'Encerramento', tracks: [{ ...tracks[0], id: crypto.randomUUID(), title: 'Música final' }] },
+  ] } }))
+  await page.goto('/evento')
+  await page.getByRole('button', { name: 'Ver músicas · Playlist da festa' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Playlist da festa · O evento' })
+  const reception = dialog.getByRole('tab', { name: 'Recepção' })
+  const closing = dialog.getByRole('tab', { name: 'Encerramento' })
+  await expect(reception).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog.getByRole('listitem')).toHaveCount(10)
+  await dialog.getByRole('button', { name: 'Próxima' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('Página 2 de 2')
+  await expect(dialog.getByRole('listitem')).toHaveText(['Faixa 11 · Artista fictício', 'Faixa 12 · Artista fictício'])
+  if (hasTouch) await closing.tap()
+  else { await reception.focus(); await page.keyboard.press('ArrowRight'); await expect(closing).toBeFocused() }
+  await expect(dialog.getByRole('tabpanel', { name: 'Encerramento' })).toBeVisible()
+  await expect(dialog.getByRole('listitem')).toHaveText(['Música final · Artista fictício'])
+  await reception.click()
+  await expect(dialog.getByRole('status')).toHaveText('Página 1 de 2')
+  await expect(dialog.getByRole('listitem')).toHaveCount(10)
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate(element => element.clientWidth))
 })
 
 test('fits published Home content to mobile and falls back when the cover fails', async ({ page }) => {

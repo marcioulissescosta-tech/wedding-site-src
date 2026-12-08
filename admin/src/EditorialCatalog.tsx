@@ -1,12 +1,14 @@
 import { useId, useState, type ReactNode } from 'react'
 import { contentLimits as limits, sectionNames, type EventExtraSection } from '../../shared/siteContent'
+import { DressSwatches } from '../../src/EventExtras'
 import { Dialog } from './components'
 import type { Confirm } from './forms'
 
-export type CatalogItem = { id: string; title: string; detail: string }
+export type CatalogItem = { id: string; title: string; detail: string; swatches?: string[] }
 export type CatalogGroup = { id: string; title: string; note?: string; items: CatalogItem[] }
 type Edit = { groupId: string; item?: CatalogItem } | { group?: CatalogGroup }
 const pageLimit = 12
+const itemCapacity = (section: EventExtraSection) => section === 'playlist' ? limits.playlistTracks : limits.dressColors
 
 function move<T>(rows: T[], index: number, delta: number) {
   const next = [...rows]
@@ -29,6 +31,7 @@ export function EditorialCatalog({ section, groups, update, dirty, pending, conf
   const itemName = playlist ? 'música' : 'cor'
   const detailName = playlist ? 'Artista' : 'Observação'
   const focused = groups.find(group => group.id === filter)
+  const itemLimit = itemCapacity(section)
   const all = groups.flatMap(group => group.items.map((item, index) => ({ group, item, index })))
   const needle = search.trim().toLocaleLowerCase()
   const matching = all.filter(({ group, item }) => (!focused || group.id === focused.id) &&
@@ -73,10 +76,10 @@ export function EditorialCatalog({ section, groups, update, dirty, pending, conf
     <section className="editorial-surface" aria-label={playlist ? 'Músicas da playlist' : 'Cores e orientações'}>
       <div className="editorial-surface-head">
         <div><h3>{playlist ? 'Músicas da playlist' : 'Cores e orientações'}</h3><p className="editorial-muted">Busca e ações para os itens do rascunho.</p></div>
-        <button type="button" className="primary" disabled={pending || !groups.some(group => group.items.length < limits.extraItems)}
+        <button type="button" className="primary" disabled={pending || !groups.some(group => group.items.length < itemLimit)}
           onClick={event => {
-            const target = focused?.items.length === limits.extraItems ? undefined : focused
-            const available = target ?? groups.find(group => group.items.length < limits.extraItems)
+            const target = focused?.items.length === itemLimit ? undefined : focused
+            const available = target ?? groups.find(group => group.items.length < itemLimit)
             if (available) open({ groupId: available.id }, event.currentTarget)
           }}>+ Adicionar {itemName}</button>
       </div>
@@ -116,7 +119,8 @@ export function EditorialCatalog({ section, groups, update, dirty, pending, conf
         <table><thead><tr><th scope="col">Ordem</th><th scope="col">{playlist ? 'Música' : 'Cor'}</th><th scope="col">{detailName}</th><th scope="col">Ações</th></tr></thead>
           <tbody>{rows.map(({ group, item, index }) => <tr key={item.id}>
             <td>{String(index + 1).padStart(2, '0')}</td>
-            <td><strong>{item.title}</strong><div className="editorial-muted">{group.title}</div></td>
+            <td><div className="dress-color-name"><strong>{item.title}</strong><DressSwatches colors={item.swatches} /></div>
+              <div className="editorial-muted">{group.title}</div></td>
             <td>{item.detail}</td>
             <td><div className="editorial-buttons">
               <button type="button" className="editorial-small" disabled={pending} onClick={event => open({ groupId: group.id, item }, event.currentTarget)}>Editar</button>
@@ -153,8 +157,10 @@ function CatalogDrawer({ editor, section, groups, trigger, close, saveGroup, sav
   const playlist = section === 'playlist'
   const itemName = playlist ? 'música' : 'cor'
   const original = itemEditor ? editor.item : editor.group
+  const itemLimit = itemCapacity(section)
   const [title, setTitle] = useState(original?.title ?? '')
   const [detail, setDetail] = useState((itemEditor ? editor.item?.detail : editor.group?.note) ?? '')
+  const [swatches, setSwatches] = useState((itemEditor ? editor.item?.swatches : undefined) ?? [])
   const [groupId, setGroupId] = useState(itemEditor ? editor.groupId : '')
   const [error, setError] = useState('')
   const sectionField = useId()
@@ -167,10 +173,10 @@ function CatalogDrawer({ editor, section, groups, trigger, close, saveGroup, sav
       const id = original?.id ?? crypto.randomUUID()
       if (itemEditor) {
         const target = groups.find(group => group.id === groupId)
-        if (!target || (target.items.length >= limits.extraItems && !target.items.some(item => item.id === id))) {
+        if (!target || (target.items.length >= itemLimit && !target.items.some(item => item.id === id))) {
           setError('Selecione uma seção com espaço disponível.'); return
         }
-        saveItem({ id, title: title.trim(), detail: detail.trim() }, groupId, editor.groupId)
+        saveItem({ id, title: title.trim(), detail: detail.trim(), ...(!playlist && swatches.length ? { swatches } : {}) }, groupId, editor.groupId)
       } else {
         if (groups.some(group => group.id !== id && group.title.toLocaleLowerCase() === title.trim().toLocaleLowerCase())) {
           setError('Já existe uma seção com este nome.'); return
@@ -185,9 +191,21 @@ function CatalogDrawer({ editor, section, groups, trigger, close, saveGroup, sav
         {(itemEditor || !playlist) && <label className="field"><strong>{itemEditor ? playlist ? 'Artista' : 'Observação' : 'Orientação da seção (opcional)'}</strong>
           <textarea rows={3} required={itemEditor && playlist} maxLength={playlist ? limits.short : limits.extraNote}
             value={detail} onChange={event => setDetail(event.target.value)} /></label>}
+        {itemEditor && !playlist && <fieldset className="editorial-swatch-fields">
+          <legend>Amostras de cor</legend>
+          {swatches.map((color, index) => <div className="editorial-swatch-row" key={index}>
+            <label>Amostra {index + 1} <input type="color" value={color}
+              onChange={event => setSwatches(swatches.map((value, position) => position === index ? event.target.value : value))} /></label>
+            <output>{color.toUpperCase()}</output>
+            <button type="button" aria-label={`Remover amostra ${index + 1}`}
+              onClick={() => setSwatches(swatches.filter((_, position) => position !== index))}>Remover</button>
+          </div>)}
+          <button type="button" disabled={swatches.length >= limits.dressSwatches}
+            onClick={() => setSwatches([...swatches, '#808080'])}>Adicionar amostra</button>
+        </fieldset>}
         {itemEditor && <div className="field"><label htmlFor={sectionField}>Seção</label>
           <select id={sectionField} aria-describedby={sectionField + '-help'} value={groupId} onChange={event => setGroupId(event.target.value)}>{groups.map(group => <option key={group.id} value={group.id}
-            disabled={group.items.length >= limits.extraItems && !group.items.some(item => item.id === editor.item?.id)}>{group.title}</option>)}</select>
+            disabled={group.items.length >= itemLimit && !group.items.some(item => item.id === editor.item?.id)}>{group.title}</option>)}</select>
           <small id={sectionField + '-help'}>Mover entre seções não altera os dados do item.</small>
         </div>}
         {error && <p role="alert">{error}</p>}

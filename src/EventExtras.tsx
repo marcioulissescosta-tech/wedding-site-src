@@ -1,23 +1,80 @@
-import { useEffect, useState } from 'react'
-import { eventExtraPath, eventExtraSections, sectionNames, type ContentBySection, type EventExtraSection } from '../shared/siteContent'
+import { useEffect, useId, useState } from 'react'
+import { eventExtraPath, eventExtraSections, sectionNames, type ContentBySection, type DressCodeContent,
+  type EventExtraSection, type PlaylistContent } from '../shared/siteContent'
 import { INVITATION_CONTEXT_CHANGE, invitationFetch } from './rsvp/client'
 import { EventCard } from './EventCard'
+import { EventDialog } from './EventDialog'
 
 type Document = ContentBySection[EventExtraSection]
 
-export function EventExtraContent({ section, content }: { section: EventExtraSection; content: Document }) {
-  if (!content.sections.length) return <p>{section === 'playlist' ? 'Ainda não há músicas publicadas.' : 'Ainda não há orientações publicadas.'}</p>
+const tracksPerPage = 10
+
+export function DressSwatches({ colors }: { colors?: string[] }) {
+  if (!colors?.length) return null
+  return <span className="dress-swatches" aria-hidden="true">{colors.map((color, index) =>
+    <span key={index} style={{ backgroundColor: color }} />)}</span>
+}
+
+function DressSections({ content }: { content: DressCodeContent }) {
   return <div className="event-extra-content">{content.sections.map(group => <section key={group.id}>
     <h3>{group.title}</h3>
-    {'tracks' in group ? group.tracks.length ? <ol>{group.tracks.map(track => <li key={track.id}>
-      <strong>{track.title}</strong> · {track.artist}
-    </li>)}</ol> : <p>Nenhuma música nesta seção.</p> : <>
-      {group.note && <p className="editorial-text">{group.note}</p>}
-      {group.colors.length ? <ol>{group.colors.map(color => <li key={color.id}>
-        <strong>{color.name}</strong>{color.note && <p className="editorial-text">{color.note}</p>}
-      </li>)}</ol> : <p>Nenhuma cor nesta seção.</p>}
-    </>}
+    {group.note && <p className="editorial-text">{group.note}</p>}
+    {group.colors.length ? <ul className="dress-colors">{group.colors.map(color => <li key={color.id}>
+      <div className="dress-color-name"><strong>{color.name}</strong><DressSwatches colors={color.swatches} /></div>
+      {color.note && <p className="editorial-text">{color.note}</p>}
+    </li>)}</ul> : <p>Nenhuma cor nesta seção.</p>}
   </section>)}</div>
+}
+
+export function EventExtraContent({ section, content }: { section: EventExtraSection; content?: Document }) {
+  const id = useId()
+  const [view, setView] = useState({ sectionId: '', page: 0 })
+  if (!content) return null
+  if (!content.sections.length) return <p>{section === 'playlist' ? 'Ainda não há músicas publicadas.' : 'Ainda não há orientações publicadas.'}</p>
+  if (section === 'dress-code') return <DressSections content={content as DressCodeContent} />
+
+  const { sections } = content as PlaylistContent
+  const active = sections.find(group => group.id === view.sectionId) ?? sections[0]
+  const pages = Math.max(1, Math.ceil(active.tracks.length / tracksPerPage))
+  const page = view.sectionId === active.id ? Math.min(view.page, pages - 1) : 0
+  const start = page * tracksPerPage
+  return <div className="event-extra-content">
+    <div role="tablist" aria-label="Seções da playlist" className="event-playlist-tabs">
+      {sections.map((group, index) => <button key={group.id} type="button" role="tab" id={id + '-tab-' + index}
+        aria-selected={group === active} aria-controls={id + '-panel-' + index} tabIndex={group === active ? 0 : -1}
+        onClick={() => { if (group !== active) setView({ sectionId: group.id, page: 0 }) }}
+        onKeyDown={event => {
+          let next: number
+          switch (event.key) {
+            case 'ArrowLeft': next = (index + sections.length - 1) % sections.length; break
+            case 'ArrowRight': next = (index + 1) % sections.length; break
+            case 'Home': next = 0; break
+            case 'End': next = sections.length - 1; break
+            default: return
+          }
+          event.preventDefault()
+          setView({ sectionId: sections[next].id, page: 0 })
+          document.getElementById(id + '-tab-' + next)?.focus()
+        }}>{group.title}</button>)}
+    </div>
+    {sections.map((group, index) => <section role="tabpanel" id={id + '-panel-' + index} aria-labelledby={id + '-tab-' + index}
+      hidden={group !== active} key={group.id} tabIndex={0}>
+      {group === active && (group.tracks.length ? <>
+        <ol start={start + 1} className="event-track-list">
+          {group.tracks.slice(start, start + tracksPerPage).map(track => <li key={track.id}>
+            <strong>{track.title}</strong><span> · {track.artist}</span>
+          </li>)}
+        </ol>
+        {pages > 1 && <nav className="event-playlist-pages" aria-label="Paginação de músicas">
+          <button type="button" className="photo-journey-button" disabled={page === 0}
+            onClick={() => setView({ sectionId: active.id, page: page - 1 })}>Anterior</button>
+          <span role="status">Página {page + 1} de {pages}</span>
+          <button type="button" className="photo-journey-button" disabled={page + 1 === pages}
+            onClick={() => setView({ sectionId: active.id, page: page + 1 })}>Próxima</button>
+        </nav>}
+      </> : <p>Nenhuma música nesta seção.</p>)}
+    </section>)}
+  </div>
 }
 
 type Result = { kind: 'loading' | 'absent' | 'denied' | 'error' } | { kind: 'loaded'; content: Document }
@@ -61,32 +118,25 @@ function OpenExtra({ section }: { section: EventExtraSection }) {
       document.removeEventListener('visibilitychange', load)
     }
   }, [section, attempt])
-  if (result.kind === 'loaded') return <EventExtraContent section={section} content={result.content} />
-  if (result.kind === 'loading') return <p role="status">Carregando conteúdo…</p>
-  if (result.kind === 'absent') return <p>Conteúdo ainda não publicado.</p>
-  if (result.kind === 'denied') return <p>Conteúdo indisponível para esta sessão.</p>
-  return <div><p role="alert">Não foi possível carregar este conteúdo.</p>
-    <button type="button" className="rsvp-button" onClick={() => retry(value => value + 1)}>Tentar novamente</button></div>
+  return <>
+    <EventExtraContent section={section} content={result.kind === 'loaded' ? result.content : undefined} />
+    {result.kind === 'loading' && <p role="status">Carregando conteúdo…</p>}
+    {result.kind === 'absent' && <p>Conteúdo ainda não publicado.</p>}
+    {result.kind === 'denied' && <p>Conteúdo indisponível para esta sessão.</p>}
+    {result.kind === 'error' && <div><p role="alert">Não foi possível carregar este conteúdo.</p>
+      <button type="button" className="rsvp-button" onClick={() => retry(value => value + 1)}>Tentar novamente</button></div>}
+  </>
 }
 
 function EventExtra({ section }: { section: EventExtraSection }) {
-  const [opening, setOpening] = useState<number | null>(null)
-  const open = opening !== null
   const playlist = section === 'playlist'
-  const action = open ? (playlist ? 'Recolher músicas' : 'Recolher orientações') : (playlist ? 'Ver músicas' : 'Ver orientações')
-  return <EventCard title={playlist ? 'Playlist' : 'Dress-code'} icon={playlist ? '🎵' : '🌿'}>
+  const title = sectionNames[section]
+  const action = playlist ? 'Ver músicas' : 'Ver orientações'
+  return <EventCard id={section} title={playlist ? 'Playlist' : title} icon={playlist ? '🎵' : '🌿'}>
     <p>{playlist ? 'As músicas que vão acompanhar nossa celebração.' : 'Orientações de cores, estilo e detalhes para nossos convidados.'}</p>
-    <details className="event-extra" data-catalog={section} onToggle={event => {
-      const expanded = event.currentTarget.open
-      // The browser can deliver one toggle for a rapid close and reopen.
-      setOpening(previous => expanded ? (previous ?? 0) + 1 : null)
-    }}>
-      <summary tabIndex={0} className="photo-journey-button"
-        aria-label={`${action} · ${sectionNames[section]}`}>
-        {action}
-      </summary>
-      {open && <div className="event-catalog"><OpenExtra key={opening} section={section} /></div>}
-    </details>
+    <EventDialog title={`${title} · O evento`} action={action} actionLabel={`${action} · ${title}`} closeLabel={`Fechar ${title}`}>
+      <div className="event-catalog"><OpenExtra section={section} /></div>
+    </EventDialog>
   </EventCard>
 }
 

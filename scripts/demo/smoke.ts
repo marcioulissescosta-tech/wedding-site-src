@@ -80,7 +80,9 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 13)
+    const expectedMigrations = readdirSync('migrations').filter(file => /^\d{4}_.*\.sql$/.test(file)).sort()
+    const { results } = await db.prepare('SELECT name FROM d1_migrations ORDER BY name').all<{ name: string }>()
+    assert.deepEqual(results.map((row: { name: string }) => row.name), expectedMigrations)
     assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
       { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
     assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
@@ -134,7 +136,7 @@ export async function smoke(root: string, headed: boolean) {
   const adminReads: string[] = []
   const editedGroup = 'Grupo fictício para expiração Nova York revisado'
   try {
-    await step('upgrade D1 0007–0013 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 desde 0007 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -185,7 +187,7 @@ export async function smoke(root: string, headed: boolean) {
     await step('menu administrativo, links diretos e histórico do navegador', async () => {
       const menu = first.getByRole('navigation', { name: 'Administração' })
       await first.goto(workers!.admin.origin + '/resumo')
-      await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Sair'])
+      await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Games', 'Sair'])
       await expect(first.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
       await expect(first.getByRole('region', { name: 'Convites e grupos' })).toHaveCount(0)
       await menu.getByRole('link', { name: 'Conteúdo do site' }).click()
@@ -430,33 +432,38 @@ export async function smoke(root: string, headed: boolean) {
         if (path === track || path === color) network.push(path)
       })
       await page.goto(origin + '/evento')
-      const playlist = page.locator('details[data-catalog=playlist]')
-      const dress = page.locator('details[data-catalog=dress-code]')
-      await expect(playlist).toBeVisible()
-      await expect(dress).toBeVisible()
+      const openPlaylist = page.getByRole('button', { name: 'Ver músicas · Playlist da festa' })
+      const openDress = page.getByRole('button', { name: 'Ver orientações · Dress-code' })
+      const playlist = page.getByRole('dialog', { name: 'Playlist da festa · O evento' })
+      const dress = page.getByRole('dialog', { name: 'Dress-code · O evento' })
+      await expect(openPlaylist).toBeVisible()
+      await expect(openDress).toBeVisible()
       assert.equal(network.length, 0)
       await api(first, routes[0] + '/preview?revision=' + current[0].revision)
       await api(first, routes[0] + '/publish', 'POST', { revision: current[0].revision, approve: true }, 204)
-      await playlist.locator('summary').click()
+      await openPlaylist.click()
       await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toBeVisible()
       assert(!network.includes(color))
-      await dress.locator('summary').click()
+      await playlist.getByRole('button', { name: 'Fechar', exact: true }).click()
+      await openDress.click()
       await expect(dress.getByText('Conteúdo ainda não publicado.')).toBeVisible()
       await api(second, routes[1] + '/publish', 'POST', { revision: current[1].revision, approve: true }, 204)
-      await dress.locator('summary').click()
-      await expect(dress.locator('.event-catalog')).toHaveCount(0)
-      await dress.locator('summary').click()
+      await dress.getByRole('button', { name: 'Fechar', exact: true }).click()
+      await expect(dress).toHaveCount(0)
+      await openDress.click()
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await expect(dress.locator('.dress-swatches > span')).toHaveCount(2)
+      await dress.getByRole('button', { name: 'Fechar', exact: true }).click()
       await api(first, routes[0] + '/unpublish', 'POST', { revision: current[0].revision + 1 }, 204)
       const rechecked = page.waitForResponse(response => new URL(response.url()).pathname === track)
-      await playlist.evaluate((details: HTMLDetailsElement) => {
-        details.open = false
-        details.open = true
-      })
+      await openPlaylist.click()
       assert.equal((await rechecked).status(), 204)
       await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
       await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toHaveCount(0)
+      await playlist.getByRole('button', { name: 'Fechar', exact: true }).click()
+      await openDress.click()
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await dress.getByRole('button', { name: 'Fechar', exact: true }).click()
       await expect(page.getByRole('timer')).toBeVisible()
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       try {

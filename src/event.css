@@ -33,12 +33,41 @@
 .event-facts dt { font-weight: 600; }
 .event-faq { margin-top: 22px; }
 .event-faq > h2 { margin-bottom: 12px; }
-.event-extra summary { list-style: none; }
-.event-extra summary::-webkit-details-marker { display: none; }
 .event-catalog { margin-top: 18px; text-align: start; }
 .event-catalog h3 { font: 22px Georgia, serif; }
 .event-catalog section + section { margin-top: 16px; }
 .event-catalog h3, .event-catalog p { margin-bottom: 8px; }
+.event-playlist-tabs, .event-playlist-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.event-playlist-tabs button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 6px 12px;
+  border: 1px solid #d7d9d1;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.event-playlist-tabs button[aria-selected="true"] { border-color: #505b49; background: #eaece6; font-weight: 700; }
+.event-track-list { margin: 12px 0 12px 1.5rem; list-style: decimal; }
+.event-track-list li { padding-block: 3px; }
+.event-playlist-pages { justify-content: space-between; }
+.event-playlist-pages button:disabled { opacity: .55; cursor: default; }
+.dress-colors { display: grid; gap: 8px; }
+.dress-color-name, .dress-swatches { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dress-swatches > span {
+  display: inline-block;
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 1px solid #646b60;
+  border-radius: 50%;
+}
 
 .event-dialog {
   position: fixed;

@@ -205,3 +205,8 @@
   border-radius: 6px;
   object-fit: cover;
 }
+.editorial-swatch-fields { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.editorial-swatch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.editorial-swatch-row label { display: inline-flex; align-items: center; gap: 8px; }
+.editorial-swatch-row input[type="color"] { width: 48px; min-height: 44px; padding: 3px; cursor: pointer; }
+.editorial-swatch-row output { font-variant-numeric: tabular-nums; }

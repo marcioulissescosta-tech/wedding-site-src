@@ -15,7 +15,8 @@ export function syntheticEventExtras(): Pick<ContentBySection, EventExtraSection
       { id: id(), title: 'Encerramento fictício', tracks: [] },
     ] },
     'dress-code': { sections: [{ id: id(), title: 'Orientações fictícias', note: 'Cenário de homologação.',
-      colors: [{ id: id(), name: 'Azul fictício', note: 'Observação ilustrativa.' }, { id: id(), name: 'Verde fictício', note: '' }] }] },
+      colors: [{ id: id(), name: 'Azul fictício', note: 'Observação ilustrativa.', swatches: ['#001f54', '#87ceeb'] },
+        { id: id(), name: 'Verde fictício', note: '' }] }] },
   }
 }
 
