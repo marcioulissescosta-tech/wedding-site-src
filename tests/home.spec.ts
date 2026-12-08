@@ -60,7 +60,7 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page).toHaveURL(/\/evento#hospedagem$/)
   await expect(page).toHaveTitle('O evento | Luzia e Marcio')
 
-  const lodging = page.getByRole('dialog', { name: 'Hospedagem · O evento' })
+  const lodging = page.getByRole('dialog', { name: 'Hospedagem', exact: true })
   await expect(lodging.getByRole('button', { name: 'Fechar hospedagem' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(lodging).not.toBeVisible()

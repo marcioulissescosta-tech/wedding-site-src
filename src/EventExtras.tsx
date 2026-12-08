@@ -134,7 +134,7 @@ function EventExtra({ section }: { section: EventExtraSection }) {
   const action = playlist ? 'Ver músicas' : 'Ver orientações'
   return <EventCard id={section} title={playlist ? 'Playlist' : title} icon={playlist ? '🎵' : '🌿'}>
     <p>{playlist ? 'As músicas que vão acompanhar nossa celebração.' : 'Orientações de cores, estilo e detalhes para nossos convidados.'}</p>
-    <EventDialog title={`${title} · O evento`} action={action} actionLabel={`${action} · ${title}`} closeLabel={`Fechar ${title}`}>
+    <EventDialog title={title} action={action} actionLabel={`${action} · ${title}`} closeLabel={`Fechar ${title}`}>
       <div className="event-catalog"><OpenExtra section={section} /></div>
     </EventDialog>
   </EventCard>

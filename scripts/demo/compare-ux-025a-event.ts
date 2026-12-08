@@ -145,7 +145,7 @@ try {
       first.after(insert)
     }, content.lodging?.items ?? [])
     await app.locator('#hospedagem button').first().click()
-    const lodging = app.getByRole('dialog', { name: 'Hospedagem · O evento' })
+    const lodging = app.getByRole('dialog', { name: 'Hospedagem' })
     await expect(lodging.getByText('Hospedagem fictícia', { exact: true })).toBeVisible()
     const bounds = (await lodging.boundingBox())!
     expect(bounds.x, size).toBeGreaterThanOrEqual(16)
@@ -155,8 +155,8 @@ try {
     await app.keyboard.press('Escape')
     await expect(lodging).not.toBeVisible()
 
-    const playlist = app.getByRole('dialog', { name: 'Playlist da festa · O evento' })
-    const dress = app.getByRole('dialog', { name: 'Dress-code · O evento' })
+    const playlist = app.getByRole('dialog', { name: 'Playlist da festa' })
+    const dress = app.getByRole('dialog', { name: 'Dress-code' })
     const faq = app.locator('.faq details').first()
     await expect(playlist).toHaveCount(0)
     await expect(dress).toHaveCount(0)

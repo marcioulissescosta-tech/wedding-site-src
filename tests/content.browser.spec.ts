@@ -19,7 +19,7 @@ test('explains protected access in context and returns to the original lodging a
   await expect(page).toHaveURL(/\/convite\?destino=%2Fevento%23hospedagem$/)
   await page.goto(`/convite#${fixture('active').token}`)
   await expect(page).toHaveURL(/\/evento#hospedagem$/)
-  await expect(page.getByRole('dialog', { name: 'Hospedagem · O evento' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Hospedagem', exact: true })).toBeVisible()
 })
 
 test('renders the published story and pending facts, then presents ordered FAQ and safe links on small screens', async ({ page, hasTouch }) => {
@@ -49,7 +49,7 @@ test('renders the published story and pending facts, then presents ordered FAQ a
   const openLodging = page.locator('#hospedagem button').first()
   if (hasTouch) await openLodging.tap()
   else { await openLodging.focus(); await page.keyboard.press('Enter') }
-  const lodging = page.getByRole('dialog', { name: 'Hospedagem · O evento' })
+  const lodging = page.getByRole('dialog', { name: 'Hospedagem', exact: true })
   await expect(lodging.getByRole('heading', { name: 'Orientações de transporte' })).toBeVisible()
   await expect(lodging.getByRole('button', { name: 'Fechar hospedagem' })).toBeFocused()
   const link = page.getByRole('link', { name: 'Abrir site de Operador fictício (link externo)' })
@@ -217,8 +217,8 @@ test('loads only the opened event catalog, then clears and rechecks it on reopen
   expect(await response!.text()).not.toContain('Primeira faixa fictícia')
   const musicButton = page.getByRole('button', { name: 'Ver músicas · Playlist da festa' })
   const dressButton = page.getByRole('button', { name: 'Ver orientações · Dress-code' })
-  const playlist = page.getByRole('dialog', { name: 'Playlist da festa · O evento' })
-  const dress = page.getByRole('dialog', { name: 'Dress-code · O evento' })
+  const playlist = page.getByRole('dialog', { name: 'Playlist da festa', exact: true })
+  const dress = page.getByRole('dialog', { name: 'Dress-code', exact: true })
   await expect(musicButton).toBeVisible()
   await expect(dressButton).toBeVisible()
   await expect(dress).toHaveCount(0)
@@ -279,7 +279,7 @@ test('shows ten tracks per page and switches playlist sections by keyboard and t
   ] } }))
   await page.goto('/evento')
   await page.getByRole('button', { name: 'Ver músicas · Playlist da festa' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Playlist da festa · O evento' })
+  const dialog = page.getByRole('dialog', { name: 'Playlist da festa', exact: true })
   const reception = dialog.getByRole('tab', { name: 'Recepção' })
   const closing = dialog.getByRole('tab', { name: 'Encerramento' })
   await expect(reception).toHaveAttribute('aria-selected', 'true')
