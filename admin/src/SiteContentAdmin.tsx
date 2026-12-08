@@ -106,8 +106,9 @@ function Fields({ section, state, draft, update, path, ops }: {
         <Field label="Texto da história" value={row.body} max={limits.body} multi set={body => edit({ ...row, body })} />
         <EditorialImageInput label="Imagem do bloco" path={path} ops={ops}
           received={id => edit({ ...row, image: { id, alt: '' } })} />
-        {row.image && <><Field label="Texto alternativo da imagem" value={row.image.alt} max={160}
+        {row.image && <><Field label="Texto alternativo da imagem (opcional)" value={row.image.alt} max={160}
           set={alt => { if (row.image) edit({ ...row, image: { ...row.image, alt } }) }} />
+          <p className="editorial-muted">Descreva a imagem se ela acrescentar informação à história. Deixe em branco se for decorativa.</p>
           <button type="button" onClick={() => edit({ title: row.title, body: row.body })}>Remover imagem do bloco</button>
         </>}
       </>}
@@ -254,17 +255,21 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   }
   const hero = section === 'home' ? (draft as HomeContent).hero : undefined
   const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
-  const storyAltMissing = section === 'story' && (draft as StoryContent).blocks.some(block => block.image && !block.image.alt.trim())
+  const story = section === 'story'
+  const publishRevision = story ? state.revision : preview?.revision
+  const canPublish = Boolean(state.draft && publishRevision === state.revision && !dirty && !ops.pending
+    && !heroUnapproved)
+  const storyNeedsSave = story && (dirty || !state.draft)
   const eventDraft = section === 'event' ? draft as EventContent : undefined
   const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
-    if (dirty || !preview || preview.revision !== state.revision) return
+    if (!canPublish || publishRevision === undefined) return
     const visibility = selected ? 'O site exibirá a revisão aprovada deste evento.'
       : 'Selecione este evento para que os convidados dele possam ver a publicação.'
     ops.confirm(editorialOnly ? 'Publicar avisos e instruções?' : 'Aprovar e publicar o rascunho?',
       editorialOnly ? `Os dados de data, local e mapa ficam no rascunho. ${visibility}` : visibility, async () => {
         await ops.run(async () => { await request(path + '/publish', 'POST', {
-          revision: preview.revision, approve: true, ...(editorialOnly ? { editorialOnly: true } : {}),
+          revision: publishRevision, approve: true, ...(editorialOnly ? { editorialOnly: true } : {}),
         }) }, selected ? 'Versão aprovada e publicada.' : 'Versão aprovada. Selecione este evento para exibi-la no site.')
       })
   }
@@ -296,7 +301,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     }, 'Prévia carregada.')
   }}>{catalog ? 'Pré-visualizar' : 'Pré-visualizar rascunho'}</button>
   const publishButton = <button className="primary"
-    disabled={!preview || dirty || ops.pending || heroUnapproved || storyAltMissing} onClick={publish}>
+    aria-describedby={storyNeedsSave ? 'story-publish-help' : undefined}
+    disabled={!canPublish} onClick={publish}>
     {editorialOnly ? 'Publicar avisos e instruções' : catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
   const unpublish = <button type="button" className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
     onClick={() => withdraw(false)}>{catalog ? 'Despublicar' : 'Despublicar seção'}</button>
@@ -304,7 +310,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   const saveButton = <button type="button" className="primary" disabled={!dirty || ops.pending} onClick={save}>Salvar rascunho</button>
   const discardButton = <button type="button" disabled={!dirty || ops.pending} onClick={discard}>Descartar alterações</button>
   const status = <div className="editorial-buttons">
-    <span className="editorial-chip" role="status" data-dirty={dirty}>{dirty ? 'Alterações não salvas · salve o rascunho' : draftLabel}</span>
+    <span className="editorial-chip" role="status" id={storyNeedsSave ? 'story-publish-help' : undefined}
+      data-dirty={dirty}>{dirty ? 'Alterações não salvas · salve o rascunho' : draftLabel}</span>
     <span className="editorial-chip" data-published={state.publishedRevision !== null}>{published}</span>
   </div>
   if (section === 'playlist' || section === 'dress-code') {
@@ -367,7 +374,6 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       <header className="editorial-surface-head"><h3 id="editorial-draft-title">Rascunho</h3>{status}</header>
       <fieldset className="editorial-editor-fields" aria-labelledby="editorial-draft-title" disabled={ops.pending}>
         <Fields section={section} state={state} draft={draft} update={update} path={path} ops={ops} />
-        {storyAltMissing && <p className="editorial-muted">Informe o texto alternativo de cada imagem para publicar a história.</p>}
         {scheduleError && <p role="alert">{scheduleError}</p>}
       </fieldset>
       <div className="editorial-buttons editorial-editor-footer">

@@ -53,7 +53,7 @@ export async function publicStoryMedia(request: Request, url: URL, db: GiftDatab
         AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL
       JOIN site_story_media m ON m.event_id=c.event_id AND m.id=?4 AND m.state='READY'
       WHERE EXISTS (SELECT 1 FROM json_each(c.public_json,'$.blocks') b
-        WHERE m.id=json_extract(b.value,'$.image.id') AND length(trim(json_extract(b.value,'$.image.alt')))>0)`)
+        WHERE m.id=json_extract(b.value,'$.image.id'))`)
       .bind(session.context, session.hash, Date.now(), id).first()
     return asset ? await image(request, env, 'story', id) : missing()
   } catch { return unavailable() }

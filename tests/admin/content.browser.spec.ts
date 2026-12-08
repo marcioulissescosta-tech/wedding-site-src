@@ -87,7 +87,7 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   }
 })
 
-test('uploads separate story block photos, displays thumbnails and previews the saved draft', async ({ page }, info) => {
+test('uploads, previews and publishes story photos without requiring another manual preview', async ({ page }, info) => {
   const { origin, credentials } = runtime()
   const publicReads: string[] = []
   page.on('request', request => {
@@ -104,12 +104,14 @@ test('uploads separate story block photos, displays thumbnails and previews the 
   await panel.getByRole('link', { name: 'Nossa história', exact: true }).click()
   const saveStory = panel.getByRole('button', { name: 'Salvar rascunho' })
   const openPreview = panel.getByRole('button', { name: 'Pré-visualizar rascunho' })
+  const publish = panel.getByRole('button', { name: 'Aprovar e publicar' })
   const preview = panel.getByRole('region', { name: 'Prévia do rascunho' })
   await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
   await panel.getByLabel('Título do bloco').fill('Capítulo de teste 1')
   await panel.getByLabel('Texto da história').fill('Conteúdo fictício.')
   await saveStory.click()
   await expect(panel.getByText('Rascunho disponível · revisão 1')).toBeVisible()
+  await expect(publish).toBeEnabled()
   await openPreview.click()
   await expect(preview.getByRole('heading', { name: 'Capítulo de teste 1' })).toBeVisible()
   await expect(preview.getByText('Conteúdo fictício.')).toBeVisible()
@@ -124,22 +126,41 @@ test('uploads separate story block photos, displays thumbnails and previews the 
     await block.getByLabel('Imagem do bloco').setInputFiles({
       name: `story-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(testPng()),
     })
-    await block.getByLabel('Texto alternativo da imagem').fill(`Foto fictícia ${index}`)
     const thumb = panel.locator('.editorial-block-thumbnail').nth(index - 1)
     await expect(thumb).toHaveJSProperty('naturalWidth', 2)
     sources.push((await thumb.getAttribute('src'))!)
+    if (index === 1) {
+      await expect(publish).toBeDisabled()
+      await expect(publish).toHaveAccessibleDescription('Alterações não salvas · salve o rascunho')
+      await block.getByLabel('Texto alternativo da imagem').fill('Foto fictícia 1')
+    }
   }
   expect(new Set(sources).size).toBe(2)
   await panel.getByRole('button', { name: 'Fechar edição' }).click()
   await expect(panel.locator('.editorial-block-thumbnail')).toHaveCount(2)
   await saveStory.click()
-  await openPreview.click()
-  for (const index of [1, 2]) {
-    const photo = preview.getByRole('img', { name: `Foto fictícia ${index}` })
-    await expect(photo).toHaveAttribute('src', sources[index - 1])
-    await expect(photo).toHaveJSProperty('naturalWidth', 2)
-  }
+  await expect(preview).toHaveCount(0)
+  await expect(publish).toBeEnabled()
+  await publish.click()
+  const approval = page.getByRole('dialog', { name: 'Aprovar e publicar o rascunho?' })
+  await approval.getByRole('button', { name: 'Cancelar' }).click()
   await expect(panel.getByText('Sem versão pública')).toBeVisible()
+
+  await openPreview.click()
+  const photos = preview.locator('img')
+  await expect(photos).toHaveCount(2)
+  await expect(photos.first()).toHaveAttribute('alt', 'Foto fictícia 1')
+  await expect(photos.last()).toHaveAttribute('alt', '')
+  for (const [index, source] of sources.entries()) {
+    await expect(photos.nth(index)).toHaveAttribute('src', source)
+    await expect(photos.nth(index)).toHaveJSProperty('naturalWidth', 2)
+  }
+  await page.reload()
+  await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
+  await expect(preview).toHaveCount(0)
+  await publish.click()
+  await approval.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(panel.getByText('Versão publicada 2')).toBeVisible()
   expect(publicReads).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
