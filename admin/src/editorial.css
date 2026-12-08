@@ -189,3 +189,19 @@
   .editorial-drawer .editorial-close { inset: 25px 10px auto auto; min-width: 44px; min-height: 44px; }
   .editorial-drawer-body, .editorial-drawer-footer { padding: 18px; }
 }
+.editorial-row-title {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.editorial-block-thumbnail {
+  width: 72px;
+  height: 52px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}

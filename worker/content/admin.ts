@@ -7,7 +7,7 @@ import { exactFields, readJson } from '../public/rsvp/validation'
 import { fingerprint, type ContentBindings } from './public'
 import { ContentRepository } from './repository'
 import { eventDetails, readStored, validatedContent } from './validation'
-import { adminHomeMedia, type HomeMediaBindings } from './home-media'
+import { adminEditorialMedia, type HomeMediaBindings } from './home-media'
 
 const invalid = () => problem(400, 'invalid_content')
 const missing = () => problem(404, 'not_found')
@@ -22,8 +22,8 @@ function draftEventDetails(draft: EventContent, state: { eventAt: number | null;
 
 export async function adminContent(request: Request, url: URL, db: GiftDatabase, env: ContentBindings & HomeMediaBindings, actor: string) {
   const [event, section, action, ...extra] = url.pathname.slice(ADMIN_CONTENT_API.length + 1).split('/')
-  if (eventId(event) && section === 'home' && action === 'media' && extra.length <= 1)
-    return adminHomeMedia(request, url, db, env, event, extra[0])
+  if (eventId(event) && (section === 'home' || section === 'story') && action === 'media' && extra.length <= 1)
+    return adminEditorialMedia(request, url, db, env, event, section, extra[0])
   if (extra.length) return missing()
   const method = request.method
   const repo = new ContentRepository(db, actor, Date.now())

@@ -311,9 +311,13 @@ export async function resetDemo(state: string) {
       for (const row of results) await bucket.delete(row.key)
       await bucket.delete(PROBE_KEY)
     }
-    const { results: homeMedia } = await db.prepare("SELECT id FROM site_home_media WHERE event_id GLOB 'fixture-demo-*'").all<{ id: string }>()
     const gallery = await fixtureGiftBucket(runtime, 'GALLERY_MEDIA')
-    for (const { id } of homeMedia) await gallery.delete(`home/${id}.png`)
+    const { results: editorialMedia } = await db.prepare(`
+      SELECT id, 'home' AS section FROM site_home_media WHERE event_id GLOB 'fixture-demo-*'
+      UNION ALL
+      SELECT id, 'story' AS section FROM site_story_media WHERE event_id GLOB 'fixture-demo-*'
+    `).all<{ id: string; section: string }>()
+    for (const { id, section } of editorialMedia) await gallery.delete(`${section}/${id}.png`)
     await db.prepare("DELETE FROM events WHERE id GLOB 'fixture-demo-*'").run()
     for (const file of ['demo-codes.enc', 'demo.key']) {
       try { unlinkSync(join(state, file)) } catch (error) {

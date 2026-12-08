@@ -40,8 +40,9 @@ function Field({ label, value, max, multi = false, set }: { label: string; value
   </div>
 }
 
-function Rows<T>({ items, label, maximum, blank, update, summarize, children }: {
+function Rows<T>({ items, label, maximum, blank, update, summarize, thumbnail, children }: {
   items: T[]; label: string; maximum: number; blank: () => T; update: (items: T[]) => void; summarize: (item: T) => string
+  thumbnail?: (item: T) => ReactNode
   children: (item: T, change: (item: T) => void) => ReactNode
 }) {
   const [editing, setEditing] = useState<number | null>(null)
@@ -63,7 +64,9 @@ function Rows<T>({ items, label, maximum, blank, update, summarize, children }: 
   return <>
     <ol className="editorial-rows">{items.map((row, index) => <li key={index}>
       <div className="editorial-row-header">
-        <strong>{summarize(row).trim() || `${label} ${index + 1} sem título`}</strong>
+        {thumbnail
+          ? <div className="editorial-row-title">{thumbnail(row)}<strong>{summarize(row).trim() || `${label} ${index + 1} sem título`}</strong></div>
+          : <strong>{summarize(row).trim() || `${label} ${index + 1} sem título`}</strong>}
         <div className="actions">
           <button type="button" aria-expanded={editing === index} aria-controls={editing === index ? editorId : undefined}
             onClick={() => setEditing(editing === index ? null : index)}>{editing === index ? 'Fechar edição' : `Editar ${name}`}</button>
@@ -83,8 +86,8 @@ function Rows<T>({ items, label, maximum, blank, update, summarize, children }: 
   </>
 }
 
-function Fields({ section, state, draft, update }: {
-  section: ContentSection; state: ContentState; draft: ContentDraft; update: (value: ContentDraft) => void
+function Fields({ section, state, draft, update, path, ops }: {
+  section: ContentSection; state: ContentState; draft: ContentDraft; update: (value: ContentDraft) => void; path: string; ops: Operations
 }) {
   switch (section) {
     case 'home': {
@@ -95,11 +98,18 @@ function Fields({ section, state, draft, update }: {
         <Field label="Introdução" value={value.introduction} max={limits.introduction} multi set={introduction => update({ ...value, introduction })} />
       </>
     }
-    case 'story': return <Rows items={(draft as StoryContent).blocks} label="Bloco" maximum={limits.story}
-      blank={() => ({ title: '', body: '' })} update={blocks => update({ blocks })} summarize={row => row.title}>
+    case 'story': return <Rows<StoryContent['blocks'][number]> items={(draft as StoryContent).blocks} label="Bloco" maximum={limits.story}
+      blank={() => ({ title: '', body: '' })} update={blocks => update({ blocks })} summarize={row => row.title}
+      thumbnail={row => row.image && <img className="editorial-block-thumbnail" src={editorialMediaPath(path, row.image.id)} alt="" />}>
       {(row, edit) => <>
         <Field label="Título do bloco" value={row.title} max={limits.short} set={title => edit({ ...row, title })} />
         <Field label="Texto da história" value={row.body} max={limits.body} multi set={body => edit({ ...row, body })} />
+        <EditorialImageInput label="Imagem do bloco" path={path} ops={ops}
+          received={id => edit({ ...row, image: { id, alt: '' } })} />
+        {row.image && <><Field label="Texto alternativo da imagem" value={row.image.alt} max={160}
+          set={alt => { if (row.image) edit({ ...row, image: { ...row.image, alt } }) }} />
+          <button type="button" onClick={() => edit({ title: row.title, body: row.body })}>Remover imagem do bloco</button>
+        </>}
       </>}
     </Rows>
     case 'event': {
@@ -155,11 +165,12 @@ function Fields({ section, state, draft, update }: {
   }
 }
 
-function HomeMedia({ value, update, path, ops }: {
-  value: HomeContent; update: (value: HomeContent) => void; path: string; ops: Operations
+const editorialMediaPath = (path: string, id: string) => `/api/admin${path}/media/${id}`
+
+function EditorialImageInput({ label, path, ops, received }: {
+  label: string; path: string; ops: Operations; received: (id: string) => void
 }) {
-  return <fieldset disabled={ops.pending}>
-        <label className="field">Foto principal da Home<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+  return <label className="field">{label}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
           const image = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
           if (!image) return
@@ -169,9 +180,17 @@ function HomeMedia({ value, update, path, ops }: {
               mode: 'same-origin', credentials: 'same-origin', redirect: 'error', referrerPolicy: 'origin', cache: 'no-store' })
             if (!response.ok) throw new Error((await response.json() as { error: string }).error)
             const { id } = await response.json() as { id: string }
-            update({ ...value, hero: { id, alt: '', approvedForPublicUse: false } })
+            received(id)
           }, 'Foto recebida. Salve o rascunho para incluí-la na prévia.')
         }} /></label>
+}
+
+function HomeMedia({ value, update, path, ops }: {
+  value: HomeContent; update: (value: HomeContent) => void; path: string; ops: Operations
+}) {
+  return <fieldset disabled={ops.pending}>
+        <EditorialImageInput label="Foto principal da Home" path={path} ops={ops}
+          received={id => update({ ...value, hero: { id, alt: '', approvedForPublicUse: false } })} />
         {value.hero && <>
           <Field label="Texto alternativo da foto principal" value={value.hero.alt} max={160}
             set={alt => update({ ...value, hero: { ...value.hero!, alt } })} />
@@ -185,11 +204,12 @@ function HomeMedia({ value, update, path, ops }: {
   </fieldset>
 }
 
-function Preview({ section, preview }: { section: ContentSection; preview: ContentPreview }) {
+function Preview({ section, preview, path }: { section: ContentSection; preview: ContentPreview; path: string }) {
   const draft = preview.draft
   const render = {
     home: () => null,
-    story: () => <StoryBlocks content={draft as StoryContent} editorial />,
+    story: () => <StoryBlocks content={draft as StoryContent} editorial renderImage={image =>
+      <img src={editorialMediaPath(path, image.id)} alt={image.alt} />} />,
     event: () => <><p className="editorial-text">{preview.eventPreview?.notice}</p><EventInformation content={preview.eventPreview ?? undefined} /></>,
     lodging: () => <LodgingItems content={draft as LodgingContent} />,
     faq: () => <FaqItems content={draft as FaqContent} />,
@@ -234,6 +254,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   }
   const hero = section === 'home' ? (draft as HomeContent).hero : undefined
   const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
+  const storyAltMissing = section === 'story' && (draft as StoryContent).blocks.some(block => block.image && !block.image.alt.trim())
   const eventDraft = section === 'event' ? draft as EventContent : undefined
   const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
@@ -275,7 +296,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     }, 'Prévia carregada.')
   }}>{catalog ? 'Pré-visualizar' : 'Pré-visualizar rascunho'}</button>
   const publishButton = <button className="primary"
-    disabled={!preview || dirty || ops.pending || heroUnapproved} onClick={publish}>
+    disabled={!preview || dirty || ops.pending || heroUnapproved || storyAltMissing} onClick={publish}>
     {editorialOnly ? 'Publicar avisos e instruções' : catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
   const unpublish = <button type="button" className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
     onClick={() => withdraw(false)}>{catalog ? 'Despublicar' : 'Despublicar seção'}</button>
@@ -316,7 +337,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
           <p className="editorial-muted">Salve o rascunho e revise a prévia antes de publicar a foto.</p>
           <HomeMedia value={value} update={update} path={path} ops={ops} />
           <fieldset disabled={ops.pending}><legend>Rascunho de página inicial</legend>
-            <Fields section={section} state={state} draft={draft} update={update} />
+            <Fields section={section} state={state} draft={draft} update={update} path={path} ops={ops} />
           </fieldset>
           <div className="actions">{discardButton}{saveButton}</div>
           {status}
@@ -345,7 +366,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     <form className="editorial-surface" onSubmit={event => { event.preventDefault(); if (dirty && !ops.pending) save() }}>
       <header className="editorial-surface-head"><h3 id="editorial-draft-title">Rascunho</h3>{status}</header>
       <fieldset className="editorial-editor-fields" aria-labelledby="editorial-draft-title" disabled={ops.pending}>
-        <Fields section={section} state={state} draft={draft} update={update} />
+        <Fields section={section} state={state} draft={draft} update={update} path={path} ops={ops} />
+        {storyAltMissing && <p className="editorial-muted">Informe o texto alternativo de cada imagem para publicar a história.</p>}
         {scheduleError && <p role="alert">{scheduleError}</p>}
       </fieldset>
       <div className="editorial-buttons editorial-editor-footer">
@@ -353,7 +375,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       </div>
     </form>
     <div className="editorial-secondary-actions">{remove}</div>
-    {preview && <Preview section={section} preview={preview} />}
+    {preview && <Preview section={section} preview={preview} path={path} />}
   </div>
 }
 

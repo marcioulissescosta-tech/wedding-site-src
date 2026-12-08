@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryContent } from '../shared/siteContent'
+import { CONTENT_API, eventDate, type EventPublic, type FaqContent, type LodgingContent, type SiteContent, type StoryBlock, type StoryContent, type StoryImage } from '../shared/siteContent'
 import { INVITATION_ACCESS_API } from '../shared/rsvp'
 import { INVITATION_CONTEXT_CHANGE, invitationFetch } from './rsvp/client'
 
@@ -67,15 +67,25 @@ export function useSiteContent() {
   return site
 }
 
-export function StoryBlocks({ content, illustration, editorial = Boolean(illustration) }: { content: StoryContent; illustration?: ReactNode; editorial?: boolean }) {
+export function StoryBlocks({ content, illustration, renderImage, editorial = Boolean(illustration) }: {
+  content: StoryContent; illustration?: ReactNode; renderImage?: (image: StoryImage) => ReactNode; editorial?: boolean
+}) {
+  function chapter({ title, body }: StoryBlock, index: number) {
+    return <section className={editorial ? 'story-chapter-text' : 'content-panel'} key={index}>
+      {editorial && index === 0 && <span className="photo-journey-eyebrow">O começo de tudo</span>}
+      <h2>{title}</h2><p className="editorial-text">{body}</p>
+    </section>
+  }
+  if (renderImage && content.blocks.some(block => block.image)) {
+    return <div className="story-chapters">{content.blocks.map((block, index) =>
+      <div className={block.image ? 'story-chapter' : 'story-chapter story-chapter-without-photo'} key={index}>
+        {block.image && <div className="story-photo">{renderImage(block.image)}</div>}
+        {chapter(block, index)}
+      </div>)}</div>
+  }
   return <div className={illustration ? 'story-chapter' : 'content-sections'}>
     {illustration}
-    {content.blocks.map(({ title, body }, index) => (
-      <section className={editorial ? 'story-chapter-text' : 'content-panel'} key={index}>
-        {editorial && index === 0 && <span className="photo-journey-eyebrow">O começo de tudo</span>}
-        <h2>{title}</h2><p className="editorial-text">{body}</p>
-      </section>
-    ))}
+    {content.blocks.map(chapter)}
   </div>
 }
 

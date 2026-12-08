@@ -17,9 +17,9 @@ import { GUEST_UPLOADS, GUEST_WITHDRAW } from '../../shared/guestPhotos'
 import { guestGalleryUpload, type GuestGalleryEnv } from '../gallery/guest-upload'
 import { withdrawGuestPhoto } from '../gallery/guest-moderation'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
-import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, STORY_MEDIA_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
-import { publicHomeMedia } from '../content/home-media'
+import { publicHomeMedia, publicStoryMedia } from '../content/home-media'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 import { GAMES_API } from '../../shared/games'
 import { publicGames } from '../games'
@@ -49,6 +49,8 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       return invited ? privateResponse(response) : response
     }
     if (pathname.startsWith(HOME_MEDIA_API + '/')) return publicHomeMedia(request, url, env.DB, env, pathname.slice(HOME_MEDIA_API.length + 1))
+    if (pathname.startsWith(STORY_MEDIA_API + '/'))
+      return privateResponse(await publicStoryMedia(request, url, env.DB, env, pathname.slice(STORY_MEDIA_API.length + 1)))
     const extra = eventExtraSections.find(section => pathname === eventExtraPath(section))
     if (extra) return privateResponse(await publicEventExtra(request, url, env.DB, extra))
     if (pathname === GUEST_UPLOADS || pathname.startsWith(GUEST_UPLOADS + '/')) return privateResponse(await guestGalleryUpload(request, url, env))
@@ -101,7 +103,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
         headers.set('Content-Security-Policy', page === '/presentes' ? `${policy}; ${challenge}; img-src 'self' blob:`
           : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/enviar-fotos' ? `${policy}; ${challenge}; img-src 'self' blob:`
-            : page === '/galeria' ? `${policy}; img-src 'self' blob:` : policy)
+            : page === '/galeria' || page === '/historia' ? `${policy}; img-src 'self' blob:` : policy)
       }
       return privateResponse(new Response(asset.body, { status: asset.status, headers }))
     }

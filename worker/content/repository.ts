@@ -57,6 +57,9 @@ export class ContentRepository {
       WHERE e.id = ?2 AND ${activeEvent} AND coalesce(c.version,0) = ?4
       AND (?3 <> 'home' OR json_type(?5,'$.hero') IS NULL OR EXISTS (
         SELECT 1 FROM site_home_media m WHERE m.id=json_extract(?5,'$.hero.id') AND m.event_id=e.id AND m.state='READY'))
+      AND (?3 <> 'story' OR NOT EXISTS (SELECT 1 FROM json_each(?5,'$.blocks') b
+        WHERE json_type(b.value,'$.image') IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM site_story_media m WHERE m.id=json_extract(b.value,'$.image.id') AND m.event_id=e.id AND m.state='READY')))
       ON CONFLICT(event_id,section) DO UPDATE SET draft_json = excluded.draft_json, removed_at = NULL,
         updated_at = excluded.updated_at, version = excluded.version`, this.now, event, section, revision, JSON.stringify(draft)))
   }
@@ -76,6 +79,10 @@ export class ContentRepository {
         AND (?3 <> 'home' OR json_type(draft_json,'$.hero') IS NULL OR EXISTS (
           SELECT 1 FROM site_home_media m WHERE m.id=json_extract(draft_json,'$.hero.id') AND m.event_id=?2 AND m.state='READY'
             AND json_type(draft_json,'$.hero.approvedForPublicUse')='true' AND length(trim(json_extract(draft_json,'$.hero.alt')))>0))
+        AND (?3 <> 'story' OR NOT EXISTS (SELECT 1 FROM json_each(draft_json,'$.blocks') b
+          WHERE json_type(b.value,'$.image') IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM site_story_media m WHERE m.id=json_extract(b.value,'$.image.id') AND m.event_id=?2 AND m.state='READY'
+              AND length(trim(json_extract(b.value,'$.image.alt')))>0)))
         AND EXISTS (SELECT 1 FROM events e WHERE e.id = ?2 AND ${activeEvent}
           AND (?6 IS NULL OR (?10 = 0 AND e.event_at = ?7 AND e.time_zone = ?8)
             OR (?10 = 1 AND e.rsvp_deadline_at <= ?7 AND (e.shutdown_at IS NULL OR e.shutdown_at >= ?7)

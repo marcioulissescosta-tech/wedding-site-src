@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
 import { defaultGames, GAMES_API } from '../../shared/games'
-import { ADMIN_CONTENT_API, CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
+import { ADMIN_CONTENT_API, CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, STORY_MEDIA_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
 import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { testPng } from '../../scripts/png-fixture'
 import { syntheticEventExtras } from '../../scripts/site-content-fixtures'
@@ -51,6 +51,70 @@ test('delivers the selected story, lodging and FAQ from published snapshots only
     expect(await (await read()).json()).toEqual(approved)
     expect((await select(other.eventId)).status).toBe(204)
     expect((await read()).status).toBe(404)
+  } finally { await local.dispose() }
+})
+
+test('isolates story block media by event, invitation and published revision', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const bucket = await fixtureGiftBucket(local, 'GALLERY_MEDIA')
+    const group = await seedGroup(db, 'Story photos fixture')
+    const other = await seedGroup(db, 'Other story photos fixture')
+    const { origin, credentials } = runtime()
+    const route = path(group.eventId, 'story')
+    const upload = async () => {
+      const response = await fetch(origin + '/api/admin' + route + '/media', {
+        method: 'PUT', body: Uint8Array.from(testPng()), headers: {
+          Origin: origin, 'Content-Type': 'image/png', [ACCESS_ASSERTION_HEADER]: credentials.valid,
+        },
+      })
+      expect(response.status).toBe(201)
+      return (await response.json() as { id: string }).id
+    }
+    const publicOrigin = 'https://site.example.invalid'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, GALLERY_MEDIA: bucket, ASSETS: { fetch } })
+    const session = await sessionHeaders(group.token, publicOrigin, dispatch)
+    const otherSession = await sessionHeaders(other.token, publicOrigin, dispatch)
+    const read = (id: string, headers: HeadersInit = session) =>
+      dispatch(new Request(publicOrigin + STORY_MEDIA_API + '/' + id, { headers }))
+    const draft = (id: string, alt: string) => ({
+      blocks: [{ title: 'First chapter', body: 'Fictional story.', image: { id, alt } }],
+    })
+    expect((await select(group.eventId)).status).toBe(204)
+    const initial = await upload()
+    const replacement = await upload()
+    expect((await call(route + '/media/' + initial, { jwt: null })).status).toBe(403)
+    expect((await call(path(other.eventId, 'story') + '/media/' + initial)).status).toBe(404)
+    const preview = await call(route + '/media/' + initial)
+    expect(preview.status).toBe(200)
+    expect(new TextDecoder().decode(await preview.arrayBuffer())).not.toContain('Synthetic metadata')
+    expect((await save(path(other.eventId, 'story'), 0, draft(initial, 'Another event'))).status).toBe(409)
+    expect((await save(route, 0, draft(initial, ''))).status).toBe(204)
+    expect((await publish(route, 1)).status).toBe(409)
+    const approved = draft(initial, 'First photo')
+    expect((await save(route, 1, approved)).status).toBe(204)
+    expect((await read(initial)).status).toBe(404)
+    expect((await publish(route, 2)).status).toBe(204)
+    const content = await dispatch(new Request(publicOrigin + INVITED_CONTENT_API, { headers: session }))
+    expect(await content.json()).toEqual({ story: approved })
+    expect((await read(initial, {})).status).toBe(404)
+    expect((await read(initial, otherSession)).status).toBe(404)
+    expect((await dispatch(new Request(publicOrigin + HOME_MEDIA_API + '/' + initial))).status).toBe(404)
+    const photo = await read(initial)
+    expect(photo.status).toBe(200)
+    expect(photo.headers.get('content-type')).toBe('image/png')
+    expect(photo.headers.get('cache-control')).toBe('private, no-store')
+    await photo.arrayBuffer()
+    expect((await save(route, 3, draft(replacement, 'Replacement photo'))).status).toBe(204)
+    expect((await read(initial)).status).toBe(200)
+    expect((await read(replacement)).status).toBe(404)
+    expect((await publish(route, 4)).status).toBe(204)
+    expect((await read(initial)).status).toBe(404)
+    expect((await read(replacement)).status).toBe(200)
+    expect((await call(route + '/unpublish', { method: 'POST', body: { revision: 5 } })).status).toBe(204)
+    expect((await read(replacement)).status).toBe(404)
   } finally { await local.dispose() }
 })
 

@@ -24,6 +24,10 @@
 }
 
 .story-chapter-text { grid-column: 2; }
+.story-chapters { display: grid; gap: 28px; margin-bottom: 28px; }
+.story-chapter-without-photo .story-chapter-text { grid-column: 1 / -1; }
+.story-chapters .story-photo:empty { display: none; }
+.story-chapters .story-photo:empty + .story-chapter-text { grid-column: 1 / -1; }
 .story-chapter-text h2 { margin-block: .83em; color: #6c7565; font: italic 50px Georgia, serif; }
 .story-chapter-text p, .story-ending p { margin-block: 1em; }
 .story-ending { padding: 44px; background: #eaece6; text-align: center; }

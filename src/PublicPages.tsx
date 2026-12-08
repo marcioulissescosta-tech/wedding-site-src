@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { invitationEntry, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventCards } from './EventCards'
@@ -7,7 +7,8 @@ import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
 import { Mural } from './Mural'
 import { FaqItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
-import { INVITED_CONTENT_API, type SiteContent, type StoryContent } from '../shared/siteContent'
+import { INVITED_CONTENT_API, STORY_MEDIA_API, type SiteContent, type StoryContent, type StoryImage } from '../shared/siteContent'
+import { invitationFetch } from './rsvp/client'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
 import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
@@ -103,10 +104,31 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
   )
 }
 
+function StoryPhoto({ image }: { image: StoryImage }) {
+  const [source, setSource] = useState<string>()
+  useEffect(() => {
+    const request = new AbortController()
+    let objectUrl: string | undefined
+    void invitationFetch(STORY_MEDIA_API + '/' + image.id, { signal: request.signal }).then(async response => {
+      if (!response.ok) return
+      const body = await response.blob()
+      if (request.signal.aborted) return
+      objectUrl = URL.createObjectURL(body)
+      setSource(objectUrl)
+    }).catch(() => undefined)
+    return () => {
+      request.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [image.id])
+  return source ? <img src={source} alt={image.alt} /> : null
+}
+
 function PublishedStory({ content }: { content: StoryContent }) {
   const { home } = useSiteContent()
   return <>
-    <StoryBlocks content={content} illustration={<div className="story-photo"><HomeArtwork hero={home?.hero} /></div>} />
+    <StoryBlocks content={content} illustration={<div className="story-photo"><HomeArtwork hero={home?.hero} /></div>}
+      renderImage={image => <StoryPhoto key={image.id} image={image} />} />
     <section className="story-ending">
       <h2>O melhor ainda está por vir</h2>
       <p>Vamos celebrar juntos</p>
@@ -115,7 +137,7 @@ function PublishedStory({ content }: { content: StoryContent }) {
 }
 
 function StoryPage() {
-  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API, true)
   if (access.status !== 'allowed') return <InvitationGate title="Nossa história" status={access.status} />
   const { story } = access.data
   return (

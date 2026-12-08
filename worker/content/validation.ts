@@ -74,7 +74,13 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     const blocks = list(fields.blocks, contentLimits.story, row => {
       const title = text(row.title, contentLimits.short)
       const body = text(row.body, contentLimits.body, true)
-      if (exactFields(row, ['title','body']) && title && body) return { title, body }
+      const withImage = Object.hasOwn(row, 'image')
+      if (!exactFields(row, withImage ? ['title', 'body', 'image'] : ['title', 'body']) || !title || !body) return
+      if (!withImage) return { title, body }
+      const image = object(row.image)
+      if (!image || !exactFields(image, ['id', 'alt']) || typeof image.id !== 'string' || !isOpaqueId(image.id)) return
+      const alt = text(image.alt, 160)
+      if (alt !== undefined) return { title, body, image: { id: image.id, alt } }
     })
     if (exactFields(fields, ['blocks']) && blocks) return { blocks }
   },

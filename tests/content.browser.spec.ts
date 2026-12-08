@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath } from '../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, STORY_MEDIA_API, eventExtraPath } from '../shared/siteContent'
+import { RSVP_CONTEXT_HEADER } from '../shared/rsvp'
+import { testPng } from '../scripts/png-fixture'
 import { abstractImage } from '../scripts/demo/image'
 import { syntheticStory } from '../scripts/site-content-fixtures'
 import { fixture, openFixture } from './rsvp-fixtures'
@@ -67,6 +69,33 @@ test('renders the published story and pending facts, then presents ordered FAQ a
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+})
+
+test('pairs each published story photo with its own chapter and requests it with invitation context', async ({ page }) => {
+  await openFixture(page)
+  const blocks = [
+    { title: 'Primeiro capítulo', body: 'História de teste.', image: { id: 'photo-1', alt: 'Primeira foto fictícia' } },
+    { title: 'Capítulo sem foto', body: 'História de teste.' },
+    { title: 'Último capítulo', body: 'História de teste.', image: { id: 'photo-2', alt: 'Segunda foto fictícia' } },
+  ]
+  await page.route('**' + INVITED_CONTENT_API, route => route.fulfill({ json: { story: { blocks } } }))
+  const contexts: string[] = []
+  await page.route('**' + STORY_MEDIA_API + '/*', route => {
+    contexts.push(route.request().headers()[RSVP_CONTEXT_HEADER.toLowerCase()])
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from(testPng()) })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/historia')
+  for (const [index, block] of blocks.entries()) {
+    const chapter = page.locator('.story-chapters .story-chapter').nth(index)
+    await expect(chapter.getByRole('heading')).toHaveText(block.title)
+    if (block.image) await expect(chapter.getByRole('img', { name: block.image.alt })).toHaveJSProperty('naturalWidth', 2)
+    else await expect(chapter.locator('img')).toHaveCount(0)
+  }
+  expect(contexts).toHaveLength(2)
+  expect(contexts.every(Boolean)).toBe(true)
+  await expect(page.locator('.story-page .home-photo')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('keeps the story in CMS order and fits long chapters in the editorial layout', async ({ page, hasTouch }) => {

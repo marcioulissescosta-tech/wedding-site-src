@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { games } from '../../shared/games'
 import { CONTENT_API, HOME_MEDIA_API, contentSections, sectionNames } from '../../shared/siteContent'
+import { testPng } from '../../scripts/png-fixture'
 import { fixture, runtime } from './helpers'
 
 test('previews and publishes visible Games in the chosen order', async ({ page }, info) => {
@@ -84,6 +85,63 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
     await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+})
+
+test('uploads separate story block photos, displays thumbnails and previews the saved draft', async ({ page }, info) => {
+  const { origin, credentials } = runtime()
+  const publicReads: string[] = []
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    if (pathname === CONTENT_API || pathname.startsWith(HOME_MEDIA_API)) publicReads.push(pathname)
+  })
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin + '/conteudo')
+  const panel = page.getByRole('region', { name: 'Conteúdo do site' })
+  await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
+  await panel.getByRole('link', { name: 'Nossa história', exact: true }).click()
+  const saveStory = panel.getByRole('button', { name: 'Salvar rascunho' })
+  const openPreview = panel.getByRole('button', { name: 'Pré-visualizar rascunho' })
+  const preview = panel.getByRole('region', { name: 'Prévia do rascunho' })
+  await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
+  await panel.getByLabel('Título do bloco').fill('Capítulo de teste 1')
+  await panel.getByLabel('Texto da história').fill('Conteúdo fictício.')
+  await saveStory.click()
+  await expect(panel.getByText('Rascunho disponível · revisão 1')).toBeVisible()
+  await openPreview.click()
+  await expect(preview.getByRole('heading', { name: 'Capítulo de teste 1' })).toBeVisible()
+  await expect(preview.getByText('Conteúdo fictício.')).toBeVisible()
+  await expect(preview.locator('img, .story-ending')).toHaveCount(0)
+  if (!await panel.getByLabel('Imagem do bloco').isVisible()) await panel.getByRole('button', { name: 'Editar bloco' }).click()
+  const sources: string[] = []
+  for (const index of [1, 2]) {
+    if (index === 2) await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
+    const block = panel.getByRole('group', { name: `Bloco ${index}`, exact: true })
+    await block.getByLabel('Título do bloco').fill(`Capítulo de teste ${index}`)
+    await block.getByLabel('Texto da história').fill('Conteúdo fictício.')
+    await block.getByLabel('Imagem do bloco').setInputFiles({
+      name: `story-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(testPng()),
+    })
+    await block.getByLabel('Texto alternativo da imagem').fill(`Foto fictícia ${index}`)
+    const thumb = panel.locator('.editorial-block-thumbnail').nth(index - 1)
+    await expect(thumb).toHaveJSProperty('naturalWidth', 2)
+    sources.push((await thumb.getAttribute('src'))!)
+  }
+  expect(new Set(sources).size).toBe(2)
+  await panel.getByRole('button', { name: 'Fechar edição' }).click()
+  await expect(panel.locator('.editorial-block-thumbnail')).toHaveCount(2)
+  await saveStory.click()
+  await openPreview.click()
+  for (const index of [1, 2]) {
+    const photo = preview.getByRole('img', { name: `Foto fictícia ${index}` })
+    await expect(photo).toHaveAttribute('src', sources[index - 1])
+    await expect(photo).toHaveJSProperty('naturalWidth', 2)
+  }
+  await expect(panel.getByText('Sem versão pública')).toBeVisible()
+  expect(publicReads).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('edits, moves and previews both independent catalogs with draft protection', async ({ page, hasTouch }, info) => {
@@ -239,34 +297,6 @@ test('reopens the playlist editor with saved local fields, focus and the same fi
   await expect(catalog.getByRole('row').filter({ hasText: 'Faixa fictícia revisada' })).toContainText('Intérprete revisado')
   await expect(search).toHaveValue('Faixa fictícia')
   await expect(catalog.getByRole('button', { name: 'Publicar versão' })).toBeDisabled()
-})
-
-test('keeps the story draft preview independent of the public cover and closing strip', async ({ page }, info) => {
-  const { origin, credentials } = runtime()
-  const publicReads: string[] = []
-  page.on('request', request => {
-    const { pathname } = new URL(request.url())
-    if (pathname === CONTENT_API || pathname.startsWith(HOME_MEDIA_API)) publicReads.push(pathname)
-  })
-  await page.route(url => url.origin === origin, route => route.continue({
-    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
-  }))
-  await page.goto(origin + '/conteudo')
-  const panel = page.getByRole('region', { name: 'Conteúdo do site' })
-  await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
-  await panel.getByRole('link', { name: 'Nossa história', exact: true }).click()
-  await panel.getByRole('button', { name: 'Adicionar bloco' }).click()
-  await panel.getByLabel('Título do bloco').fill('Capítulo em rascunho')
-  await panel.getByLabel('Texto da história').fill('Trecho fictício de prévia.')
-  await panel.getByRole('button', { name: 'Salvar rascunho' }).click()
-  await expect(panel.getByText('Rascunho disponível · revisão 1')).toBeVisible()
-  await panel.getByRole('button', { name: 'Pré-visualizar rascunho' }).click()
-  const preview = panel.getByRole('region', { name: 'Prévia do rascunho' })
-  await expect(preview.getByRole('heading', { name: 'Capítulo em rascunho' })).toBeVisible()
-  await expect(preview.getByText('Trecho fictício de prévia.')).toBeVisible()
-  await expect(preview.locator('img, .story-ending')).toHaveCount(0)
-  await expect(panel.getByText('Sem versão pública')).toBeVisible()
-  expect(publicReads).toEqual([])
 })
 
 test('uses one horizontal menu for all editor sections and restores the current section on reload', async ({ page }) => {
