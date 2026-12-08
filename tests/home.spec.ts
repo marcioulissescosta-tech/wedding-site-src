@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fixture, openFixture } from './rsvp-fixtures'
 import { INVITED_CONTENT_API } from '../shared/siteContent'
+import { games } from '../shared/games'
 
 const pages = [
   ['/', 'Luzia e Marcio'],
@@ -10,6 +11,7 @@ const pages = [
   ['/enviar-fotos', 'Enviar fotos'],
   ['/presentes', 'Presentes'],
   ['/mural', 'Mural de carinho'],
+  ['/games', 'Games'],
   ['/privacidade', 'Privacidade'],
   ['/convite', 'Meu Convite'],
 ] as const
@@ -39,7 +41,7 @@ test('connects the home, public navigation, FAQ and footer with native links', a
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Luzia e Marcio | Nosso casamento')
   await expect(page.getByText('Mensagem de boas-vindas provisória')).toBeVisible()
   const menu = page.getByRole('navigation', { name: 'Principal' })
-  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Galeria', 'Presentes', 'Mural', 'Meu Convite'])
+  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Galeria', 'Presentes', 'Mural', 'Games', 'Meu Convite'])
   await expect(page.locator('.overview-grid strong')).toHaveText(['Nossa história', 'O evento', 'Nosso álbum'])
   const cards = page.locator('.overview-grid')
   await expect(cards.locator('span[aria-hidden=true]')).toHaveText(['01 / Conheça', '02 / Planeje', '03 / Recorde'])
@@ -136,4 +138,26 @@ test('keeps the empty gallery usable without showing photos', async ({ page }) =
   await expect(main.getByRole('button', { name: /^Abrir álbum/ })).toHaveCount(0)
   await expect(main.getByRole('link', { name: 'Enviar minhas fotos' })).toHaveAttribute('href', '/enviar-fotos')
   await expect(main.locator('input[type=file]')).toHaveCount(0)
+})
+
+test('requires a session for Games and displays the four illustrated coming-soon cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/games')
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fgames$/)
+  expect((await page.request.get('/visual/games-melvin.webp')).status()).toBe(404)
+  await page.goto(`/convite#${fixture('active').token}`)
+  await expect(page).toHaveURL(/\/games$/)
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  await expect(menu.getByRole('link')).toHaveText(['Início', 'Nossa história', 'O evento', 'Galeria', 'Presentes', 'Mural', 'Games', 'Meu Convite'])
+  await expect(menu.getByRole('link', { name: 'Games' })).toHaveAttribute('aria-current', 'page')
+  const grid = page.getByRole('region', { name: 'Jogos' })
+  await expect(grid.getByRole('heading')).toHaveText(Object.values(games).map(game => game.title))
+  await expect(grid.getByText('Em breve', { exact: true })).toHaveCount(4)
+  for (const button of await grid.getByRole('button').all()) await expect(button).toBeDisabled()
+  await expect.poll(() => grid.locator('img').evaluateAll(images =>
+    images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true)
+  expect(await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(3)
+  await page.setViewportSize({ width: 320, height: 780 })
+  expect(await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })

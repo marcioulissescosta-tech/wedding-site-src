@@ -3,7 +3,7 @@ import { openFixture } from './rsvp-fixtures'
 
 const routes = [
   '/', '/historia', '/evento', '/presentes', '/mural',
-  '/galeria', '/enviar-fotos', '/convite', '/rsvp', '/privacidade',
+  '/galeria', '/enviar-fotos', '/games', '/convite', '/rsvp', '/privacidade',
 ] as const
 
 for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
@@ -35,12 +35,12 @@ for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]
       }
       await expect(nav).toBeVisible()
       const links = await nav.getByRole('link').all()
-      expect(links.length).toBe(7)
+      expect(links.length).toBe(8)
       await expect(nav.getByRole('link', { name: 'Privacidade' })).toHaveCount(0)
       await expect(nav.getByRole('link', { name: 'Meu Convite' })).toHaveAttribute('href', '/convite')
       const actual = { header: await measure(header), links: await Promise.all(links.map(measure)), footer: await measure(footer), height }
       expect(actual.links.map(([font, , , padding, border]) => [font, padding, border]).slice(0, -1))
-        .toEqual(Array(6).fill([actual.links[0][0], actual.links[0][3], actual.links[0][4]]))
+        .toEqual(Array(links.length - 1).fill([actual.links[0][0], actual.links[0][3], actual.links[0][4]]))
       // Home uses a photo overlay. Compare its layout and check its theme separately.
       if (route === '/') {
         expect(actual.header[2]).toBe(mobile ? 'rgb(39, 55, 49)' : 'rgba(0, 0, 0, 0)')

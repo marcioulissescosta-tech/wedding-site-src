@@ -9,6 +9,7 @@ const pages = [
   { path: '/presentes', label: 'Presentes', requests: [/^\/events$/, /^\/gifts(?:\/|$)/] },
   { path: '/mural', label: 'Mural', requests: [/^\/events$/, /^\/gifts\/messages$/] },
   { path: '/galeria', label: 'Galeria', requests: [/^\/events$/, /^\/gallery(?:\/|$)/] },
+  { path: '/games', label: 'Games', requests: [/^\/events$/, /^\/content\/selection$/, /^\/games\//] },
 ]
 
 test('loads one protected section per URL with accessible navigation and browser history', async ({ page, hasTouch }) => {

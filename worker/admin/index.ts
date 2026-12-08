@@ -14,6 +14,8 @@ import { adminGiftApi, type GiftAdminEnv } from '../gifts/admin'
 import { ADMIN_CONTENT_API } from '../../shared/siteContent'
 import { adminContent } from '../content/admin'
 import type { ContentBindings } from '../content/public'
+import { ADMIN_GAMES_API } from '../../shared/games'
+import { adminGames } from '../games'
 
 interface AdminEnv extends AccessBindings, GiftAdminEnv, GalleryEnv, ContentBindings {
   INVITE_CODE_PEPPER?: string
@@ -41,6 +43,7 @@ export default {
     if (!identity) return protect(problem(403, 'access_denied'))
 
     if (url.pathname.startsWith(`${ADMIN_CONTENT_API}/`)) return protect(await adminContent(request, url, env.DB, env, identity.actor))
+    if (url.pathname.startsWith(`${ADMIN_GAMES_API}/`)) return protect(await adminGames(request, url, env.DB, identity.actor))
     if (url.pathname.startsWith(`${ADMIN_GALLERY_API}/`)) return protect(await adminGallery(request, url, env, identity.actor))
     if (url.pathname === ADMIN_MESSAGES_API || url.pathname.startsWith(`${ADMIN_MESSAGES_API}/`)) {
       return protect(await adminMessages(request, url, env.DB, identity.actor))

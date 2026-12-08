@@ -11,6 +11,7 @@ import { GalleryAdmin } from './GalleryAdmin'
 import { SiteContentAdmin } from './SiteContentAdmin'
 import { GuestsPage } from './GuestsPage'
 import { GuestMetrics } from './GuestPresentation'
+import { GamesAdmin } from './GamesAdmin'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: IssuedInvitation }
@@ -22,6 +23,7 @@ const navIcons: Record<AdminPagePath, string> = {
   '/presentes': '♡',
   '/mural': '☰',
   '/galeria': '▧',
+  '/games': '◇',
 }
 
 function revealNavigationItem(item: HTMLAnchorElement) {
@@ -106,8 +108,9 @@ function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean;
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
     {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} notice={notice} />}
     {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} notice={notice} />}
+    {path === '/games' && <GamesAdmin events={events} {...operations} dirty={dirty} mark={mark} />}
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}
-      className={path === '/mural' ? 'mural-admin-confirmation' : undefined}>
+      className={path === '/mural' ? 'mural-admin-confirmation' : path === '/games' ? 'games-admin-confirm' : undefined}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>
         <button className="primary" onClick={() => { setModal(undefined); void modal.action() }}>Confirmar</button></div>
     </Dialog>}

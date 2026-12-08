@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { RSVP_CONTEXT_HEADER } from '../../shared/rsvp'
+import { defaultGames, GAMES_API } from '../../shared/games'
 import { ADMIN_CONTENT_API, CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventDate, eventExtraPath, type SiteContent } from '../../shared/siteContent'
 import { createFixtureRuntime, fixtureGiftBucket, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { testPng } from '../../scripts/png-fixture'
@@ -57,6 +58,54 @@ async function select(id: string) {
   const state = await (await call('/content/selection')).json() as { revision: number }
   return call('/content/selection', { method: 'POST', body: { eventId: id, revision: state.revision, approve: true } })
 }
+
+test('publishes Games by event with private access, ordered visibility and version checks', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const group = await seedGroup(db, 'Games fictícios')
+    const other = await seedGroup(db, 'Outro evento de Games')
+    const route = `/games/${group.eventId}`
+    const otherRoute = `/games/${other.eventId}`
+    expect((await select(group.eventId)).status).toBe(204)
+    const origin = 'https://site.example.invalid'
+    const worker = createPublicWorker()
+    const dispatch = (request: Request) => worker.fetch(request, { DB: db, ASSETS: { fetch } })
+    const headers = await sessionHeaders(group.token, origin, dispatch)
+    const outside = await sessionHeaders(other.token, origin, dispatch)
+    const read = (auth: HeadersInit = headers) => dispatch(new Request(origin + GAMES_API, { headers: auth }))
+    const publishGames = (body: object, options: { jwt?: null; origin?: string } = {}) =>
+      call(route, { method: 'POST', body, ...options })
+    const before = await (await call('/content/selection')).json()
+    const original = defaultGames()
+    expect((await read({})).status).toBe(404)
+    expect((await read(outside)).status).toBe(404)
+    const initial = await read()
+    expect(initial.headers.get('cache-control')).toBe('private, no-store')
+    expect(await initial.json()).toEqual({ items: original.map(item => item.id) })
+    expect((await call(route, { jwt: null })).status).toBe(403)
+    const adminInitial = await call(route)
+    expect(adminInitial.headers.get('cache-control')).toBe('private, no-store')
+    expect(await adminInitial.json()).toEqual({ version: 0, items: original })
+    const changed = [...original].reverse().map(item => item.id === 'quiz' ? { ...item, visible: false } : item)
+    const update = { version: 0, items: changed, approve: true }
+    expect((await publishGames(update, { jwt: null })).status).toBe(403)
+    expect((await publishGames(update, { origin: 'https://other.example.invalid' })).status).toBe(403)
+    expect((await publishGames({ ...update, approve: false })).status).toBe(400)
+    expect((await publishGames({ ...update, items: [changed[0], ...changed.slice(0, 3)] })).status).toBe(400)
+    const attempts = await Promise.all([publishGames(update), publishGames(update)])
+    expect(attempts.map(response => response.status).sort()).toEqual([200, 409])
+    expect(await (await read()).json()).toEqual({ items: ['tie', 'bouquet', 'melvin'] })
+    expect(await (await call(route)).json()).toEqual({ version: 1, items: changed })
+    expect(await (await call(otherRoute)).json()).toEqual({ version: 0, items: original })
+    expect(await (await call('/content/selection')).json()).toEqual(before)
+    const none = changed.map(item => ({ ...item, visible: false }))
+    expect((await publishGames({ version: 1, items: none, approve: true })).status).toBe(200)
+    expect(await (await read()).json()).toEqual({ items: [] })
+    await db.prepare("UPDATE invitations SET state = 'REVOKED' WHERE id = ?").bind(group.invitationId).run()
+    expect((await read()).status).toBe(404)
+  } finally { await local.dispose() }
+})
 
 test('publishes approved event copy with private facts retained, and exposes it only to the selected event', async () => {
   const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)

@@ -21,6 +21,8 @@ import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath, event
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
 import { publicHomeMedia } from '../content/home-media'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
+import { GAMES_API } from '../../shared/games'
+import { publicGames } from '../games'
 
 interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings, GuestGalleryEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -40,6 +42,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       response.headers.set('X-Frame-Options', 'DENY')
       return privateResponse(response)
     }
+    if (pathname === GAMES_API) return privateResponse(await publicGames(request, url, env.DB))
     if (pathname === CONTENT_API || pathname === INVITED_CONTENT_API) {
       const invited = pathname === INVITED_CONTENT_API
       const response = await publicContent(request, url, env.DB, env, invited)
@@ -108,6 +111,12 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       && (pathname === '/node_modules/vite/dist/client/env.mjs'
         || /^\/(?:@vite\/|@react-refresh$|@id\/|src\/|shared\/|node_modules\/\.vite\/)/.test(pathname))) {
       return env.ASSETS.fetch(new Request(url, { method: request.method }))
+    }
+    if (/^\/visual\/games-(?:melvin|quiz|bouquet|tie)\.webp$/.test(pathname)) {
+      try {
+        if (!await hasPageSession(request, url, env.DB, Date.now())) return privateResponse(problem(404, 'invitation_unavailable'))
+        return privateResponse(await env.ASSETS.fetch(new Request(new URL(pathname, url), { method: request.method })))
+      } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }
     }
     // Only build resources and explicitly approved decorative artwork are anonymous.
     if (/^\/site-assets\/[\w-]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(pathname)

@@ -1,10 +1,9 @@
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import { publicRoutes, type PublicPath } from '../shared/publicRoutes'
+import { primaryLinks, publicRoutes, type PublicPath } from '../shared/publicRoutes'
 import { EventCountdown } from './EventCountdown'
 import './site-shell.css'
 
 type SiteLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: PublicPath }
-const navigationLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/convite'] as const
 
 export function SiteLink(props: SiteLinkProps) {
   // Explicit tabindex keeps native links in WebKit's default keyboard navigation.
@@ -47,7 +46,7 @@ function SiteHeader({ current }: { current: PublicPath | undefined }) {
         </button>
         <nav id="site-navigation" className="site-nav" data-open={open} aria-label="Principal">
           <ul>
-            {navigationLinks.map((href) => (
+            {primaryLinks.map((href) => (
               <li key={href}>
                 <SiteLink
                   href={href}
@@ -82,7 +81,7 @@ function SiteFooter() {
 export function SiteLayout({ current, children }: { current: PublicPath | undefined; children: ReactNode }) {
   const invitation = current === '/convite' || current === '/rsvp'
   const editorial = current === '/historia' || current === '/evento' || current === '/galeria' || current === '/enviar-fotos'
-    || current === '/presentes' || current === '/mural' || current === '/privacidade'
+    || current === '/presentes' || current === '/mural' || current === '/games' || current === '/privacidade'
   const home = current === '/'
   return (
     <div className="site-layout" data-home={home || undefined} data-invitation-journey={invitation || undefined} data-editorial-layout={editorial || undefined}>

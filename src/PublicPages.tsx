@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import type { PublicPath } from '../shared/publicRoutes'
+import { invitationEntry, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventCards } from './EventCards'
 import { RsvpPanel } from './rsvp/RsvpPanel'
@@ -17,6 +17,8 @@ import './story.css'
 import './event.css'
 import './privacy.css'
 import { HomeArtwork } from './HomeArtwork'
+import { GamesCards } from './GamesCards'
+import { GAMES_API, type GameId } from '../shared/games'
 
 const highlights = [
   { href: '/historia', title: 'Nossa história', label: 'Conheça', description: 'De onde viemos e para onde vamos.' },
@@ -143,6 +145,20 @@ function EventPage() {
   )
 }
 
+const gameArtwork: Record<GameId, string> = {
+  melvin: '/visual/games-melvin.webp', quiz: '/visual/games-quiz.webp',
+  bouquet: '/visual/games-bouquet.webp', tie: '/visual/games-tie.webp',
+}
+
+function GamesPage() {
+  const access = useInvitationData<{ items: GameId[] }>(GAMES_API, true)
+  if (access.status !== 'allowed') return <InvitationGate title="Games" status={access.status} entry={invitationEntry('/games')} />
+  return <div className="event-page">
+    <EditorialHeading title="Games" intro="Brincadeiras para entrar no clima do casamento." />
+    <GamesCards items={access.data.items} artwork={gameArtwork} />
+  </div>
+}
+
 function GalleryPage() {
   return <PhotoJourney title="Nosso álbum de recordações" intro="Cada página guarda um capítulo. Passe para outro álbum como quem vira as páginas de um livro.">
     <Gallery />
@@ -236,6 +252,7 @@ export const pages = {
   '/': HomePage,
   '/historia': StoryPage,
   '/evento': EventPage,
+  '/games': GamesPage,
   '/galeria': GalleryPage,
   '/enviar-fotos': SendPhotosPage,
   '/presentes': GiftsPage,

@@ -1,7 +1,42 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
+import { games } from '../../shared/games'
 import { CONTENT_API, HOME_MEDIA_API, contentSections, sectionNames } from '../../shared/siteContent'
 import { fixture, runtime } from './helpers'
+
+test('previews and publishes visible Games in the chosen order', async ({ page }, info) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin + '/resumo')
+  await page.getByRole('navigation', { name: 'Administração' }).getByRole('link', { name: 'Games' }).click()
+  await expect(page).toHaveURL(/\/games$/)
+  await page.getByLabel('Evento dos jogos').selectOption(fixture(info.project.name).eventId)
+  const panel = page.getByRole('region', { name: 'Administração de Games' })
+  const publish = panel.getByRole('button', { name: 'Publicar alterações' })
+  await expect(publish).toBeDisabled()
+  await expect(panel.getByRole('heading', { level: 3 })).toHaveText(Object.values(games).map(game => game.title))
+  await panel.getByRole('checkbox', { name: 'Exibir no site · Quiz dos noivos' }).uncheck()
+  await panel.getByRole('button', { name: 'Subir Gravata online' }).click()
+  await panel.getByRole('button', { name: 'Subir Gravata online' }).click()
+  await panel.getByRole('button', { name: 'Subir Gravata online' }).click()
+  await panel.getByRole('button', { name: 'Pré-visualizar' }).click()
+  const preview = page.getByRole('dialog', { name: 'Prévia dos Games' })
+  await expect(preview.getByRole('article')).toHaveCount(3)
+  await expect(preview.getByRole('article').getByRole('heading')).toHaveText([games.tie.title, games.melvin.title, games.bouquet.title])
+  await expect(preview.getByRole('button', { name: 'Jogar Gravata online' })).toBeDisabled()
+  await preview.getByRole('button', { name: 'Fechar prévia' }).click()
+  await publish.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText('Alterações dos Games publicadas.')).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Evento dos jogos').selectOption(fixture(info.project.name).eventId)
+  await expect(panel.getByRole('heading', { level: 3 })).toHaveText([games.tie.title, games.melvin.title, games.quiz.title, games.bouquet.title])
+  await expect(panel.getByRole('checkbox', { name: 'Exibir no site · Quiz dos noivos' })).not.toBeChecked()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
 
 test('previews, reorders, approves and withdraws FAQ using the Access-protected editor', async ({ page, hasTouch }, info) => {
   const { origin, credentials } = runtime()
