@@ -87,6 +87,34 @@ test('previews, reorders, approves and withdraws FAQ using the Access-protected 
   }
 })
 
+test('publishes the saved lodging and transport draft without requiring a preview', async ({ page }, info) => {
+  const { origin, credentials } = runtime()
+  await page.route(url => url.origin === origin, route => route.continue({
+    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
+  }))
+  await page.goto(origin + '/conteudo?secao=lodging')
+  const panel = page.getByRole('region', { name: 'Conteúdo do site' })
+  await panel.getByLabel('Evento do conteúdo').selectOption(fixture(info.project.name).eventId)
+  const publish = panel.getByRole('button', { name: 'Aprovar e publicar' })
+  await expect(publish).toBeDisabled()
+  await panel.getByRole('button', { name: 'Adicionar orientação' }).click()
+  await panel.getByLabel('Tipo de orientação').selectOption('TRANSPORT')
+  await panel.getByLabel('Título da orientação').fill('Transporte de teste')
+  await panel.getByLabel('Texto da orientação').fill('Orientação fictícia.')
+  await expect(publish).toBeDisabled()
+  await panel.getByRole('button', { name: 'Salvar rascunho' }).click()
+  await expect(publish).toBeEnabled()
+  await publish.click()
+  const approval = page.getByRole('dialog', { name: 'Aprovar e publicar o rascunho?' })
+  await approval.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(panel.getByText('Sem versão pública')).toBeVisible()
+  await publish.click()
+  await approval.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(panel.getByText('Versão publicada 1')).toBeVisible()
+  await panel.getByRole('button', { name: 'Pré-visualizar rascunho' }).click()
+  await expect(panel.getByRole('region', { name: 'Prévia do rascunho' }).getByText('Transporte de teste', { exact: true })).toBeVisible()
+})
+
 test('uploads, previews and publishes story photos without requiring another manual preview', async ({ page }, info) => {
   const { origin, credentials } = runtime()
   const publicReads: string[] = []

@@ -255,11 +255,11 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   }
   const hero = section === 'home' ? (draft as HomeContent).hero : undefined
   const heroUnapproved = Boolean(hero && (!hero.approvedForPublicUse || !hero.alt.trim()))
-  const story = section === 'story'
-  const publishRevision = story ? state.revision : preview?.revision
+  const publishesSavedDraft = section === 'story' || section === 'lodging'
+  const publishRevision = publishesSavedDraft ? state.revision : preview?.revision
   const canPublish = Boolean(state.draft && publishRevision === state.revision && !dirty && !ops.pending
     && !heroUnapproved)
-  const storyNeedsSave = story && (dirty || !state.draft)
+  const needsSaveToPublish = publishesSavedDraft && (dirty || !state.draft)
   const eventDraft = section === 'event' ? draft as EventContent : undefined
   const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
@@ -301,7 +301,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     }, 'Prévia carregada.')
   }}>{catalog ? 'Pré-visualizar' : 'Pré-visualizar rascunho'}</button>
   const publishButton = <button className="primary"
-    aria-describedby={storyNeedsSave ? 'story-publish-help' : undefined}
+    aria-describedby={needsSaveToPublish ? 'editorial-draft-status' : undefined}
     disabled={!canPublish} onClick={publish}>
     {editorialOnly ? 'Publicar avisos e instruções' : catalog ? 'Publicar versão' : 'Aprovar e publicar'}</button>
   const unpublish = <button type="button" className="editorial-danger" aria-label="Despublicar seção" disabled={state.publishedRevision === null || dirty || ops.pending}
@@ -310,7 +310,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   const saveButton = <button type="button" className="primary" disabled={!dirty || ops.pending} onClick={save}>Salvar rascunho</button>
   const discardButton = <button type="button" disabled={!dirty || ops.pending} onClick={discard}>Descartar alterações</button>
   const status = <div className="editorial-buttons">
-    <span className="editorial-chip" role="status" id={storyNeedsSave ? 'story-publish-help' : undefined}
+    <span className="editorial-chip" role="status" id={needsSaveToPublish ? 'editorial-draft-status' : undefined}
       data-dirty={dirty}>{dirty ? 'Alterações não salvas · salve o rascunho' : draftLabel}</span>
     <span className="editorial-chip" data-published={state.publishedRevision !== null}>{published}</span>
   </div>
