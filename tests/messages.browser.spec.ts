@@ -131,7 +131,8 @@ test('returns to the private wall and supports hearts, retry and the three layou
   await page.bringToFront()
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow')))
   await expect(list).toHaveCount(0)
-  await page.reload()
+  await expect(page).toHaveURL(/\/convite\?destino=%2Fmural$/)
+  await page.goto('/mural')
   await expect(page).toHaveURL(/\/convite\?destino=%2Fmural$/)
 })
 

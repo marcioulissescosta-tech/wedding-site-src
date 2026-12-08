@@ -134,7 +134,7 @@ export async function smoke(root: string, headed: boolean) {
   let gardenCode = ''
   let editedInvitation = ''
   const adminReads: string[] = []
-  const editedGroup = 'Grupo fictício para expiração Nova York revisado'
+  const editedGroup = adminDemoGroups[1].name + " revisado"
   try {
     await step('upgrade D1 desde 0007 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
@@ -233,6 +233,8 @@ export async function smoke(root: string, headed: boolean) {
       await dialog.getByLabel('Data de expiração').fill('2032-02-29')
       await dialog.getByLabel('Horário de expiração').fill('23:59')
       await dialog.getByRole('button', { name: 'Salvar convite' }).click()
+      await expect(dialog.getByText('Grupo salvo. Você já pode enviar o convite.')).toBeVisible()
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
       await expect(first.getByRole('dialog', { name: editedGroup })).toBeVisible()
       const current = await api<AdminInvitation>(first, '/api/admin/invitations/' + editedInvitation)
       assert.equal(new Date(current.expiresAt).toISOString(), '2032-03-01T02:59:00.000Z')
@@ -278,6 +280,7 @@ export async function smoke(root: string, headed: boolean) {
       await expect(otherTab.getByRole('timer')).toHaveCount(0)
       await otherTab.goto(origin + '/hospedagem')
       await expect(otherTab.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
+      await otherTab.goto(origin + '/convite')
       await otherTab.goto(links[5].url)
       await expect(otherTab.getByRole('heading', { name: links[5].name })).toBeVisible()
       await otherTab.goto(origin + '/evento')
@@ -903,7 +906,9 @@ export async function smoke(root: string, headed: boolean) {
     })
     console.log(`Smoke concluído em Chromium ${headed ? 'visível' : 'headless'} · ${passed} etapas.`)
   } catch (cause) {
-    const firstLine = cause instanceof Error ? cause.message.split('\n').find(line => line.trim()) ?? '' : ''
+    const lines = cause instanceof Error ? cause.message.split('\n') : []
+    const firstLine = [lines.find(line => line.trim()), lines.find(line => /^\s*(Locator:|[- ]*waiting for getByRole)/.test(line))]
+      .filter(Boolean).join(' ').trim()
     const detail = firstLine.replace(/#[\w-]+/g, '#[oculto]').replace(/\b[\da-f]{64}\b/gi, '[oculto]')
     throw new Error(`Smoke interrompido em “${checkpoint || 'abertura do navegador'}”. ${detail}`, { cause })
   } finally {
