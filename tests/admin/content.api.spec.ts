@@ -180,7 +180,8 @@ test('publishes approved event copy with private facts retained, and exposes it 
     const selected = await seedGroup(db, 'Evento editorial')
     const other = await seedGroup(db, 'Outro evento editorial')
     const eventRoute = path(selected.eventId, 'event')
-    const draft = { ...notice, venue: 'Local fictício restrito', address: 'Endereço fictício restrito', map: true }
+    const draft = { ...notice, venue: 'Local fictício restrito', address: 'Endereço fictício restrito', map: true,
+      schedule: { date: '2039-10-15', time: '13:30', timeZone: 'America/Sao_Paulo' } }
     const editorial = { revision: 1, approve: true, editorialOnly: true }
     const origin = 'https://site.example.invalid'
     const worker = createPublicWorker()
@@ -190,6 +191,16 @@ test('publishes approved event copy with private facts retained, and exposes it 
 
     expect((await select(other.eventId)).status).toBe(204)
     expect((await save(eventRoute, 0, draft)).status).toBe(204)
+    const previewRoute = eventRoute + '/preview?revision=1'
+    expect((await call(previewRoute, { jwt: null })).status).toBe(403)
+    const preview = await call(previewRoute)
+    expect(preview.headers.get('cache-control')).toBe('private, no-store')
+    const { eventPreview } = await preview.json()
+    expect(eventPreview.details).toMatchObject({
+      eventAt: Date.parse('2039-10-15T16:30:00Z'), timeZone: draft.schedule.timeZone,
+      venue: draft.venue, address: draft.address,
+    })
+    expect(new URL(eventPreview.details.mapUrl).searchParams.get('query')).toBe(draft.address)
     expect((await publish(eventRoute, 1)).status).toBe(409)
     expect((await call(eventRoute + '/publish', { method: 'POST', body: editorial, jwt: null })).status).toBe(403)
     expect((await call(eventRoute + '/publish', { method: 'POST', body: editorial })).status).toBe(204)
@@ -342,6 +353,7 @@ test('publishes only authorized Home media from the selected approved revision',
     expect((await save(route, 0, draft)).status).toBe(204)
     expect((await publish(route, 1)).status).toBe(409)
     expect((await read(media)).status).toBe(404)
+    expect((await read('/')).headers.get('link')).toBeNull()
     expect(await (await read(CONTENT_API)).json()).toEqual({})
     draft = { ...draft, hero: { ...draft.hero, approvedForPublicUse: true } }
     expect((await save(route, 1, draft)).status).toBe(204)
@@ -352,7 +364,9 @@ test('publishes only authorized Home media from the selected approved revision',
     expect(head.status).toBe(200)
     expect(await head.text()).toBe('')
     expect((await read(media + '?eventId=' + other)).status).toBe(404)
-    expect(await (await read('/')).text()).not.toContain(id)
+    const shell = await read('/')
+    expect(shell.headers.get('link')).toContain(`<${media}>; rel=preload; as=image`)
+    expect(await shell.text()).not.toContain(id)
     expect((await save(route, 3, home)).status).toBe(204)
     expect((await read(media)).status).toBe(200)
     expect((await select(other)).status).toBe(204)
@@ -360,6 +374,7 @@ test('publishes only authorized Home media from the selected approved revision',
     expect((await select(event)).status).toBe(204)
     expect((await call(route + '/unpublish', { method: 'POST', body: { revision: 4 } })).status).toBe(204)
     expect((await read(media)).status).toBe(404)
+    expect((await read('/')).headers.get('link')).toBeNull()
   } finally { await local.dispose() }
 })
 

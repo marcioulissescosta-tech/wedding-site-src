@@ -205,13 +205,18 @@ function HomeMedia({ value, update, path, ops }: {
   </fieldset>
 }
 
-function Preview({ section, preview, path }: { section: ContentSection; preview: ContentPreview; path: string }) {
+function Preview({ section, preview, path, detailsEnabled }: {
+  section: ContentSection; preview: ContentPreview; path: string; detailsEnabled: boolean
+}) {
   const draft = preview.draft
   const render = {
     home: () => null,
     story: () => <StoryBlocks content={draft as StoryContent} editorial renderImage={image =>
       <img src={editorialMediaPath(path, image.id)} alt={image.alt} />} />,
-    event: () => <><p className="editorial-text">{preview.eventPreview?.notice}</p><EventInformation content={preview.eventPreview ?? undefined} /></>,
+    event: () => <>
+      {!detailsEnabled && preview.eventPreview?.details && <p>Data, horário e local estão visíveis nesta prévia privada. A publicação desses campos depende da aprovação da DEC-010.</p>}
+      <p className="editorial-text">{preview.eventPreview?.notice}</p><EventInformation content={preview.eventPreview ?? undefined} />
+    </>,
     lodging: () => <LodgingItems content={draft as LodgingContent} />,
     faq: () => <FaqItems content={draft as FaqContent} />,
     playlist: () => <EventExtraContent section="playlist" content={draft as PlaylistContent} />,
@@ -261,7 +266,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     && !heroUnapproved)
   const needsSaveToPublish = publishesSavedDraft && (dirty || !state.draft)
   const eventDraft = section === 'event' ? draft as EventContent : undefined
-  const editorialOnly = Boolean(eventDraft && !preview?.eventPreview?.details && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
+  const editorialOnly = Boolean(eventDraft && (!state.detailsEnabled || !preview?.eventPreview?.details)
+    && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
     if (!canPublish || publishRevision === undefined) return
     const visibility = selected ? 'O site exibirá a revisão aprovada deste evento.'
@@ -382,7 +388,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
       </div>
     </form>
     <div className="editorial-secondary-actions">{remove}</div>
-    {preview && <Preview section={section} preview={preview} path={path} />}
+    {preview && <Preview section={section} preview={preview} path={path} detailsEnabled={state.detailsEnabled} />}
   </div>
 }
 

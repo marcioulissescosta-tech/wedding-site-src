@@ -106,22 +106,24 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
 
 function StoryPhoto({ image }: { image: StoryImage }) {
   const [source, setSource] = useState<string>()
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     const request = new AbortController()
     let objectUrl: string | undefined
     void invitationFetch(STORY_MEDIA_API + '/' + image.id, { signal: request.signal }).then(async response => {
-      if (!response.ok) return
+      if (!response.ok) throw new Error('Foto indisponível')
       const body = await response.blob()
       if (request.signal.aborted) return
       objectUrl = URL.createObjectURL(body)
       setSource(objectUrl)
-    }).catch(() => undefined)
+    }).catch(() => { if (!request.signal.aborted) setFailed(true) })
     return () => {
       request.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [image.id])
-  return source ? <img src={source} alt={image.alt} /> : null
+  return !failed && source ? <img src={source} alt={image.alt} decoding="async" onError={() => setFailed(true)} />
+    : <div className="story-photo-placeholder">{failed ? 'Foto indisponível.' : 'Carregando foto…'}</div>
 }
 
 function PublishedStory({ content }: { content: StoryContent }) {

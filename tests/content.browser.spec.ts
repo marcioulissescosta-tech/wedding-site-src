@@ -311,16 +311,24 @@ test('fits published Home content to mobile and falls back when the cover fails'
   const alt = 'Ilustração fictícia de homologação'
   let welcome = 'Bem-vindos à demonstração do casamento'
   let available = true
+  let resumeCover!: () => void
+  const delayedCover = new Promise<void>(resolve => { resumeCover = resolve })
   await page.route('**' + CONTENT_API, route => route.fulfill({ json: { home: {
     headline: '', welcome, introduction: '', hero: { id, alt, width: 480, height: 320 },
   } } }))
-  await page.route('**' + HOME_MEDIA_API + '/' + id, route => available
-    ? route.fulfill({ contentType: 'image/png', body: Buffer.from(abstractImage(1)) })
-    : route.fulfill({ status: 404 }))
-  await page.goto('/')
+  await page.route('**' + HOME_MEDIA_API + '/' + id, async route => {
+    await delayedCover
+    return available ? route.fulfill({ contentType: 'image/png', body: Buffer.from(abstractImage(1)) })
+      : route.fulfill({ status: 404 })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
   const photo = page.getByRole('img', { name: alt })
   const welcomeTitle = page.getByRole('heading', { name: welcome })
   await expect(welcomeTitle).toBeVisible()
+  await expect(photo).toHaveAttribute('data-ready', 'false')
+  await expect(page.locator('.hero-art img[src="/visual/floral-960.webp"]')).toBeVisible()
+  resumeCover()
+  await expect(photo).toHaveAttribute('data-ready', 'true')
   await expect(photo).toHaveAttribute('width', '480')
   await expect(photo).toHaveCSS('object-fit', 'cover')
   for (const [width, height] of [[320, 780], [390, 844], [768, 1024], [1440, 900]]) {
@@ -341,7 +349,9 @@ test('fits published Home content to mobile and falls back when the cover fails'
   await expect(longTitle).toHaveCSS('overflow-wrap', 'anywhere')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   available = false
+  const missing = page.waitForResponse(response => response.url().endsWith(HOME_MEDIA_API + '/' + id) && response.status() === 404)
   await page.reload()
-  await expect(page.locator('.hero-art img')).toHaveAttribute('src', '/visual/floral-960.webp')
+  await missing
+  await expect(page.locator('.hero-art img[src="/visual/floral-960.webp"]')).toBeVisible()
   await expect(photo).toHaveCount(0)
 })

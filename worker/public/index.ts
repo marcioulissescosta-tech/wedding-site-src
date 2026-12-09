@@ -19,7 +19,7 @@ import { withdrawGuestPhoto } from '../gallery/guest-moderation'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
 import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, STORY_MEDIA_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
-import { publicHomeMedia, publicStoryMedia } from '../content/home-media'
+import { approvedHomeImageId, publicHomeMedia, publicStoryMedia } from '../content/home-media'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
 import { GAMES_API } from '../../shared/games'
 import { publicGames } from '../games'
@@ -94,8 +94,16 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
           }
         } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }
       }
-      const asset = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }))
-      if (page === '/') return asset
+      const [asset, homeImage] = await Promise.all([
+        env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method })),
+        page === '/' && request.method === 'GET' ? approvedHomeImageId(env.DB).catch(() => undefined) : undefined,
+      ])
+      if (page === '/') {
+        if (!asset.ok || !homeImage) return asset
+        const headers = new Headers(asset.headers)
+        headers.append('Link', `<${HOME_MEDIA_API}/${homeImage}>; rel=preload; as=image; fetchpriority=high`)
+        return new Response(asset.body, { status: asset.status, headers })
+      }
       const headers = new Headers(asset.headers)
       headers.set('X-Frame-Options', 'DENY')
       if (url.protocol === 'https:') {

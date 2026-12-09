@@ -49,7 +49,9 @@
 }
 
 .home-hero .hero-art { position: absolute; z-index: -1; inset: 0; }
-.home-hero .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
+.hero-art { position: relative; }
+.hero-art .home-photo[data-ready="false"] { position: absolute; inset: 0; opacity: 0; }
+.home-hero .hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
 .home-hero .hero-art::after {
   content: '';
   position: absolute;

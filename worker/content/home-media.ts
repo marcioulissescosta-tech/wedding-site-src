@@ -17,7 +17,6 @@ const mediaSections = {
 const imageKey = (section: MediaSection, id: string) => `${section}/${id}.png`
 const missing = () => problem(404, 'not_found')
 const unavailable = () => problem(503, 'temporarily_unavailable')
-const projection = 'm.id, m.width, m.height, c.public_json AS content'
 const selectedMedia = `FROM site_content_selection s JOIN events e ON e.id=s.event_id
   JOIN site_content c ON c.event_id=e.id AND c.section='home' AND c.removed_at IS NULL
     AND c.approved_at IS NOT NULL AND c.public_revision IS NOT NULL
@@ -29,14 +28,18 @@ export function heroForHome(db: GiftDatabase, now: number, eventId: string, id: 
     .bind(id, eventId, now).first<{ width: number; height: number }>()
 }
 
+export async function approvedHomeImageId(db: GiftDatabase, id?: string) {
+  const row = await db.prepare(`SELECT m.id, c.public_json AS content ${selectedMedia} AND (?2 IS NULL OR m.id=?2)`)
+    .bind(Date.now(), id ?? null).first<{ id: string; content: string }>()
+  const hero = row && readStored('home', row.content)?.hero
+  if (hero?.approvedForPublicUse && hero.alt && hero.id === row?.id) return hero.id
+}
+
 export async function publicHomeMedia(request: Request, url: URL, db: GiftDatabase, env: HomeMediaBindings, id: string) {
   if (url.search || !isOpaqueId(id)) return missing()
   if (request.method !== 'GET' && request.method !== 'HEAD') return problem(405, 'method_not_allowed', { Allow: 'GET, HEAD' })
   try {
-    const row = await db.prepare(`SELECT ${projection} ${selectedMedia} AND m.id=?2`).bind(Date.now(), id)
-      .first<{ content: string }>()
-    const hero = row && readStored('home', row.content)?.hero
-    if (!hero || !hero.approvedForPublicUse || !hero.alt || hero.id !== id) return missing()
+    if (!await approvedHomeImageId(db, id)) return missing()
     return await image(request, env, 'home', id)
   } catch { return unavailable() }
 }
