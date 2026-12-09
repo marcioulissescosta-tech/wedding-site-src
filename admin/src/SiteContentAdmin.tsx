@@ -4,6 +4,7 @@ import { ADMIN_CONTENT_API, contentLimits as limits, contentSections, defaultCon
   type ContentSection, type ContentSelection, type ContentState, type FaqContent, type HomeContent,
   type LodgingContent, type StoryContent, type EventContent, type EventSchedule, type PlaylistContent, type DressCodeContent } from '../../shared/siteContent'
 import { civilTimeFields, civilTimeInstant } from '../../shared/eventTime'
+import { validateLodgingItem, type LodgingErrors } from '../../shared/contentValidation'
 import { EventExtraContent } from '../../src/EventExtras'
 import { EventCard } from '../../src/EventCard'
 import { EventInformation, FaqItems, LodgingItems, StoryBlocks } from '../../src/SiteContentViews'
@@ -32,18 +33,28 @@ function eventSchedule(state: ContentState): EventSchedule {
   return { date: '', time: '', timeZone: state.timeZone }
 }
 
-function Field({ label, value, max, multi = false, set }: { label: string; value: string; max: number; multi?: boolean; set: (value: string) => void }) {
+const lodgingLabels = {
+  kind: 'Tipo de orientação', title: 'Título da orientação', body: 'Texto da orientação', url: 'Link externo HTTPS (opcional)',
+} satisfies Record<keyof LodgingContent['items'][number], string>
+
+function Field({ label, value, max, multi = false, set, error }: {
+  label: string; value: string; max: number; multi?: boolean; set: (value: string) => void; error?: string
+}) {
   const id = useId()
+  const errorId = error ? id + '-error' : undefined
   return <div className="field"><label htmlFor={id}>{label}</label>
-    {multi ? <textarea id={id} rows={3} maxLength={max} value={value} onChange={event => set(event.target.value)} />
-      : <input id={id} maxLength={max} value={value} onChange={event => set(event.target.value)} />}
+    {multi ? <textarea id={id} rows={3} maxLength={max} value={value} onChange={event => set(event.target.value)}
+      aria-invalid={error ? true : undefined} aria-describedby={errorId} />
+      : <input id={id} maxLength={max} value={value} onChange={event => set(event.target.value)}
+        aria-invalid={error ? true : undefined} aria-describedby={errorId} />}
+    {error && <small className="editorial-field-error" id={errorId}>{error}</small>}
   </div>
 }
 
 function Rows<T>({ items, label, maximum, blank, update, summarize, thumbnail, children }: {
   items: T[]; label: string; maximum: number; blank: () => T; update: (items: T[]) => void; summarize: (item: T) => string
   thumbnail?: (item: T) => ReactNode
-  children: (item: T, change: (item: T) => void) => ReactNode
+  children: (item: T, change: (item: T) => void, index: number) => ReactNode
 }) {
   const [editing, setEditing] = useState<number | null>(null)
   const editorId = useId()
@@ -77,7 +88,7 @@ function Rows<T>({ items, label, maximum, blank, update, summarize, thumbnail, c
       </div>
       {editing === index && <fieldset className="editorial-row-fields" id={editorId}>
         <legend>{label} {index + 1}</legend>
-        {children(row, next => update(items.map((item, position) => index === position ? next : item)))}
+        {children(row, next => update(items.map((item, position) => index === position ? next : item)), index)}
       </fieldset>}
     </li>)}</ol>
     <button type="button" disabled={items.length >= maximum} onClick={() => { update([...items, blank()]); setEditing(items.length) }}>
@@ -86,9 +97,11 @@ function Rows<T>({ items, label, maximum, blank, update, summarize, thumbnail, c
   </>
 }
 
-function Fields({ section, state, draft, update, path, ops }: {
+function Fields({ section, state, draft, update, path, ops, lodgingErrors }: {
   section: ContentSection; state: ContentState; draft: ContentDraft; update: (value: ContentDraft) => void; path: string; ops: Operations
+  lodgingErrors?: LodgingErrors[]
 }) {
+  const kindErrorId = useId()
   switch (section) {
     case 'home': {
       const value = draft as HomeContent
@@ -146,13 +159,19 @@ function Fields({ section, state, draft, update, path, ops }: {
     case 'lodging': return <Rows<LodgingContent['items'][number]> items={(draft as LodgingContent).items} label="Orientação" maximum={limits.lodging}
       blank={() => ({ kind: 'LODGING', title: '', body: '', url: '' })} update={items => update({ items })}
       summarize={row => row.title ? `${row.kind === 'LODGING' ? 'Hospedagem' : 'Transporte'} · ${row.title}` : ''}>
-      {(row, edit) => <>
-        <label>Tipo de orientação <select value={row.kind} onChange={event => edit({ ...row, kind: event.target.value as typeof row.kind })}>
+      {(row, edit, index) => <>
+        <label>{lodgingLabels.kind} <select value={row.kind} onChange={event => edit({ ...row, kind: event.target.value as typeof row.kind })}
+          aria-invalid={lodgingErrors?.[index]?.kind ? true : undefined}
+          aria-describedby={lodgingErrors?.[index]?.kind ? kindErrorId : undefined}>
           <option value="LODGING">Hospedagem</option><option value="TRANSPORT">Transporte</option>
         </select></label>
-        <Field label="Título da orientação" value={row.title} max={limits.short} set={title => edit({ ...row, title })} />
-        <Field label="Texto da orientação" value={row.body} max={limits.body} multi set={body => edit({ ...row, body })} />
-        <Field label="Site externo HTTPS (página inicial)" value={row.url} max={limits.origin} set={url => edit({ ...row, url })} />
+        {lodgingErrors?.[index]?.kind && <small className="editorial-field-error" id={kindErrorId}>{lodgingErrors[index].kind}</small>}
+        <Field label={lodgingLabels.title} value={row.title} max={limits.short} set={title => edit({ ...row, title })}
+          error={lodgingErrors?.[index]?.title} />
+        <Field label={lodgingLabels.body} value={row.body} max={limits.body} multi set={body => edit({ ...row, body })}
+          error={lodgingErrors?.[index]?.body} />
+        <Field label={lodgingLabels.url} value={row.url} max={limits.lodgingUrl} set={url => edit({ ...row, url })}
+          error={lodgingErrors?.[index]?.url} />
       </>}
     </Rows>
     case 'faq': return <Rows items={(draft as FaqContent).items} label="Pergunta" maximum={limits.faq}
@@ -250,6 +269,7 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   const [baseRevision, setBaseRevision] = useState(state.revision)
   const [preview, show] = useState<ContentPreview>()
   const [scheduleError, setScheduleError] = useState('')
+  const [showLodgingErrors, setShowLodgingErrors] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewTrigger, setPreviewTrigger] = useState<HTMLElement | null>(null)
   if (!dirty && baseRevision !== state.revision) {
@@ -266,6 +286,9 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     && !heroUnapproved)
   const needsSaveToPublish = publishesSavedDraft && (dirty || !state.draft)
   const eventDraft = section === 'event' ? draft as EventContent : undefined
+  const lodgingItems = section === 'lodging' ? (draft as LodgingContent).items : undefined
+  const lodgingErrors = lodgingItems?.map(row => validateLodgingItem(row).errors)
+  const invalidLodging = lodgingErrors?.some(errors => Object.keys(errors).length > 0)
   const editorialOnly = Boolean(eventDraft && (!state.detailsEnabled || !preview?.eventPreview?.details)
     && (eventDraft.schedule || eventDraft.venue || eventDraft.address || eventDraft.map))
   function publish() {
@@ -287,6 +310,8 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
   }
   function update(next: ContentDraft) { edit(next); mark(true); show(undefined); setPreviewOpen(false); setScheduleError('') }
   function save() {
+    if (invalidLodging) { setShowLodgingErrors(true); return }
+    setShowLodgingErrors(false)
     if (eventDraft?.schedule) {
       const { date, time, timeZone } = eventDraft.schedule
       try { civilTimeInstant(date, time, timeZone) } catch (error) {
@@ -380,8 +405,17 @@ function Editor({ path, section, state, ops, dirty, mark, discard, selected }: {
     <form className="editorial-surface" onSubmit={event => { event.preventDefault(); if (dirty && !ops.pending) save() }}>
       <header className="editorial-surface-head"><h3 id="editorial-draft-title">Rascunho</h3>{status}</header>
       <fieldset className="editorial-editor-fields" aria-labelledby="editorial-draft-title" disabled={ops.pending}>
-        <Fields section={section} state={state} draft={draft} update={update} path={path} ops={ops} />
+        <Fields section={section} state={state} draft={draft} update={update} path={path} ops={ops}
+          lodgingErrors={showLodgingErrors ? lodgingErrors : undefined} />
         {scheduleError && <p role="alert">{scheduleError}</p>}
+        {showLodgingErrors && invalidLodging && <div className="editorial-field-error" role="alert">
+          <strong>Corrija os campos indicados para salvar o rascunho.</strong>
+          <ul>{lodgingErrors?.map((errors, index) => Object.keys(errors).length > 0 && <li key={index}>
+            <strong>Orientação {index + 1}{lodgingItems?.[index]?.title.trim() ? ` · ${lodgingItems[index].title.trim()}` : ''}</strong>
+            <ul>{(Object.keys(errors) as (keyof LodgingErrors)[]).map(field =>
+              <li key={field}>{lodgingLabels[field]} — {errors[field]}</li>)}</ul>
+          </li>)}</ul>
+        </div>}
       </fieldset>
       <div className="editorial-buttons editorial-editor-footer">
         {unpublish}{discardButton}<button type="submit" className="primary" disabled={!dirty || ops.pending}>Salvar rascunho</button>

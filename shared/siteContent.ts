@@ -12,7 +12,7 @@ export const sectionNames: Record<ContentSection, string> = {
   home: 'Página inicial', story: 'Nossa história', event: 'Evento', lodging: 'Hospedagem e transporte', faq: 'Perguntas frequentes',
   playlist: 'Playlist da festa', 'dress-code': 'Dress-code',
 }
-export const contentLimits = { short: 120, introduction: 400, body: 1800, address: 240, origin: 253,
+export const contentLimits = { short: 120, introduction: 400, body: 1800, address: 240, lodgingUrl: 2048,
   story: 8, lodging: 10, faq: 12, extraSections: 8, playlistTracks: 50, dressColors: 8, dressSwatches: 8, extraNote: 160 } as const
 
 export interface HomeHeroDraft { id: string; alt: string; approvedForPublicUse: boolean }

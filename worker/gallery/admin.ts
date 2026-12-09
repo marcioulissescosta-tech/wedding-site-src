@@ -101,7 +101,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
       if (!album) return missing()
       if (action === 'items') return json(await repo.photos(id, page.limit, page.offset))
       if (parts.length === 2 && url.searchParams.size === 1 && url.searchParams.get('view') === 'editorial') {
-        return json({ ...album, ...await repo.ordering('album', album), photoCount: await repo.albumPhotoCount(id) })
+        return json({ ...album, ...await repo.ordering('album', album), ...await repo.albumPhotoCounts(album) })
       }
       return parts.length === 2 && !url.search ? json(album) : missing()
     }
@@ -149,7 +149,8 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     if ('system' in target && target.system && (method === 'DELETE' || action === 'items' || !action
       || (action === 'visibility' && fields.visibility === 'PUBLIC')
       || (action === 'visibility' && fields.visibility === 'PRIVATE' && target.published)
-      || (action === 'publication' && fields.published === true && target.visibility !== 'INVITED'))) return conflict()
+      || (action === 'publication' && (Object.hasOwn(fields, 'audience')
+        || (fields.published === true && target.visibility !== 'INVITED'))))) return conflict()
     if (action === 'items' && method === 'POST' && 'description' in target) {
       const input = itemInput(fields)
       if (!input || !exactFields(fields, itemFields)) return invalid()
@@ -171,9 +172,13 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
       const level = galleryVisibilities.indexOf(fields.visibility as GalleryVisibility)
       return level >= 0 && exactFields(fields, ['version', 'visibility']) ? changed(await repo.setVisibility(type, target, version, level)) : invalid()
     }
-    if (action === 'publication' && method === 'POST')
-      return exactFields(fields, ['version', 'published']) && typeof fields.published === 'boolean'
-        ? changed(await repo.publish(type, target, version, fields.published)) : invalid()
+    if (action === 'publication' && method === 'POST') {
+      const withAudience = Object.hasOwn(fields, 'audience')
+      if (!exactFields(fields, withAudience ? ['version', 'published', 'audience'] : ['version', 'published'])
+        || typeof fields.published !== 'boolean'
+        || (withAudience && (fields.published !== true || fields.audience !== 'INVITED'))) return invalid()
+      return changed(await repo.publish(type, target, version, fields.published, withAudience))
+    }
     if (action === 'move' && method === 'POST')
       return exactFields(fields, ['version', 'direction']) && (fields.direction === 'up' || fields.direction === 'down')
         ? changed(await repo.move(type, target, version, fields.direction === 'up' ? -1 : 1)) : invalid()

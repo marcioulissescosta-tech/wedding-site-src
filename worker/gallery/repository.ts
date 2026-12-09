@@ -12,6 +12,8 @@ function visibility<T extends { visibility: number; published: number }>(item: T
 const fields = `r.id, r.title, r.event_id AS eventId, r.visibility, r.published, r.version, r.sort_order AS sortOrder`
 const albumFields = `${fields}, r.description, r.system_kind AS system`
 const itemFields = `${fields}, r.album_id AS albumId, r.media_id AS mediaId, r.label, r.caption, r.alt`
+const albumPhotoCounts = `(SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL) AS photoCount,
+  (SELECT count(*) ${relation} WHERE ${visible} AND a.id=r.id) AS visiblePhotoCount`
 type Stored<T> = Omit<T, 'visibility' | 'published'> & { visibility: number; published: number }
 type Asset = { id: string; eventId: string; key: string }
 type Target = { id: string; eventId: string }
@@ -57,8 +59,7 @@ export class GalleryRepository {
     const scope = `FROM gallery_albums r JOIN events e ON e.id = r.event_id WHERE ${retainedEvent} AND r.deleted_at IS NULL AND r.event_id = ?2`
     const filters = '(?3 IS NULL OR instr(lower(r.title), lower(?3)) > 0) AND (?4 IS NULL OR r.published = ?4)'
     const [listed, counted] = await this.db.batch([
-      this.bind(`SELECT ${albumFields},
-        (SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL) AS photoCount
+      this.bind(`SELECT ${albumFields}, ${albumPhotoCounts}
         ${scope} AND ${filters} ORDER BY r.sort_order, r.id LIMIT ?5 OFFSET ?6`, this.now, event, search, published, limit + 1, offset),
       this.bind(`SELECT count(*) AS total ${scope} AND ${filters}`, this.now, event, search, published),
     ])
@@ -106,9 +107,9 @@ export class GalleryRepository {
     return { first: Boolean(flags?.first), last: Boolean(flags?.last) }
   }
 
-  async albumPhotoCount(album: string) {
-    const row = await this.bind('SELECT count(*) AS count FROM gallery_items WHERE album_id=?1 AND deleted_at IS NULL', album).first<{ count: number }>()
-    return row?.count ?? 0
+  albumPhotoCounts(album: AlbumAdmin) {
+    return this.bind(`SELECT ${albumPhotoCounts} FROM gallery_albums r WHERE r.id=?3`, this.now, album.eventId, album.id)
+      .first<Pick<AlbumAdminRow, 'photoCount' | 'visiblePhotoCount'>>()
   }
 
   async album(id: string): Promise<AlbumAdmin | undefined> {
@@ -163,8 +164,9 @@ export class GalleryRepository {
     return this.update(type, target, version, `${type.toUpperCase()}_VISIBILITY`, 'visibility = ?4', [level])
   }
 
-  publish(type: RecordType, target: Target, version: number, published: boolean) {
-    return this.update(type, target, version, `${type.toUpperCase()}_${published ? 'PUBLISH' : 'HIDE'}`, 'published = ?4',
+  publish(type: RecordType, target: Target, version: number, published: boolean, forInvitees = false) {
+    const set = forInvitees ? 'published = ?4, visibility = 1' : 'published = ?4'
+    return this.update(type, target, version, `${type.toUpperCase()}_${published ? 'PUBLISH' : 'HIDE'}`, set,
       [Number(published)], type === 'item' && published
         ? "AND EXISTS (SELECT 1 FROM gallery_media m WHERE m.id = gallery_items.media_id AND m.state = 'ACTIVE')" : '')
   }

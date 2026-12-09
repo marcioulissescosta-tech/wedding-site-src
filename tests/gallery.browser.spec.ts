@@ -96,6 +96,31 @@ test('sends multiple files after consent and separates receipts from previews', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
+test('centers a single photo and fits the entire image inside the book', async ({ page }) => {
+  const { invited } = galleryFixture()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route(`**${INVITED_GALLERY_API}/albums/${invited.id}?*`, async route => {
+    const response = await route.fetch()
+    const result = await response.json()
+    await route.fulfill({ response, json: { ...result, items: result.items.slice(0, 1) } })
+  })
+  await openFixture(page, 'gallery')
+  await page.goto('/galeria')
+  await page.getByRole('button', { name: `Abrir álbum ${invited.title}` }).click()
+  const mosaic = page.getByRole('list', { name: 'Fotografias do álbum' })
+  const frame = mosaic.getByRole('button')
+  const image = frame.getByRole('img')
+  await expect(image).toHaveCSS('object-fit', 'contain')
+  await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const bounds = await mosaic.boundingBox()
+    const photo = await frame.boundingBox()
+    expect(Math.abs(photo!.x + photo!.width / 2 - (bounds!.x + bounds!.width / 2))).toBeLessThan(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+})
+
 test('accepts an active invitation after RSVP and denies a revoked invitation on the upload route', async ({ page }) => {
   await page.goto('/enviar-fotos')
   await expect(page).toHaveURL(/\/convite\?destino=%2Fenviar-fotos$/)

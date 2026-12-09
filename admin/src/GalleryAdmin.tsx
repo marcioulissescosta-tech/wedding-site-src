@@ -19,6 +19,14 @@ type Record = AlbumAdmin | PhotoAdmin
 type GalleryAudit = { id: number; action: string; targetId: string; actor: string; occurredAt: number; result: string }
 const key = (target: Record) => `${target.id}-${target.version}`
 
+function deliveryStatus(target: Record, album?: AlbumAdmin) {
+  if (!target.published) return 'Despublicado'
+  if (target.visibility === 'PRIVATE') return 'Publicado · privado'
+  if (album?.visibility === 'PRIVATE') return 'Publicado · álbum privado'
+  if (album && !album.published) return 'Publicado · álbum despublicado'
+  return 'Publicado para convidados'
+}
+
 function MetadataForm({ type, path, eventId, target, ops, created, changed, saved, formId }: {
   type: 'album' | 'photo'; path: string; eventId?: string; target?: Record; ops: Ops; created?: (id: string) => void
   changed: () => void; saved?: () => void; formId?: string
@@ -65,9 +73,8 @@ function Controls({ target, path, ops, album, first, last, archived }: {
 }) {
   const [level, setLevel] = useState(target.visibility)
   const id = useId()
-  const audience = album ? effectiveVisibility(album.visibility, target.visibility) : target.visibility
-  const displayed = target.published && (!album || album.published)
   const system = 'system' in target && Boolean(target.system)
+  const missingImage = 'mediaId' in target && !target.mediaId
 
   const update = (suffix: string, body: object, method = 'POST') => ops.run(async () => {
     await request(path + suffix, method, { version: target.version, ...body })
@@ -76,7 +83,9 @@ function Controls({ target, path, ops, album, first, last, archived }: {
 
   return <div className="gallery-admin-controls">
     <p>Fotos e álbuns publicados como Convidados ou PUBLIC legado são acessíveis somente com convite válido do mesmo evento. Privado é exclusivo da administração.</p>
-    <p>Entrega atual {displayed ? visibilityLabels[audience] : 'Despublicado'}</p>
+    <p><strong>{deliveryStatus(target, album)}</strong></p>
+    {album && (!album.published || album.visibility === 'PRIVATE') &&
+      <p>Para exibir esta foto na galeria, publique também o álbum com visibilidade Convidados.</p>}
     <form onSubmit={event => {
       event.preventDefault()
       if (level !== target.visibility) ops.confirm('Alterar visibilidade?', 'O acesso será recalculado com a visibilidade do álbum e da foto.', async () => {
@@ -92,10 +101,18 @@ function Controls({ target, path, ops, album, first, last, archived }: {
       <button disabled={level === target.visibility}>Salvar visibilidade</button>
     </fieldset></form>
     <div className="actions">
-      <button disabled={ops.pending || ('mediaId' in target && !target.mediaId) || (system && !target.published && target.visibility !== 'INVITED')}
+      {!system && target.visibility === 'PRIVATE' &&
+        <button type="button" className="primary" disabled={ops.pending || missingImage}
+          onClick={() => ops.confirm('Publicar para convidados?',
+            album ? 'A foto será publicada como Convidados. O álbum também precisa estar publicado e visível para convidados.'
+              : 'O álbum será publicado como Convidados. Somente as fotos publicadas e visíveis para convidados serão exibidas.',
+            async () => { await update('/publication', { published: true, audience: 'INVITED' }) })}>
+          Publicar para convidados
+        </button>}
+      <button disabled={ops.pending || missingImage || (system && !target.published && target.visibility !== 'INVITED')}
         onClick={() => ops.confirm(target.published ? 'Ocultar da galeria?' : 'Publicar na galeria?',
           'O acesso seguirá a visibilidade do álbum e da fotografia.', async () => { await update('/publication', { published: !target.published }) })}>
-        {target.published ? 'Ocultar' : 'Publicar'}</button>
+        {target.published ? 'Ocultar' : target.visibility === 'PRIVATE' ? 'Publicar como privado' : 'Publicar'}</button>
       <button disabled={ops.pending || first} onClick={() => void update('/move', { direction: 'up' })}>Subir</button>
       <button disabled={ops.pending || last} onClick={() => void update('/move', { direction: 'down' })}>Descer</button>
       {!system && <button disabled={ops.pending} onClick={() => ops.confirm('Arquivar registro?', 'O conteúdo será retirado da galeria e seus arquivos serão retirados de circulação.',
@@ -178,7 +195,7 @@ function Photos({ album, ops }: { album: AlbumAdmin; ops: Ops }) {
       {page.items.length ? <GalleryTable columns={['Foto', 'Visibilidade', 'Publicação', 'Ação']}>
         {page.items.map(item => <tr role="row" key={item.id}>
           <td role="cell" data-label="Foto">{item.title}</td><td role="cell" data-label="Visibilidade">{visibilityLabels[effectiveVisibility(album.visibility, item.visibility)]}</td>
-          <td role="cell" data-label="Publicação">{item.published ? 'Publicada' : 'Despublicada'}</td>
+          <td role="cell" data-label="Publicação">{item.published ? deliveryStatus(item, album) : 'Despublicada'}</td>
           <td role="cell" data-label="Ação"><button type="button" className="guest-small" onClick={event => edit({
             id: item.id, trigger: event.currentTarget,
           })}>Editar foto</button></td>
@@ -213,8 +230,8 @@ function AlbumDetail({ selected, ops, close, showQueue, onCreated, event }: {
       <QueryFeedback {...detail} />
       {album && <>
         <dl className="guest-detail-facts">
-          <div><dt>Fotos</dt><dd>{album.photoCount}</dd></div>
-          <div><dt>Estado</dt><dd>{album.published ? 'Publicado' : 'Rascunho'}</dd></div>
+          <div><dt>Fotos visíveis para convidados</dt><dd>{album.visiblePhotoCount} de {album.photoCount}</dd></div>
+          <div><dt>Estado</dt><dd>{album.published ? deliveryStatus(album) : 'Rascunho'}</dd></div>
           <div><dt>Tipo</dt><dd>{album.system ? 'Álbum sistêmico protegido' : 'Álbum editorial'}</dd></div>
         </dl>
         {album.system ? <div className="gallery-note">Álbum protegido dos convidados. <button type="button" onClick={showQueue}>Ver envios recebidos</button></div> : <>
@@ -264,10 +281,10 @@ function Albums({ event, ops, summary, open }: {
       ['0', 'Rascunho', summary && summary.albums - summary.publishedAlbums]]} active={filter} select={value => { select(value); move(0) }} />
     <QueryFeedback {...albums} />
     {albums.data && <>
-      <GalleryTable columns={['Álbum', 'Fotos', 'Publicação', 'Ação']}>
+      <GalleryTable columns={['Álbum', 'Fotos visíveis', 'Publicação', 'Ação']}>
         {albums.data.items.map(album => <tr key={album.id} role="row">
-          <td data-label="Álbum" role="cell">{album.title}</td><td data-label="Fotos" role="cell">{album.photoCount}</td>
-          <td data-label="Publicação" role="cell"><span className="guest-pill" data-state={album.published ? 'ACTIVE' : 'FINALIZED'}>{album.published ? 'Publicado' : 'Rascunho'}</span></td>
+          <td data-label="Álbum" role="cell">{album.title}</td><td data-label="Fotos visíveis" role="cell">{album.visiblePhotoCount} de {album.photoCount}</td>
+          <td data-label="Publicação" role="cell"><span className="guest-pill" data-state={album.published && album.visibility !== 'PRIVATE' ? 'ACTIVE' : 'FINALIZED'}>{album.published ? deliveryStatus(album) : 'Rascunho'}</span></td>
           <td data-label="Ação" role="cell"><button className="guest-small" type="button" onClick={event => open(album, event.currentTarget)}>Abrir álbum</button></td>
         </tr>)}
       </GalleryTable>

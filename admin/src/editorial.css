@@ -126,6 +126,8 @@
 .editorial-editor .editorial-title { margin-bottom: 14px; }
 .editorial-editor :is(.editorial-surface-head, .editorial-fields) > h3 { font: 700 19px/1.45 system-ui, sans-serif; margin: 0; }
 .editorial-editor-fields { padding: clamp(12px, 2vw, 22px); }
+.editorial-field-error { color: #9b2834; overflow-wrap: anywhere; }
+.editorial-editor-fields [aria-invalid="true"] { border-color: #9b2834; }
 .editorial-editor-footer { padding: 14px 20px; justify-content: end; border-top: 1px solid var(--ed-line); }
 .editorial-editor .editorial-secondary-actions { margin-top: 12px; }
 .editorial-document-preview { margin-top: 16px; }

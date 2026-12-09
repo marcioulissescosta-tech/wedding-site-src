@@ -2,27 +2,10 @@ import { contentLimits, eventDate, type ContentBySection, type ContentSection, t
 import { exactFields } from '../public/rsvp/validation'
 import { isOpaqueId } from '../../shared/rsvp'
 import { civilTimeInstant } from '../../shared/eventTime'
+import { text, validateLodgingItem } from '../../shared/contentValidation'
 
 function object(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
-}
-
-function text(value: unknown, maximum: number, multiline = false): string | undefined {
-  if (typeof value !== 'string') return
-  const clean = value.replace(/\r\n?/g, '\n').trim().normalize('NFC')
-  if (Array.from(clean).length > maximum || /[<>\p{Cf}]|(?:https?:\/\/|\bwww\.|\/convite(?:[/?#]|$)|\b[A-Za-z0-9_-]{43}\b)/iu.test(clean)
-    || /\p{Cc}/u.test(multiline ? clean.replaceAll('\n', '') : clean)) return
-  return clean
-}
-
-export function externalOrigin(value: unknown): string | undefined {
-  if (value === '') return ''
-  if (typeof value !== 'string' || value.length > contentLimits.origin
-    || !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\/?$/i.test(value)) return
-  const url = new URL(value)
-  const names = url.hostname.split('.')
-  if (names.some(name => name.startsWith('xn--')) || ['localhost','local','internal','test','invalid','example','onion'].includes(names.at(-1)!)) return
-  return url.origin + '/'
 }
 
 function list<T>(value: unknown, maximum: number, validate: (entry: Record<string, unknown>) => T | undefined) {
@@ -103,11 +86,7 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
   },
   lodging(fields) {
     const items = list(fields.items, contentLimits.lodging, row => {
-      const title = text(row.title, contentLimits.short)
-      const body = text(row.body, contentLimits.body, true)
-      const url = externalOrigin(row.url)
-      if (exactFields(row, ['kind','title','body','url']) && (row.kind === 'LODGING' || row.kind === 'TRANSPORT')
-        && title && body && url !== undefined) return { kind: row.kind as 'LODGING' | 'TRANSPORT', title, body, url }
+      if (exactFields(row, ['kind','title','body','url'])) return validateLodgingItem(row).value
     })
     if (exactFields(fields, ['items']) && items) return { items }
   },

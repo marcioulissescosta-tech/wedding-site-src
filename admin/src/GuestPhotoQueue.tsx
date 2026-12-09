@@ -16,6 +16,15 @@ const labels: Record<GuestPhotoStatus, string> = {
 const actions = { APPROVE: 'Aprovar e publicar', REJECT: 'Rejeitar', UNPUBLISH: 'Despublicar', DELETE: 'Excluir' } as const
 type Action = keyof typeof actions
 
+function SubmissionThumbnail({ mediaId }: { mediaId: GuestPhotoReview['mediaId'] }) {
+  const [failed, setFailed] = useState(false)
+  return <span className="gallery-tile" aria-hidden="true">
+    {mediaId && !failed
+      ? <img src={ADMIN_GALLERY_API + '/media/' + mediaId} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      : '▧'}
+  </span>
+}
+
 function Review({ photo, trigger, close, onModerated, ops }: {
   photo: GuestPhotoReview; trigger: HTMLElement; close: () => void; onModerated: () => void; ops: Ops
 }) {
@@ -123,7 +132,9 @@ export function GuestPhotoQueue({ event, ops, summary }: { event: string; ops: O
     {queue.data && <>
       <GalleryTable columns={['Foto', 'Data', 'Moderação', 'Ação']}>
         {queue.data.items.map(item => <tr key={item.id} role="row">
-          <td role="cell" data-label="Foto"><span className="gallery-photo-row"><span className="gallery-tile" aria-hidden="true">▧</span>{item.title}</span></td>
+          <td role="cell" data-label="Foto"><span className="gallery-photo-row">
+            <SubmissionThumbnail key={item.mediaId} mediaId={item.mediaId} />{item.title}
+          </span></td>
           <td role="cell" data-label="Data">{galleryDate.format(item.createdAt)}</td>
           <td role="cell" data-label="Moderação"><span className="guest-pill"
             data-state={item.status === 'PENDING_REVIEW' ? 'PENDING' : item.status === 'APPROVED' ? 'ACTIVE' : 'FINALIZED'}>{labels[item.status]}</span></td>

@@ -8,7 +8,7 @@ import { testPng } from '../../scripts/png-fixture'
 import { syntheticEventExtras } from '../../scripts/site-content-fixtures'
 import { adminContent } from '../../worker/content/admin'
 import { publicContent } from '../../worker/content/public'
-import { externalOrigin, eventDetails } from '../../worker/content/validation'
+import { eventDetails } from '../../worker/content/validation'
 import adminWorker from '../../worker/admin/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { createPublicWorker } from '../../worker/public/index'
@@ -456,12 +456,20 @@ test('strictly validates text, links and FAQ while retaining accent and list ord
   expect((await save(path(event, 'home'), 0, { ...home, welcome: '<img src=x onerror=alert(1)>' })).status).toBe(400)
   expect((await save(path(event, 'home'), 0, { ...home, headline: 'x'.repeat(121) })).status).toBe(400)
   expect((await save(path(event, 'home'), 0, { ...home, headline: '/convite#' + 'a'.repeat(43) })).status).toBe(400)
-  for (const url of ['javascript:alert(1)', 'data:text/html,foo', 'http://example.com', 'https://example.com@redirect.com', 'https://www.google.com/url?q=evil', 'https://127.0.0.1/', 'https://fake.invalid']) {
-    expect(externalOrigin(url)).toBeUndefined()
+  for (const url of ['javascript:alert(1)', 'data:text/html,foo', 'http://example.com', 'https://example.com@redirect.com',
+    'https://example.com:443/', 'https://example.com/share?q=evil', 'https://example.com/share#data',
+    'https://127.0.0.1/', 'https://fake.invalid', 'https://example.com/%63onvite', 'https://example.com/share%0a']) {
     expect((await save(path(event, 'lodging'), 0, { items: [{ title: 'Teste', body: 'Sintético', kind: 'TRANSPORT', url }] })).status).toBe(400)
   }
-  expect((await save(path(event, 'lodging'), 0, { items: [{ title: 'Teste', body: 'Sintético', kind: 'TRANSPORT', url: 'https://example.com' }] })).status).toBe(204)
-  expect((await (await call(path(event, 'lodging'))).json()).draft.items[0].url).toBe('https://example.com/')
+  const lodging = { items: [
+    { title: 'Hospedagem de teste', body: 'Sintético', kind: 'LODGING', url: 'https://example.com/Share-abcd1234' },
+    { title: 'Transporte de teste', body: 'Sintético', kind: 'TRANSPORT', url: 'https://example.org' },
+  ] }
+  const lodgingPath = path(event, 'lodging')
+  expect((await save(lodgingPath, 0, lodging)).status).toBe(204)
+  const stored = { items: [lodging.items[0], { ...lodging.items[1], url: 'https://example.org/' }] }
+  expect((await (await call(lodgingPath + '/preview?revision=1')).json()).draft).toEqual(stored)
+  expect((await publish(lodgingPath, 1)).status).toBe(204)
   const entries = { items: [{ question: 'Onde está o mapa?', answer: 'Em preparação.' }, { question: 'Há transporte?', answer: 'Orientação sintética.' }] }
   expect((await save(path(event, 'faq'), 0, { items: [entries.items[1], { question: 'HA TRANSPORTE', answer: 'Duplicada' }] })).status).toBe(400)
   expect((await save(path(event, 'faq'), 0, entries)).status).toBe(204)
