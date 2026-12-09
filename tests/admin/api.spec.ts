@@ -3,6 +3,7 @@ import { ACCESS_ASSERTION_HEADER, ADMIN_API, RSVP_TABLE_COLUMNS, type AdminAudit
 import { ADMIN_PAGES } from '../../shared/admin-pages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
 import adminWorker from '../../worker/admin/index'
+import { accessConfig, authorize } from '../../worker/admin/access'
 import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
@@ -126,6 +127,25 @@ test('lists individual participants across groups with protected search, totals 
   expect((await call('/export-table', { method: 'POST', body: { status: 'CONFIRMED' } })).status).toBe(400)
 })
 
+test('allows one to five explicitly configured unique administrative email addresses', async () => {
+  const { origin, credentials, bindings } = runtime()
+  const emails = ['operador-a@example.invalid', 'operador-b@example.invalid', 'terceiro@example.invalid',
+    'operador-d@example.invalid', 'operador-e@example.invalid', 'operador-f@example.invalid']
+  const configured = (list: unknown) => accessConfig({ ...bindings, ACCESS_ALLOWLIST: JSON.stringify(list) })
+  for (const size of [1, 2, 3, 4, 5]) {
+    const list = emails.slice(0, size)
+    const config = configured(list.map(address => address.toUpperCase()))
+    expect(config?.allowlist).toEqual(list)
+    for (const [index, jwt] of [credentials.valid, credentials.second, credentials.outside].entries()) {
+      const request = new Request(`${origin}${ADMIN_API}/session`, { headers: { [ACCESS_ASSERTION_HEADER]: jwt } })
+      expect(Boolean(await authorize(request, config!))).toBe(index < size)
+    }
+  }
+  for (const list of [[], emails, [emails[0], emails[0].toUpperCase()], [emails[0], 'invalid'], [emails[0], null],
+    { emails }, emails[0]]) expect(configured(list)).toBeUndefined()
+  expect(accessConfig({ ...bindings, ACCESS_ALLOWLIST: '[' })).toBeUndefined()
+})
+
 test('rejects JWT variants, absent bindings and alternate origins before touching D1 or assets', async () => {
   const { origin, credentials, bindings } = runtime()
   const [head, claims, signature] = credentials.valid.split('.')
@@ -142,7 +162,8 @@ test('rejects JWT variants, absent bindings and alternate origins before touchin
     [origin, credentials.missingKey, bindings],
     [origin, credentials.expired, bindings],
     [origin, credentials.valid, { ...bindings, ACCESS_JWKS_URL: undefined }],
-    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-a@example.invalid"]' }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '[]' }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-a@example.invalid","OPERADOR-A@example.invalid"]' }],
     [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-b@example.invalid","operador-c@example.invalid"]' }],
     ['https://alternate.example.invalid', credentials.valid, bindings],
   ] as const) {

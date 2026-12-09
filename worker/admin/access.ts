@@ -49,12 +49,15 @@ export function accessConfig(env: AccessBindings): AccessConfig | undefined {
     const expectedJwks = new URL('/cdn-cgi/access/certs', issuer)
     if (expectedJwks.href !== env.ACCESS_JWKS_URL) return
     const list: unknown = JSON.parse(env.ACCESS_ALLOWLIST)
-    if (!Array.isArray(list) || list.length !== 2) return
-    const first = email(list[0])
-    const second = email(list[1])
-    if (!first || !second || first === second) return
+    if (!Array.isArray(list) || list.length < 1 || list.length > 5) return
+    const allowlist = new Set<string>()
+    for (const value of list) {
+      const address = email(value)
+      if (!address || allowlist.has(address)) return
+      allowlist.add(address)
+    }
     return { origin: admin.origin, publicOrigin: site.origin, issuer: issuer.origin, jwks: expectedJwks,
-      audience: env.ACCESS_AUDIENCE, allowlist: [first, second] }
+      audience: env.ACCESS_AUDIENCE, allowlist: [...allowlist] }
   } catch { return }
 }
 
