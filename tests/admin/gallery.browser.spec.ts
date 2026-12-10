@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import type { GuestPhotoReview } from '../../shared/guestPhotos'
 import { testPng } from '../../scripts/png-fixture'
@@ -43,108 +43,95 @@ test('renders private thumbnails in the upload queue and falls back for missing 
   }
 })
 
-test('manages albums and private photos in drawers and previews the event preset', async ({ page, hasTouch }, info) => {
+test('uploads photos, retries only failures and edits albums and photos in the gallery workspace', async ({ page }, info) => {
   const { origin, credentials } = runtime()
   const eventId = fixture(info.project.name).eventId
-  const saves: string[] = []
-  page.on('request', request => {
-    if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/admin/gallery/settings/' + eventId) saves.push(request.url())
+  const scheduled = fixture('content').eventId
+  let successfulUploads = 0
+  let attempts = 0
+  page.on('response', response => {
+    if (response.request().method() === 'PUT' && new URL(response.url()).pathname.endsWith('/upload') && response.ok()) successfulUploads++
   })
-  const activate = (target: Locator) => hasTouch ? target.tap() : target.click()
-  await page.route(url => url.origin === origin, route => route.continue({
-    headers: { ...route.request().headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid },
-  }))
-  await page.setViewportSize({ width: 320, height: 780 })
-  await page.goto(origin + '/galeria')
-  const event = page.getByLabel('Evento da galeria')
-  await event.selectOption(eventId)
-  const queue = page.getByRole('region', { name: 'Envios aguardando e já revisados' })
-  await expect(queue.getByRole('button', { name: 'Todos', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await queue.getByRole('searchbox', { name: 'Buscar foto' }).fill('Arquivo sem correspondência')
-  await expect(queue.getByText('Nenhum registro encontrado.')).toBeVisible()
-  await activate(page.getByRole('button', { name: 'Ver álbuns' }))
-  const albums = page.getByRole('region', { name: 'Álbuns da galeria' })
-  await expect(page).toHaveURL(/tab=albuns/)
-  const albumTitle = 'Álbum fictício ' + info.project.name
-  await activate(page.getByRole('button', { name: '+ Novo álbum', exact: true }))
-  const newAlbum = page.getByRole('dialog', { name: 'Novo álbum', exact: true })
-  await newAlbum.getByLabel('Título do álbum').fill(albumTitle)
-  await newAlbum.getByLabel('Ordem').fill('100')
-  await activate(newAlbum.getByRole('button', { name: 'Criar álbum' }))
-  const editor = page.getByRole('dialog', { name: albumTitle, exact: true })
-  await expect(editor.getByLabel('Visibilidade', { exact: true })).toHaveValue('PRIVATE')
-  const photos = editor.getByRole('region', { name: 'Fotos do álbum' })
-  await activate(photos.getByRole('button', { name: 'Nova foto' }))
-  const create = page.getByRole('dialog', { name: 'Nova foto', exact: true })
-  await create.getByLabel('Título da foto').fill('Imagem de teste')
-  await create.getByLabel('Texto alternativo da foto').fill('Descrição dos pixels')
-  await activate(create.getByRole('button', { name: 'Criar foto' }))
-  const detail = page.getByRole('dialog', { name: 'Imagem de teste', exact: true })
-  await expect(detail.getByLabel('Visibilidade', { exact: true })).toHaveValue('PRIVATE')
-  const publishPhoto = detail.getByRole('button', { name: 'Publicar para convidados', exact: true })
-  await expect(publishPhoto).toBeDisabled()
-  await detail.getByLabel('Arquivo de imagem', { exact: false }).setInputFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: testPng() })
-  await activate(detail.getByRole('button', { name: 'Enviar imagem' }))
-  const preview = detail.getByRole('img', { name: 'Descrição dos pixels' })
-  await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(2)
-  await activate(publishPhoto)
-  await activate(page.getByRole('dialog', { name: 'Publicar para convidados?' }).getByRole('button', { name: 'Confirmar' }))
-  await expect(detail.getByLabel('Visibilidade', { exact: true })).toHaveValue('INVITED')
-  await expect(detail.getByText('Publicado · álbum privado', { exact: true })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Ocultar', exact: true })).toBeVisible()
-  await activate(detail.getByRole('button', { name: 'Fechar painel' }))
-  await expect(photos.getByRole('row').filter({ hasText: 'Imagem de teste' })).toBeVisible()
-  for (const width of [320, 390, 768, 860, 1440]) {
-    await page.setViewportSize({ width, height: 780 })
-    for (const container of [editor, photos.locator('.gallery-table')]) {
-      const [scroll, client] = await container.evaluate(node => [node.scrollWidth, node.clientWidth])
-      expect(scroll, String(width)).toBeLessThanOrEqual(client)
+  await page.route(url => url.origin === origin, async route => {
+    const req = route.request()
+    if (new URL(req.url()).pathname === '/api/admin/events') {
+      const response = await route.fetch({ headers: { ...req.headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid } })
+      const items = await response.json() as { id: string }[]
+      return route.fulfill({ response, json: items.map(item =>
+        item.id === scheduled ? { ...item, eventAt: Date.UTC(2031, 11, 6, 16, 30), timeZone: 'America/Sao_Paulo' } : item) })
     }
+    if (req.method() === 'PUT' && new URL(req.url()).pathname.endsWith('/upload')) {
+      attempts++
+      if (attempts === 2) return route.fulfill({ status: 503, json: { error: 'temporarily_unavailable' } })
+    }
+    return route.continue({ headers: { ...req.headers(), [ACCESS_ASSERTION_HEADER]: credentials.valid } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin + '/galeria?tab=albuns')
+  const event = page.getByLabel('Evento da galeria')
+  await event.selectOption(scheduled)
+  await expect(event.locator('option:checked')).toContainText('06/12/2031, 13:30 America/Sao_Paulo')
+  await event.selectOption(eventId)
+  await expect(event.locator('option:checked')).toContainText('Data do casamento a definir')
+  await page.getByRole('button', { name: '+ Novo álbum', exact: true }).click()
+  const editor = page.getByRole('region', { name: 'Novo álbum' })
+  await editor.getByLabel('Título do álbum').fill('Acervo de teste')
+  await editor.getByRole('radio', { name: 'Antes de' }).check()
+  await editor.getByRole('button', { name: 'Salvar álbum' }).click()
+  await expect(page.getByRole('heading', { name: 'Fotos do álbum: Acervo de teste' })).toBeVisible()
+  await page.getByRole('button', { name: 'Adicionar fotos' }).click()
+  const upload = page.getByRole('region', { name: 'Adicionar fotos ao álbum' })
+  await upload.getByLabel('Escolher arquivos').setInputFiles([
+    { name: 'Jardim.png', mimeType: 'image/png', buffer: testPng() },
+    { name: 'Montanha.png', mimeType: 'image/png', buffer: testPng() },
+  ])
+  await upload.getByRole('button', { name: 'Enviar fotos', exact: true }).click()
+  await expect(upload.getByText('1 de 2 fotos adicionadas')).toBeVisible()
+  await upload.getByRole('button', { name: 'Enviar arquivos pendentes' }).click()
+  await expect(upload.getByText('2 de 2 fotos adicionadas')).toBeVisible()
+  expect(attempts).toBe(3)
+  expect(successfulUploads).toBe(2)
+  await upload.getByRole('button', { name: 'Fechar envio' }).click()
+  const photos = page.getByRole('region', { name: 'Fotos do álbum' })
+  const garden = photos.getByRole('row').filter({ hasText: 'Jardim' })
+  await expect(garden).toContainText('Não publicada')
+  await expect(garden).toContainText('Privado')
+  await garden.scrollIntoViewIfNeeded()
+  await expect.poll(() => garden.locator('.gallery-tile img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(2)
+  await photos.getByRole('searchbox').fill('Montanha')
+  await expect(garden).toHaveCount(0)
+  await photos.getByRole('searchbox').clear()
+  await garden.getByRole('button', { name: 'Editar foto' }).click()
+  const photo = page.getByRole('region', { name: 'Editar foto' })
+  await expect(photo.getByLabel('Rótulo da foto')).toHaveValue('Jardim')
+  await expect(photo.getByLabel('Texto alternativo (opcional)')).toHaveValue('')
+  await photo.getByLabel('Título da foto').fill('Jardim atualizado')
+  await photo.getByRole('radio', { name: 'Depois de' }).check()
+  await photo.getByRole('button', { name: 'Salvar alterações' }).click()
+  const updated = photos.getByRole('row').filter({ hasText: 'Jardim atualizado' })
+  await expect(updated).toBeVisible()
+  await expect(photos.getByRole('row').nth(1)).toContainText('Montanha')
+  if (info.project.name === 'admin-chromium') {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const mountain = photos.getByRole('row').filter({ hasText: 'Montanha' })
+    await updated.locator('.gallery-drag-handle').dragTo(mountain.locator('[data-label="Ordem"]'))
+    await expect(photos.getByRole('row').nth(1)).toContainText('Jardim atualizado')
+  } else {
+    await updated.getByRole('button', { name: 'Subir Jardim atualizado' }).click()
+    await expect(photos.getByRole('row').nth(1)).toContainText('Jardim atualizado')
   }
-  await page.setViewportSize({ width: 320, height: 780 })
-  await activate(editor.getByRole('button', { name: 'Fechar painel' }))
-  await albums.getByRole('searchbox', { name: 'Buscar álbum' }).fill(albumTitle)
-  await activate(albums.getByRole('button', { name: 'Rascunho', exact: true }))
-  await expect(albums.getByRole('row').filter({ hasText: albumTitle })).toHaveCount(1)
-  const reopen = albums.getByRole('button', { name: 'Abrir álbum', exact: true })
-  if (hasTouch) await reopen.tap()
-  else { await reopen.focus(); await page.keyboard.press('Enter') }
-  await expect(editor.getByRole('region', { name: 'Fotos do álbum' })).toBeVisible()
-  const publishAlbum = editor.getByRole('button', { name: 'Publicar para convidados', exact: true })
-  if (hasTouch) await publishAlbum.tap()
-  else await publishAlbum.press('Enter')
-  await activate(page.getByRole('dialog', { name: 'Publicar para convidados?' }).getByRole('button', { name: 'Confirmar' }))
-  await expect(photos.getByRole('row').filter({ hasText: 'Imagem de teste' })).toContainText('Publicado para convidados')
-  await activate(editor.getByRole('button', { name: 'Fechar painel' }))
-  await activate(albums.getByRole('button', { name: 'Todos', exact: true }))
-  await expect(albums.getByRole('row').filter({ hasText: albumTitle })).toContainText('Publicado para convidados')
-
-  await activate(page.getByRole('link', { name: 'Apresentação', exact: true }))
-  const settings = page.getByRole('region', { name: 'Apresentação da galeria' })
-  await settings.getByLabel('Preset provisório').selectOption('CAROUSEL')
-  const presentation = page.getByRole('dialog', { name: 'Prévia da galeria' })
-  const previewButton = settings.getByRole('button', { name: 'Pré-visualizar' })
-  await activate(previewButton)
-  await expect(presentation.getByText('1 de 2')).toBeVisible()
-  await expect(presentation.getByRole('img', { name: 'Pixels sintéticos 2-1' })).toBeVisible()
-  const next = presentation.getByRole('button', { name: 'Próxima foto' })
-  if (hasTouch) await next.tap()
-  else { await next.focus(); await page.keyboard.press('Enter') }
-  await expect(presentation.getByText('2 de 2')).toBeVisible()
-  await expect(presentation.getByRole('img', { name: 'Pixels sintéticos 2-2' })).toBeVisible()
-  expect(saves).toEqual([])
-  if (hasTouch) await activate(presentation.getByRole('button', { name: 'Fechar painel' }))
-  else await page.keyboard.press('Escape')
-  await expect(previewButton).toBeFocused()
-  await activate(settings.getByRole('button', { name: 'Salvar layout' }))
-  await expect(settings.getByText('Carrossel', { exact: true }).last()).toBeVisible()
-  expect(saves).toHaveLength(1)
-  await page.goBack()
-  await expect(albums).toBeVisible()
-  await page.goForward()
-  await expect(settings).toBeVisible()
-  for (const width of [320, 375, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: width === 768 ? 390 : 780 })
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+  await updated.getByRole('button', { name: 'Publicar', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Publicar?' }).getByRole('button', { name: 'Confirmar' }).click()
+  await expect(updated.getByRole('button', { name: 'Despublicar' })).toBeVisible()
+  await updated.getByRole('button', { name: 'Mover', exact: true }).click()
+  const moving = page.getByRole('dialog', { name: 'Mover foto para outro álbum' })
+  const destination = moving.getByLabel('Álbum de destino')
+  await destination.selectOption({ index: 1 })
+  await moving.getByRole('button', { name: 'Mover foto' }).click()
+  await expect(photos.getByRole('row').filter({ hasText: 'Jardim atualizado' })).toContainText('Privado')
+  await expect(photos.getByRole('row').filter({ hasText: 'Jardim atualizado' }).getByRole('button', { name: 'Despublicar' })).toBeVisible()
 })

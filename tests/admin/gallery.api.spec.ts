@@ -63,6 +63,8 @@ test('moderates guest submissions explicitly and protects the reserved album and
     const editorial = '/gallery/submissions?view=editorial&eventId=' + eventId + '&q=' + encodeURIComponent('Foto enviada')
     expect((await call(editorial, { jwt: null })).status).toBe(403)
     expect(await (await call(editorial)).json()).toMatchObject({ total: 1, items: [{ id: photo, status: 'PENDING_REVIEW' }] })
+    expect((await post(`items/${photo}/position`, { version: 1, albumId: album, position: null })).status).toBe(409)
+    expect((await post(`albums/${album}/position`, { version: 1, position: null })).status).toBe(409)
     const summary = '/gallery/summary?eventId=' + eventId
     expect((await call(summary, { jwt: null })).status).toBe(403)
     expect(await (await call(summary)).json()).toMatchObject({ submissions: { PENDING_REVIEW: 1 }, publicSubmissions: 0 })
@@ -93,6 +95,58 @@ test('moderates guest submissions explicitly and protects the reserved album and
     ]))
     expect(new Set(audit.items.map(row => row.actor)).size).toBe(2)
   } finally { await state.dispose() }
+})
+
+test('creates a photo only with valid media, deduplicates retries and preserves media and privacy when moving', async () => {
+  const eventId = fixture('contentOther').eventId
+  const createAlbum = async (eventId: string, title: string, position: object | null = null) => {
+    const response = await post('albums', { eventId, title, description: '', position })
+    expect(response.status).toBe(201)
+    return (await response.json() as { id: string }).id
+  }
+  const source = await createAlbum(eventId, 'Origem')
+  const target = await createAlbum(eventId, 'Destino', { reference: source, side: 'before' })
+  const foreign = await createAlbum(fixture('content').eventId, 'Outro evento')
+  const albums = await (await call('/gallery/albums?eventId=' + eventId)).json() as { items: AlbumAdmin[] }
+  expect(albums.items.map(album => album.id)).toEqual([target, source])
+  const { origin, credentials } = runtime()
+  const upload = (album: string, id: string, valid = true, jwt = credentials.valid, position?: { reference: string; side: string }) =>
+    fetch(new URL(`${ADMIN_GALLERY_API}/albums/${album}/upload`, origin), {
+      method: 'PUT', body: valid ? Uint8Array.from(testPng()) : Uint8Array.of(0, 1, 2),
+      headers: { Origin: origin, 'Content-Type': 'image/png', 'X-Upload-Id': id,
+        'X-Photo-Name': encodeURIComponent('Mídia fictícia'), [ACCESS_ASSERTION_HEADER]: jwt,
+        ...(position && { 'X-Photo-Reference': position.reference, 'X-Photo-Side': position.side }) },
+    })
+  const first = crypto.randomUUID()
+  expect((await upload(source, first, true, '')).status).toBe(403)
+  expect((await upload(source, first, false)).status).toBe(400)
+  expect(await list(source)).toEqual([])
+  const duplicate = await Promise.all([upload(source, first), upload(source, first)])
+  expect(duplicate.map(response => response.status).sort()).toEqual([200,201])
+  const second = crypto.randomUUID()
+  expect((await upload(source, second, true, credentials.valid, { reference: first, side: 'before' })).status).toBe(201)
+  const find = async (id: string) => (await (await call('/gallery/items/' + id)).json()) as PhotoAdmin
+  const initial = await find(first)
+  expect((await list(source)).map(photo => photo.id)).toEqual([second, first])
+  expect(initial).toMatchObject({ title: 'Mídia fictícia', label: 'Mídia fictícia', published: false, visibility: 'PRIVATE' })
+  expect((await post(`items/${first}/publication`, { version: initial.version, published: true })).status).toBe(204)
+  const version = (await find(first)).version
+  const move = (albumId: string, position: object | null) => post(`items/${first}/position`, { version, albumId, position })
+  expect((await move(foreign, null)).status).toBe(409)
+  expect((await move(target, { reference: second, side: 'before' })).status).toBe(409)
+  expect((await move(target, null)).status).toBe(204)
+  expect((await move(source, null)).status).toBe(409)
+  expect((await upload(source, first)).status).toBe(200)
+  expect((await list(source)).map(photo => photo.id)).toEqual([second])
+  const stored = (await list(target))[0]
+  expect(stored).toMatchObject({ id: first, title: initial.title, label: initial.label, alt: initial.alt, caption: initial.caption,
+    mediaId: initial.mediaId, albumId: target, published: true, visibility: 'PRIVATE' })
+  const image = await call('/gallery/media/' + initial.mediaId)
+  expect(image.status).toBe(200)
+  expect(Buffer.from(await image.arrayBuffer()).length).toBeGreaterThan(0)
+  expect(await (await call(`/gallery/albums/${target}/items?view=editorial&privacy=0&published=1&q=M%C3%ADdia`)).json())
+    .toMatchObject({ total: 1, items: [{ id: first }] })
+  expect(await (await call(`/gallery/albums/${target}/items?view=editorial&privacy=1`)).json()).toMatchObject({ total: 0 })
 })
 
 test('manages gallery metadata, ordering, layouts and protected media without a rebuild', async () => {

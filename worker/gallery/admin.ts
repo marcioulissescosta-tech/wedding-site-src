@@ -1,5 +1,5 @@
 import { ADMIN_GALLERY_API, GALLERY_IMAGE_BYTES, GALLERY_IMAGE_RATIO, GALLERY_IMAGE_SIDE,
-  galleryLayouts, galleryVisibilities, type GalleryLayout, type GalleryVisibility } from '../../shared/gallery'
+  galleryLayouts, galleryVisibilities, type GalleryLayout, type GalleryPosition, type GalleryVisibility } from '../../shared/gallery'
 import { isOpaqueId } from '../../shared/rsvp'
 import { eventId, integer, pagination, search } from '../admin/inputs'
 import { attachGiftImage, cleanupGiftMedia } from '../gifts/media'
@@ -41,7 +41,21 @@ function itemInput(fields: Record<string, unknown>) {
   const label = text(fields.label, 120)
   const caption = text(fields.caption, 500, true)
   const alt = text(fields.alt, 160)
-  if (base && label !== undefined && caption !== undefined && alt) return { ...base, label, caption, alt }
+  if (base && label !== undefined && caption !== undefined && alt !== undefined) return { ...base, label, caption, alt: alt || base.title }
+}
+
+function positionInput(value: unknown): GalleryPosition | null | undefined {
+  if (value === null) return null
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const fields = value as Record<string, unknown>
+  const { reference, side } = fields
+  if (exactFields(fields, ['reference', 'side']) && typeof reference === 'string' && isOpaqueId(reference)
+    && (side === 'before' || side === 'after')) return { reference, side }
+}
+
+function uploadName(header: string | null) {
+  if (!header || header.length > 2048) return
+  try { return text(decodeURIComponent(header), 120) } catch { return undefined }
 }
 
 export async function adminGallery(request: Request, url: URL, env: GalleryEnv, actor: string) {
@@ -78,7 +92,8 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
         return photo && !await repo.isGuestItem(id) ? json({ ...photo, ...await repo.ordering('item', photo) }) : missing()
       }
       const page = pagination(url.searchParams, group === 'albums' && !id ? ['eventId', 'view', 'q', 'published']
-        : group === 'albums' && !action ? ['view'] : [])
+        : action === 'items' && group === 'albums' ? ['view','q','published','privacy']
+          : group === 'albums' && !action ? ['view'] : [])
       if (!page) return invalid()
       if (group === 'audit' && parts.length === 1) return json(await repo.history(page.limit, page.offset))
       if (group !== 'albums') return missing()
@@ -99,7 +114,19 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
       if (!isOpaqueId(id)) return missing()
       const album = await repo.album(id)
       if (!album) return missing()
-      if (action === 'items') return json(await repo.photos(id, page.limit, page.offset))
+      if (action === 'items') {
+        if (url.searchParams.get('view') === 'editorial') {
+          const q = url.searchParams.get('q')
+          const term = q === null ? null : search(q)
+          const published = url.searchParams.get('published')
+          const privacy = url.searchParams.get('privacy')
+          if (term === undefined || [published, privacy].some(value => value !== null && value !== '0' && value !== '1')) return invalid()
+          return json(await repo.editorialPhotos(id, page.limit, page.offset, term, published === null ? null : Number(published),
+            privacy === null ? null : Number(privacy)))
+        }
+        if (['view','q','published','privacy'].some(key => url.searchParams.has(key))) return invalid()
+        return json(await repo.photos(id, page.limit, page.offset))
+      }
       if (parts.length === 2 && url.searchParams.size === 1 && url.searchParams.get('view') === 'editorial') {
         return json({ ...album, ...await repo.ordering('album', album), ...await repo.albumPhotoCounts(album) })
       }
@@ -107,6 +134,33 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     }
 
     if (request.headers.get('origin') !== url.origin || url.search) return problem(403, 'request_denied')
+    if (method === 'PUT' && group === 'albums' && isOpaqueId(id ?? '') && action === 'upload') {
+      const operation = request.headers.get('X-Upload-Id')
+      const title = uploadName(request.headers.get('X-Photo-Name'))
+      if (!operation || !isOpaqueId(operation) || !title) return invalid()
+      const reference = request.headers.get('X-Photo-Reference')
+      const side = request.headers.get('X-Photo-Side')
+      const position = positionInput(reference || side ? { reference, side } : null)
+      if (position === undefined) return invalid()
+      const album = await repo.album(id)
+      if (!album) return missing()
+      if (album.system) return conflict()
+      if (await repo.uploadReceipt(album, operation)) return json({ id: operation })
+      if (Number(request.headers.get('content-length')) > GALLERY_IMAGE_BYTES) return problem(413, 'invalid_gallery_image')
+      if (!env.GALLERY_MEDIA) return unavailable()
+      const image = await normalizedPng(request, { bytes: GALLERY_IMAGE_BYTES, side: GALLERY_IMAGE_SIDE, ratio: GALLERY_IMAGE_RATIO })
+      if (!image) return problem(400, 'invalid_image')
+      const asset = await repo.stageUpload(album, image)
+      if (!asset) return conflict()
+      try {
+        await env.GALLERY_MEDIA.put(asset.key, image.data, { httpMetadata: { contentType: 'image/png' } })
+        if (await repo.finishUpload(album, operation, title, asset, position)) return json({ id: operation }, 201)
+        return await repo.uploadReceipt(album, operation) ? json({ id: operation }) : conflict()
+      } finally {
+        await repo.abandon(asset).catch(() => undefined)
+        await cleanupGiftMedia(repo, env.GALLERY_MEDIA).catch(() => undefined)
+      }
+    }
     if (method === 'PUT' && group === 'items' && isOpaqueId(id ?? '') && action === 'image') {
       if (Number(request.headers.get('content-length')) > GALLERY_IMAGE_BYTES) return problem(413, 'invalid_gallery_image')
       const raw = request.headers.get('if-match') ?? ''
@@ -135,11 +189,14 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
       return changed(await repo.setSettings(id, fields.version, fields.layout as GalleryLayout, fields.displayLabels))
     }
     if (group === 'albums' && parts.length === 1 && method === 'POST') {
-      const input = albumInput(fields)
-      if (!input || !eventId(fields.eventId) || !exactFields(fields, ['eventId', ...albumFields])) return invalid()
+      const relative = Object.hasOwn(fields, 'position')
+      const position = relative ? positionInput(fields.position) : undefined
+      const input = albumInput(relative ? { ...fields, sortOrder: 0 } : fields)
+      if (!input || !eventId(fields.eventId) || (relative && position === undefined)
+        || !exactFields(fields, ['eventId', ...(relative ? ['title','description','position'] : albumFields)])) return invalid()
       if (input.title.toLowerCase() === 'fotos enviadas') return conflict()
       const record = crypto.randomUUID()
-      return await repo.createAlbum(record, fields.eventId, input) ? json({ id: record }, 201) : conflict()
+      return await repo.createAlbum(record, fields.eventId, input, position) ? json({ id: record }, 201) : conflict()
     }
     if ((group !== 'albums' && group !== 'items') || !isOpaqueId(id ?? '')) return missing()
     const type = group === 'albums' ? 'album' : 'item'
@@ -147,7 +204,7 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     if (!target) return missing()
     if (type === 'item' && await repo.isGuestItem(id)) return conflict()
     if ('system' in target && target.system && (method === 'DELETE' || action === 'items' || !action
-      || (action === 'visibility' && fields.visibility === 'PUBLIC')
+      || action === 'position' || (action === 'visibility' && fields.visibility === 'PUBLIC')
       || (action === 'visibility' && fields.visibility === 'PRIVATE' && target.published)
       || (action === 'publication' && (Object.hasOwn(fields, 'audience')
         || (fields.published === true && target.visibility !== 'INVITED'))))) return conflict()
@@ -159,7 +216,32 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     }
     if (!integer(fields.version, 1)) return invalid()
     const version = fields.version
+    if (action === 'position' && method === 'POST') {
+      const photo = 'albumId' in target
+      const position = positionInput(fields.position)
+      if (position === undefined || position?.reference === target.id
+        || !exactFields(fields, photo ? ['version','position','albumId'] : ['version','position'])
+        || (photo && (typeof fields.albumId !== 'string' || !isOpaqueId(fields.albumId)))) return invalid()
+      return changed(await repo.position(type, target, version, photo ? fields.albumId as string : target.eventId, position))
+    }
     if (parts.length === 2 && method === 'PATCH') {
+      if (Object.hasOwn(fields, 'privacy')) {
+        const photo = 'albumId' in target
+        const privacy = galleryVisibilities.indexOf(fields.privacy as GalleryVisibility)
+        const hasPosition = Object.hasOwn(fields, 'position')
+        const position = hasPosition ? positionInput(fields.position) : undefined
+        if (privacy < 0 || (fields.privacy === 'PUBLIC' && target.visibility !== 'PUBLIC')
+          || (hasPosition && position === undefined) || position?.reference === target.id
+          || !exactFields(fields, ['title','version','privacy', ...(photo ? ['label','caption','alt','albumId'] : ['description']),
+            ...(hasPosition ? ['position'] : [])])) return invalid()
+        const input = photo ? itemInput({ ...fields, sortOrder: 0 }) : albumInput({ ...fields, sortOrder: 0 })
+        if (!input || (photo && (!('label' in input) || !input.label))) return invalid()
+        if (!photo && input.title.toLowerCase() === 'fotos enviadas') return conflict()
+        const destination = photo ? fields.albumId : target.eventId
+        if (typeof destination !== 'string' || (photo && !isOpaqueId(destination))) return invalid()
+        const placement = hasPosition || (photo && destination !== target.albumId) ? { destination, position: position ?? null } : undefined
+        return changed(await repo.editPlacement(type,target,version,input,privacy,placement))
+      }
       if ('description' in target) {
         const input = albumInput(fields)
         if (input?.title.toLowerCase() === 'fotos enviadas' && input.title !== target.title) return conflict()

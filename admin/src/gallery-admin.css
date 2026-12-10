@@ -28,6 +28,56 @@
 .gallery-preview-book .gallery-photo img { display: block; }
 .gallery-preview-book .book-head { margin-bottom: 12px; }
 
+.gallery-inline-heading, .gallery-selected-album {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.gallery-inline-heading h2, .gallery-selected-album p { margin: 0; }
+.gallery-inventory-title { margin: 18px 0; }
+.gallery-inventory-title h2 { color: #112e48; font: 400 clamp(1.6rem, 4vw, 2.2rem) Georgia, serif; }
+.gallery-selected-album { padding: 16px 20px; }
+.gallery-album-tabs { padding: 12px 16px; }
+.gallery-album-tabs button[aria-pressed="true"] { color: #174d79; border-color: #174d79; background: #e6f1fa; }
+.gallery-photo-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+.gallery-photo-filters > .guest-filters { flex: 1 1 200px; border: 0; padding: 0; }
+.gallery-photo-filters > label { display: flex; align-items: center; gap: 6px; }
+.gallery-photo-filters select { min-width: min(120px, 100%); }
+.gallery-photo-inventory tr[data-dragging="true"] { opacity: .65; }
+.gallery-drag-handle[draggable="true"] { color: #174d79; cursor: grab; font-size: 1.2rem; }
+.gallery-editor-form, .gallery-photo-editor, .gallery-upload-body, .gallery-upload-progress { padding: clamp(14px, 2vw, 25px); }
+.gallery-editor-columns, .gallery-photo-editor, .gallery-upload-body {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 25px);
+}
+.gallery-photo-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+.gallery-upload-body { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.gallery-editor-columns > *, .gallery-photo-editor > *, .gallery-upload-body > * { min-width: 0; }
+.gallery-editor-form fieldset, .gallery-photo-editor fieldset, .gallery-upload-body fieldset { min-inline-size: 0; }
+.gallery-position { border: 0; margin: 12px 0; padding: 0; }
+.gallery-position legend, .gallery-photo-editor h3 { color: #112e48; font-weight: 700; }
+.gallery-position-row { display: grid; grid-template-columns: minmax(85px, auto) minmax(0, 1fr); align-items: center; gap: 10px; margin-block: 6px; }
+.gallery-position-row select { min-width: 0; width: 100%; }
+.gallery-order-note, .gallery-order-preview { border: 1px solid #dce4e9; border-radius: 8px; padding: 12px; margin-top: 12px; }
+.gallery-order-note { background: #edf5fb; }
+.gallery-order-note ol { padding-inline-start: 24px; }
+.gallery-order-preview ul { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; }
+.gallery-order-preview li { display: grid; justify-items: center; flex: 0 1 156px; max-width: 100%; padding: 8px; border: 1px solid #dce4e9; border-radius: 8px; overflow-wrap: anywhere; }
+.gallery-order-preview li[data-current="true"] { border-color: #174d79; background: #edf5fb; }
+.gallery-order-preview .gallery-tile { width: 100%; }
+.gallery-editor-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dce4e9; }
+.gallery-photo-editor-media { display: grid; gap: 10px; align-content: start; }
+.gallery-photo-editor-media > img { display: block; width: 100%; max-height: 410px; object-fit: contain; border-radius: 8px; background: #f3f6f8; }
+.gallery-download { color: #174d79; padding: 10px; text-align: center; border: 1px solid #cbd9e3; border-radius: 6px; }
+.gallery-upload-drop { display: grid; justify-items: center; gap: 6px; padding: 16px; text-align: center; border: 1px dashed #7899b7; border-radius: 8px; background: #f4f8fb; }
+.gallery-upload-drop[data-dragging="true"] { background: #dcecf9; }
+.gallery-upload-drop > span { font-size: 2rem; color: #174d79; }
+.gallery-upload-drop input, .gallery-photo-editor-media input { max-width: 100%; min-width: 0; }
+.gallery-upload-progress { overflow-wrap: anywhere; }
+.gallery-upload-progress li { margin-block: 6px; }
+.gallery-upload-progress li button { margin-inline-start: 8px; }
+
+@container gallery-workspace (width < 700px) {
+  .gallery-editor-columns, .gallery-photo-editor, .gallery-upload-body { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (min-width: 700px) {
   .gallery-context .gallery-event { flex: 1; flex-wrap: nowrap; }
   .gallery-workspace .gallery-context select { width: min(65%, 27rem); }
