@@ -219,27 +219,32 @@ export async function adminGallery(request: Request, url: URL, env: GalleryEnv, 
     if (action === 'position' && method === 'POST') {
       const photo = 'albumId' in target
       const position = positionInput(fields.position)
+      const confirmUnpublish = Object.hasOwn(fields, 'confirmUnpublish')
       if (position === undefined || position?.reference === target.id
-        || !exactFields(fields, photo ? ['version','position','albumId'] : ['version','position'])
+        || (confirmUnpublish && (!photo || fields.confirmUnpublish !== true || fields.albumId === target.albumId))
+        || !exactFields(fields, ['version', 'position', ...(photo ? ['albumId'] : []), ...(confirmUnpublish ? ['confirmUnpublish'] : [])])
         || (photo && (typeof fields.albumId !== 'string' || !isOpaqueId(fields.albumId)))) return invalid()
-      return changed(await repo.position(type, target, version, photo ? fields.albumId as string : target.eventId, position))
+      return changed(await repo.position(type, target, version, photo ? fields.albumId as string : target.eventId, position, confirmUnpublish))
     }
     if (parts.length === 2 && method === 'PATCH') {
       if (Object.hasOwn(fields, 'privacy')) {
         const photo = 'albumId' in target
         const privacy = galleryVisibilities.indexOf(fields.privacy as GalleryVisibility)
         const hasPosition = Object.hasOwn(fields, 'position')
+        const confirmUnpublish = Object.hasOwn(fields, 'confirmUnpublish')
         const position = hasPosition ? positionInput(fields.position) : undefined
         if (privacy < 0 || (fields.privacy === 'PUBLIC' && target.visibility !== 'PUBLIC')
           || (hasPosition && position === undefined) || position?.reference === target.id
+          || (confirmUnpublish && (!photo || fields.confirmUnpublish !== true || fields.albumId === target.albumId))
           || !exactFields(fields, ['title','version','privacy', ...(photo ? ['label','caption','alt','albumId'] : ['description']),
-            ...(hasPosition ? ['position'] : [])])) return invalid()
+            ...(hasPosition ? ['position'] : []), ...(confirmUnpublish ? ['confirmUnpublish'] : [])])) return invalid()
         const input = photo ? itemInput({ ...fields, sortOrder: 0 }) : albumInput({ ...fields, sortOrder: 0 })
         if (!input || (photo && (!('label' in input) || !input.label))) return invalid()
         if (!photo && input.title.toLowerCase() === 'fotos enviadas') return conflict()
         const destination = photo ? fields.albumId : target.eventId
         if (typeof destination !== 'string' || (photo && !isOpaqueId(destination))) return invalid()
-        const placement = hasPosition || (photo && destination !== target.albumId) ? { destination, position: position ?? null } : undefined
+        const placement = hasPosition || (photo && destination !== target.albumId)
+          ? { destination, position: position ?? null, confirmUnpublish } : undefined
         return changed(await repo.editPlacement(type,target,version,input,privacy,placement))
       }
       if ('description' in target) {

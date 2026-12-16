@@ -7,6 +7,8 @@ import { accessConfig, authorize } from '../../worker/admin/access'
 import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
+import { activeEvent } from '../../worker/gifts/storage'
+import { civilTimeInstant } from '../../shared/eventTime'
 import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
 import { dateLabel } from '../../admin/src/components'
@@ -26,6 +28,30 @@ test('returns the wedding instant and time zone separately from the RSVP deadlin
     const event = await list()
     expect(event).toMatchObject({ deadline, eventAt, timeZone: 'America/Sao_Paulo' })
     expect(dateLabel(event.eventAt!, event.timeZone)).toBe('06/12/2031, 13:30 America/Sao_Paulo')
+  } finally { await local.dispose() }
+})
+
+test('stores the approved shutdown as integer UTC milliseconds and closes at that instant', async () => {
+  const timeZone = 'America/Sao_Paulo'
+  const deadline = Date.parse(civilTimeInstant('2027-07-31', '23:00', timeZone))
+  const eventAt = Date.parse(civilTimeInstant('2027-12-04', '13:30', timeZone))
+  const shutdown = civilTimeInstant('2027-12-05', '23:59', timeZone)
+  expect(shutdown).toBe('2027-12-06T02:59:00.000Z')
+  const shutdownAt = Date.parse(shutdown)
+  expect(shutdownAt).toBe(1828061940000)
+
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const { eventId } = await seedGroup(db, 'Encerramento sintético', { deadline })
+    await db.prepare('UPDATE events SET event_at=?, shutdown_at=? WHERE id=?').bind(eventAt, shutdownAt, eventId).run()
+    expect(await db.prepare(`SELECT time_zone, rsvp_deadline_at, event_at, shutdown_at, typeof(shutdown_at) AS storage
+      FROM events WHERE id=?`).bind(eventId).first()).toEqual({
+      time_zone: timeZone, rsvp_deadline_at: deadline, event_at: eventAt, shutdown_at: shutdownAt, storage: 'integer',
+    })
+    const active = (now: number) => db.prepare(`SELECT id FROM events e WHERE ${activeEvent} AND e.id=?2`).bind(now, eventId).first()
+    expect(await active(shutdownAt - 1)).toEqual({ id: eventId })
+    expect(await active(shutdownAt)).toBeNull()
   } finally { await local.dispose() }
 })
 

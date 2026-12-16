@@ -27,6 +27,13 @@ export async function loadGalleryOptions<T>(path: string, signal?: AbortSignal):
 
 const photoOptions = loadGalleryOptions<PhotoAdmin>
 const isEditorial = (album: AlbumAdminRow) => !album.system
+const unpublishOnMove = 'O álbum de destino ampliaria a audiência da foto. Ela será movida como não publicada e precisará de nova publicação.'
+
+function expandsAudience(photo: PhotoAdmin, albums: AlbumAdminRow[], destination: string, privacy: string = photo.visibility) {
+  const albumAllowsGuests = (id: string) => albums.some(album => album.id === id && album.published && album.visibility !== 'PRIVATE')
+  return photo.published && destination !== photo.albumId && privacy !== 'PRIVATE' && albumAllowsGuests(destination)
+    && (photo.visibility === 'PRIVATE' || !albumAllowsGuests(photo.albumId))
+}
 
 function Thumbnail({ mediaId }: { mediaId?: string | null }) {
   const [failed, fail] = useState(false)
@@ -170,14 +177,17 @@ function PhotoEditor({ photo, albums, ops, close, saved }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
+    const confirmUnpublish = expandsAudience(photo, albums, destination, privacy)
     const save = async () => {
       const stored = await ops.run(async () => {
         await request(path, 'PATCH', { version: photo.version, title: fields.get('title'), label: fields.get('label'),
-          caption: fields.get('caption'), alt: fields.get('alt'), albumId: destination, privacy, ...(position && { position }) })
+          caption: fields.get('caption'), alt: fields.get('alt'), albumId: destination, privacy, ...(position && { position }),
+          ...(confirmUnpublish && { confirmUnpublish }) })
       }, 'Foto atualizada.')
       if (stored) saved(destination)
     }
-    if (changedAlbum) ops.confirm('Mover foto para outro álbum?', 'A publicação da foto será preservada. A exibição seguirá a privacidade do álbum de destino.', save)
+    if (changedAlbum) ops.confirm('Mover foto para outro álbum?', confirmUnpublish ? unpublishOnMove
+      : 'O status de publicação será preservado. A exibição seguirá a privacidade da foto e do álbum de destino.', save)
     else void save()
   }
   return <section className="guest-surface" aria-label="Editar foto">
@@ -231,15 +241,18 @@ function MovePhoto({ photo, albums, ops, trigger, close, moved }: {
   const [position, setPosition] = useState<GalleryPosition | null>(null)
   const photos = useQuery(destination ? albumPath(destination) + '/items' : undefined, ops.revision, photoOptions)
   return <GalleryDrawer title="Mover foto para outro álbum" close={close} trigger={trigger} busy={ops.pending}>
-    <p>A publicação e a privacidade da foto serão preservadas. A exibição segue também as permissões do álbum de destino.</p>
+    <p>A exibição depende da privacidade da foto e do álbum de destino. Uma foto movida para uma audiência maior precisará de nova publicação.</p>
     <form onSubmit={event => {
       event.preventDefault()
       if (!destination) return
-      void (async () => {
+      const confirmUnpublish = expandsAudience(photo, albums, destination)
+      const move = async () => {
         const saved = await ops.run(async () => { await request(photoPath(photo.id) + '/position', 'POST',
-          { version: photo.version, albumId: destination, position }) }, 'Foto movida.')
+          { version: photo.version, albumId: destination, position, ...(confirmUnpublish && { confirmUnpublish }) }) }, 'Foto movida.')
         if (saved) moved(destination)
-      })()
+      }
+      if (confirmUnpublish) ops.confirm('Mover foto como não publicada?', unpublishOnMove, move)
+      else void move()
     }}><fieldset disabled={ops.pending}>
       <label className="field">Álbum de destino<select required value={destination} onChange={event => { choose(event.target.value); setPosition(null) }}>
         <option value="">Selecione um álbum…</option>
