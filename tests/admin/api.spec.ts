@@ -3,13 +3,57 @@ import { ACCESS_ASSERTION_HEADER, ADMIN_API, RSVP_TABLE_COLUMNS, type AdminAudit
 import { ADMIN_PAGES } from '../../shared/admin-pages'
 import { INVITATION_API, RSVP_CONTEXT_HEADER, isInvitationToken } from '../../shared/rsvp'
 import adminWorker from '../../worker/admin/index'
+import { accessConfig, authorize } from '../../worker/admin/access'
 import publicWorker from '../../worker/public/index'
 import { invitationApi } from '../../worker/public/rsvp/api'
 import { tokenHash } from '../../worker/public/rsvp/security'
+import { activeEvent } from '../../worker/gifts/storage'
+import { civilTimeInstant } from '../../shared/eventTime'
 import { createFixtureRuntime, HOUR, seedGroup } from '../../scripts/rsvp-fixtures'
 import { expirationFields, expirationInstant, readExpiration } from '../../admin/src/expiration'
+import { dateLabel } from '../../admin/src/components'
 import type { AdminAuditPage, AdminSummary } from '../../shared/admin'
 import { call, fixture, runtime } from './helpers'
+
+test('returns the wedding instant and time zone separately from the RSVP deadline', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const deadline = Date.parse('2031-08-01T02:00:00Z')
+    const eventAt = Date.parse('2031-12-06T16:30:00Z')
+    const { eventId } = await seedGroup(db, 'Datas distintas', { deadline })
+    const list = async () => (await (await call('/events')).json() as EventOption[]).find(event => event.id === eventId)!
+    expect(await list()).toMatchObject({ deadline, eventAt: null, timeZone: 'America/Sao_Paulo' })
+    await db.prepare('UPDATE events SET event_at = ? WHERE id = ?').bind(eventAt, eventId).run()
+    const event = await list()
+    expect(event).toMatchObject({ deadline, eventAt, timeZone: 'America/Sao_Paulo' })
+    expect(dateLabel(event.eventAt!, event.timeZone)).toBe('06/12/2031, 13:30 America/Sao_Paulo')
+  } finally { await local.dispose() }
+})
+
+test('stores the approved shutdown as integer UTC milliseconds and closes at that instant', async () => {
+  const timeZone = 'America/Sao_Paulo'
+  const deadline = Date.parse(civilTimeInstant('2027-07-31', '23:00', timeZone))
+  const eventAt = Date.parse(civilTimeInstant('2027-12-04', '13:30', timeZone))
+  const shutdown = civilTimeInstant('2027-12-05', '23:59', timeZone)
+  expect(shutdown).toBe('2027-12-06T02:59:00.000Z')
+  const shutdownAt = Date.parse(shutdown)
+  expect(shutdownAt).toBe(1828061940000)
+
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const { eventId } = await seedGroup(db, 'Encerramento sintético', { deadline })
+    await db.prepare('UPDATE events SET event_at=?, shutdown_at=? WHERE id=?').bind(eventAt, shutdownAt, eventId).run()
+    expect(await db.prepare(`SELECT time_zone, rsvp_deadline_at, event_at, shutdown_at, typeof(shutdown_at) AS storage
+      FROM events WHERE id=?`).bind(eventId).first()).toEqual({
+      time_zone: timeZone, rsvp_deadline_at: deadline, event_at: eventAt, shutdown_at: shutdownAt, storage: 'integer',
+    })
+    const active = (now: number) => db.prepare(`SELECT id FROM events e WHERE ${activeEvent} AND e.id=?2`).bind(now, eventId).first()
+    expect(await active(shutdownAt - 1)).toEqual({ id: eventId })
+    expect(await active(shutdownAt)).toBeNull()
+  } finally { await local.dispose() }
+})
 
 test('guards HTML, built assets, data and CSV with real signed Access assertions', async () => {
   const { origin, credentials } = runtime()
@@ -109,6 +153,25 @@ test('lists individual participants across groups with protected search, totals 
   expect((await call('/export-table', { method: 'POST', body: { status: 'CONFIRMED' } })).status).toBe(400)
 })
 
+test('allows one to five explicitly configured unique administrative email addresses', async () => {
+  const { origin, credentials, bindings } = runtime()
+  const emails = ['operador-a@example.invalid', 'operador-b@example.invalid', 'terceiro@example.invalid',
+    'operador-d@example.invalid', 'operador-e@example.invalid', 'operador-f@example.invalid']
+  const configured = (list: unknown) => accessConfig({ ...bindings, ACCESS_ALLOWLIST: JSON.stringify(list) })
+  for (const size of [1, 2, 3, 4, 5]) {
+    const list = emails.slice(0, size)
+    const config = configured(list.map(address => address.toUpperCase()))
+    expect(config?.allowlist).toEqual(list)
+    for (const [index, jwt] of [credentials.valid, credentials.second, credentials.outside].entries()) {
+      const request = new Request(`${origin}${ADMIN_API}/session`, { headers: { [ACCESS_ASSERTION_HEADER]: jwt } })
+      expect(Boolean(await authorize(request, config!))).toBe(index < size)
+    }
+  }
+  for (const list of [[], emails, [emails[0], emails[0].toUpperCase()], [emails[0], 'invalid'], [emails[0], null],
+    { emails }, emails[0]]) expect(configured(list)).toBeUndefined()
+  expect(accessConfig({ ...bindings, ACCESS_ALLOWLIST: '[' })).toBeUndefined()
+})
+
 test('rejects JWT variants, absent bindings and alternate origins before touching D1 or assets', async () => {
   const { origin, credentials, bindings } = runtime()
   const [head, claims, signature] = credentials.valid.split('.')
@@ -125,7 +188,8 @@ test('rejects JWT variants, absent bindings and alternate origins before touchin
     [origin, credentials.missingKey, bindings],
     [origin, credentials.expired, bindings],
     [origin, credentials.valid, { ...bindings, ACCESS_JWKS_URL: undefined }],
-    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-a@example.invalid"]' }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '[]' }],
+    [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-a@example.invalid","OPERADOR-A@example.invalid"]' }],
     [origin, credentials.valid, { ...bindings, ACCESS_ALLOWLIST: '["operador-b@example.invalid","operador-c@example.invalid"]' }],
     ['https://alternate.example.invalid', credentials.valid, bindings],
   ] as const) {
@@ -431,4 +495,85 @@ test('blocks writes at the configured shutdown and hides data after the retentio
     const csv = await call('/export', { method: 'POST', body: { q: '', invitationId: data.invitationId, status: null } })
     expect(await csv.text()).not.toContain(data.groupName)
   } finally { await runtimeDb.dispose() }
+})
+test('protects recoverable invitation credentials and records only explicitly confirmed dispatches', async () => {
+  const { invitationShareKey, openInvitation, sealInvitation } = await import('../../worker/admin/invite-credentials')
+  const key = (await invitationShareKey('12'.repeat(32)))!
+  const wrongKey = (await invitationShareKey('34'.repeat(32)))!
+  const sampleToken = 'A'.repeat(43)
+  const sampleHash = await tokenHash(sampleToken)
+  const envelope = await sealInvitation(key, 'grupo-fixture', sampleHash, sampleToken, 'TEST-1234')
+  expect(envelope).not.toBe(await sealInvitation(key, 'grupo-fixture', sampleHash, sampleToken, 'TEST-1234'))
+  await expect(openInvitation(key, 'grupo-fixture', sampleHash, envelope)).resolves.toEqual({ token: sampleToken, code: 'TEST-1234' })
+  await expect(openInvitation(key, 'outro-grupo', sampleHash, envelope)).rejects.toThrow()
+  await expect(openInvitation(wrongKey, 'grupo-fixture', sampleHash, envelope)).rejects.toThrow()
+  await expect(openInvitation(key, 'grupo-fixture', sampleHash, envelope + '00')).rejects.toThrow()
+
+  const legacyRuntime = dbState()
+  const legacy = await (async () => {
+    try { return await seedGroup(await legacyRuntime.getD1Database('DB'), 'Grupo legado para compartilhamento') }
+    finally { await legacyRuntime.dispose() }
+  })()
+  const legacyPath = `/invitations/${legacy.invitationId}`
+  const legacyShare = await (await call(legacyPath + '/share')).json()
+  expect(legacyShare.credentials).toBeNull()
+  const created = await call('/invitations', { method: 'POST', body: {
+    groupName: 'Compartilhamento fictício API', eventId: legacy.eventId,
+    expiresAt: new Date(Date.now() + 48 * HOUR).toISOString(), maxAttendees: 2, maxAdditionalGuests: 1, registered: ['Participante sintético'],
+  } })
+  expect(created.status).toBe(201)
+  const issued = await created.json()
+  const base = `/invitations/${issued.id}`
+  const share = await call(base + '/share')
+  expect(share.status).toBe(200)
+  expect(share.headers.get('cache-control')).toBe('private, no-store')
+  expect(await share.json()).toMatchObject({ credentials: issued, invitation: { dispatchStatus: 'UNSENT', pending: 1 } })
+  expect((await call(base + '/share', { jwt: null })).status).toBe(403)
+  expect((await call(base + '/dispatches', { jwt: null })).status).toBe(403)
+  expect(await (await call(base + '/dispatches')).json()).toEqual({ items: [], hasMore: false })
+  const search = await (await call('/invitations/search', { method: 'POST', body: { q: issued.code, dispatch: 'UNSENT' } })).text()
+  expect(search).toContain(issued.id)
+  expect(search).not.toContain(issued.code)
+  expect(search).not.toContain(issued.link)
+
+  const local = dbState()
+  try {
+    const db = await local.getD1Database('DB')
+    const stored = await db.prepare('SELECT share_credentials AS sealed, token_hash AS hash FROM invitations WHERE id=?')
+      .bind(issued.id).first<{ sealed: string; hash: string }>()
+    expect(stored?.sealed).toMatch(/^v1\.[a-f0-9]+\.[a-f0-9]+$/)
+    const token = new URL(issued.link).hash.slice(1)
+    expect(stored?.sealed.includes(token)).toBe(false)
+    expect(stored?.hash).toBe(await tokenHash(token))
+    const legacyRow = await db.prepare('SELECT share_credentials AS sealed FROM invitations WHERE id=?').bind(legacy.invitationId).first()
+    expect(legacyRow?.sealed).toBeNull()
+  } finally { await local.dispose() }
+
+  const dispatch = { version: 1, channel: 'WHATSAPP', operation: crypto.randomUUID(), confirmed: true }
+  const send = (body: object, options: { jwt?: string | null; origin?: string } = {}) =>
+    call(base + '/dispatches', { method: 'POST', body, ...options })
+  expect((await send(dispatch, { jwt: null })).status).toBe(403)
+  expect((await send(dispatch, { origin: 'https://other.example.invalid' })).status).toBe(403)
+  expect((await send({ ...dispatch, confirmed: false })).status).toBe(400)
+  expect((await send({ ...dispatch, channel: 'SMS' })).status).toBe(400)
+  expect((await send(dispatch)).status).toBe(204)
+  expect((await send(dispatch)).status).toBe(204)
+  expect((await send({ ...dispatch, channel: 'EMAIL', operation: crypto.randomUUID() }, { jwt: runtime().credentials.second })).status).toBe(204)
+  const history = await (await call(base + '/dispatches?limit=1')).json()
+  expect(history).toMatchObject({ hasMore: true, items: [{ channel: 'EMAIL', occurredAt: expect.any(Number), actor: expect.stringMatching(/^[a-f0-9]{64}$/) }] })
+  const next = await (await call(base + '/dispatches?limit=1&offset=1')).json()
+  expect(next.items[0].actor).not.toBe(history.items[0].actor)
+  expect(await (await call(base + '/share')).json()).toMatchObject({ credentials: issued, invitation: { dispatchStatus: 'SENT', pending: 1 } })
+
+  const rotated = await call(base + '/rotate', { method: 'POST', body: { version: 1, expiresAt: null } })
+  expect(rotated.status).toBe(200)
+  const replacement = await rotated.json()
+  expect(replacement.link).not.toBe(issued.link)
+  expect(replacement.code).not.toBe(issued.code)
+  expect((await send(dispatch)).status).toBe(409)
+  expect(await (await call(base + '/share')).json()).toMatchObject({ credentials: replacement, invitation: { dispatchStatus: 'UNSENT', pending: 1 } })
+  expect((await (await call(base + '/dispatches')).json()).items).toHaveLength(2)
+  const upgraded = await call(legacyPath + '/rotate', { method: 'POST', body: { version: legacyShare.invitation.version, expiresAt: null } })
+  expect(upgraded.status).toBe(200)
+  expect(await (await call(legacyPath + '/share')).json()).toMatchObject({ credentials: await upgraded.json() })
 })

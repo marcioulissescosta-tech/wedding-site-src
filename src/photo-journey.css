@@ -81,8 +81,15 @@
   border: 6px solid #fffdf6; border-radius: 0; box-shadow: 0 3px 8px #52493527;
   background: #d9d4c4; overflow: hidden; cursor: zoom-in;
 }
-.book-mosaic .gallery-photo { height: 100%; min-height: 0; overflow: hidden; }
-.book-mosaic .gallery-photo img { width: 100%; height: 100%; object-fit: cover; }
+.book-mosaic .gallery-photo { display: block; height: 100%; min-height: 0; overflow: hidden; }
+.book-mosaic .gallery-photo img { width: 100%; height: 100%; object-fit: contain; }
+.book-page:has(.book-mosaic > li:only-child) { min-height: 0; }
+.book-mosaic > li:nth-child(n):only-child {
+  grid-column: 1 / -1;
+  grid-row: span 3;
+  width: min(100%, 640px);
+  justify-self: center;
+}
 .book-pager { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1150px; margin: 23px auto 0; }
 .book-pager button { min-width: 142px; }
 .book-pager span { color: #77725f; text-align: center; font: italic 19px Georgia, serif; }
@@ -137,6 +144,7 @@
   .book-mosaic li:nth-child(3n + 1) { grid-column: span 2; grid-row: span 2; }
   .book-mosaic.book-grid li:nth-child(n) { grid-column: span 1; grid-row: span 1; }
   .book-mosaic.book-carousel li:nth-child(n) { grid-column: 1 / -1; grid-row: span 2; }
+  .book-mosaic > li:nth-child(n):only-child { grid-column: 1 / -1; grid-row: span 2; }
   .book-mosaic li .gallery-photo-button { border-width: 3px; }
   .book-pager { gap: 6px; }
   .book-pager button { min-width: 0; padding: 9px; font-size: 12px; }

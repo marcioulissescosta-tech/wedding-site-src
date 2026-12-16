@@ -50,6 +50,9 @@ export async function localAdmin(state: string, port?: number, publicPort = 5173
     ADMIN_ORIGIN: origin, PUBLIC_ORIGIN: `http://${host}:${publicPort}`, ACCESS_ISSUER: issuer,
     ACCESS_JWKS_URL: issuer + certsPath, ACCESS_AUDIENCE: audience, ACCESS_ALLOWLIST: JSON.stringify(accounts),
     INVITE_CODE_PEPPER: demo?.pepper ?? Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),
+    INVITE_SHARE_KEY: demo
+      ? Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('local-invite-share:' + demo.pepper))).toString('hex')
+      : Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),
     ...(demo && { SITE_EVENT_DETAILS_APPROVED: demo.eventId, SITE_DEMO_MAP_ORIGIN: `http://${host}:${publicPort}` }),
   }
 

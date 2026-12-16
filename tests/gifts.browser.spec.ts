@@ -75,9 +75,10 @@ test('reuses the invitation in the same tab and offers explicit recovery for an 
 
   await page.evaluate(() => sessionStorage.setItem('rsvp-session-context', crypto.randomUUID()))
   await page.goto('/presentes')
-  await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
   await expect(page.getByLabel('Seu nome', { exact: true })).toHaveCount(0)
-  await openFixture(page)
+  await page.goto(`/convite#${invitation.token}`)
+  await expect(page).toHaveURL(/\/presentes$/)
   await openGift()
   await expect(page.getByLabel('Remetente do grupo')).toBeVisible()
 })

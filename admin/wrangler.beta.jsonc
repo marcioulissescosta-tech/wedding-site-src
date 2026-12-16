@@ -15,7 +15,7 @@
     "ACCESS_JWKS_URL": "https://marcio-costa.cloudflareaccess.com/cdn-cgi/access/certs",
     "GIFTS_PIX_LIVE_ENABLED": "false"
   },
-  "secrets": { "required": ["ACCESS_AUDIENCE", "ACCESS_ALLOWLIST", "INVITE_CODE_PEPPER"] },
+  "secrets": { "required": ["ACCESS_AUDIENCE", "ACCESS_ALLOWLIST", "INVITE_CODE_PEPPER", "INVITE_SHARE_KEY"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "wedding-site", "database_id": "ee5b0bc0-5cf7-435b-a0af-f9119ad9b9b1", "migrations_dir": "../migrations" }
   ],

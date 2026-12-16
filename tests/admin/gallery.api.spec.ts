@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { ACCESS_ASSERTION_HEADER } from '../../shared/admin'
 import { ADMIN_GALLERY_API, GALLERY_API, type AlbumAdmin, type GalleryView, type PhotoAdmin } from '../../shared/gallery'
-import { createFixtureRuntime, fixtureGiftBucket } from '../../scripts/rsvp-fixtures'
+import { createFixtureRuntime, fixtureGiftBucket, seedGroup } from '../../scripts/rsvp-fixtures'
+import { seedGallery } from '../../scripts/gallery-fixtures'
 import { testPng } from '../../scripts/png-fixture'
 import { adminGallery } from '../../worker/gallery/admin'
 import { invitationApi } from '../../worker/public/rsvp/api'
@@ -63,6 +64,8 @@ test('moderates guest submissions explicitly and protects the reserved album and
     const editorial = '/gallery/submissions?view=editorial&eventId=' + eventId + '&q=' + encodeURIComponent('Foto enviada')
     expect((await call(editorial, { jwt: null })).status).toBe(403)
     expect(await (await call(editorial)).json()).toMatchObject({ total: 1, items: [{ id: photo, status: 'PENDING_REVIEW' }] })
+    expect((await post(`items/${photo}/position`, { version: 1, albumId: album, position: null })).status).toBe(409)
+    expect((await post(`albums/${album}/position`, { version: 1, position: null })).status).toBe(409)
     const summary = '/gallery/summary?eventId=' + eventId
     expect((await call(summary, { jwt: null })).status).toBe(403)
     expect(await (await call(summary)).json()).toMatchObject({ submissions: { PENDING_REVIEW: 1 }, publicSubmissions: 0 })
@@ -93,6 +96,127 @@ test('moderates guest submissions explicitly and protects the reserved album and
     ]))
     expect(new Set(audit.items.map(row => row.actor)).size).toBe(2)
   } finally { await state.dispose() }
+})
+
+test('creates a photo only with valid media, deduplicates retries and preserves media and privacy when moving', async () => {
+  const eventId = fixture('contentOther').eventId
+  const createAlbum = async (eventId: string, title: string, position: object | null = null) => {
+    const response = await post('albums', { eventId, title, description: '', position })
+    expect(response.status).toBe(201)
+    return (await response.json() as { id: string }).id
+  }
+  const source = await createAlbum(eventId, 'Origem')
+  const target = await createAlbum(eventId, 'Destino', { reference: source, side: 'before' })
+  const foreign = await createAlbum(fixture('content').eventId, 'Outro evento')
+  const albums = await (await call('/gallery/albums?eventId=' + eventId)).json() as { items: AlbumAdmin[] }
+  expect(albums.items.map(album => album.id)).toEqual([target, source])
+  const { origin, credentials } = runtime()
+  const upload = (album: string, id: string, valid = true, jwt = credentials.valid, position?: { reference: string; side: string }) =>
+    fetch(new URL(`${ADMIN_GALLERY_API}/albums/${album}/upload`, origin), {
+      method: 'PUT', body: valid ? Uint8Array.from(testPng()) : Uint8Array.of(0, 1, 2),
+      headers: { Origin: origin, 'Content-Type': 'image/png', 'X-Upload-Id': id,
+        'X-Photo-Name': encodeURIComponent('Mídia fictícia'), [ACCESS_ASSERTION_HEADER]: jwt,
+        ...(position && { 'X-Photo-Reference': position.reference, 'X-Photo-Side': position.side }) },
+    })
+  const first = crypto.randomUUID()
+  expect((await upload(source, first, true, '')).status).toBe(403)
+  expect((await upload(source, first, false)).status).toBe(400)
+  expect(await list(source)).toEqual([])
+  const duplicate = await Promise.all([upload(source, first), upload(source, first)])
+  expect(duplicate.map(response => response.status).sort()).toEqual([200,201])
+  const second = crypto.randomUUID()
+  expect((await upload(source, second, true, credentials.valid, { reference: first, side: 'before' })).status).toBe(201)
+  const find = async (id: string) => (await (await call('/gallery/items/' + id)).json()) as PhotoAdmin
+  const initial = await find(first)
+  expect((await list(source)).map(photo => photo.id)).toEqual([second, first])
+  expect(initial).toMatchObject({ title: 'Mídia fictícia', label: 'Mídia fictícia', published: false, visibility: 'PRIVATE' })
+  expect((await post(`items/${first}/publication`, { version: initial.version, published: true })).status).toBe(204)
+  const version = (await find(first)).version
+  const move = (albumId: string, position: object | null) => post(`items/${first}/position`, { version, albumId, position })
+  expect((await move(foreign, null)).status).toBe(409)
+  expect((await move(target, { reference: second, side: 'before' })).status).toBe(409)
+  expect((await move(target, null)).status).toBe(204)
+  expect((await move(source, null)).status).toBe(409)
+  expect((await upload(source, first)).status).toBe(200)
+  expect((await list(source)).map(photo => photo.id)).toEqual([second])
+  const stored = (await list(target))[0]
+  expect(stored).toMatchObject({ id: first, title: initial.title, label: initial.label, alt: initial.alt, caption: initial.caption,
+    mediaId: initial.mediaId, albumId: target, published: true, visibility: 'PRIVATE' })
+  const image = await call('/gallery/media/' + initial.mediaId)
+  expect(image.status).toBe(200)
+  expect(Buffer.from(await image.arrayBuffer()).length).toBeGreaterThan(0)
+  expect(await (await call(`/gallery/albums/${target}/items?view=editorial&privacy=0&published=1&q=M%C3%ADdia`)).json())
+    .toMatchObject({ total: 1, items: [{ id: first }] })
+  expect(await (await call(`/gallery/albums/${target}/items?view=editorial&privacy=1`)).json()).toMatchObject({ total: 0 })
+})
+
+test('requires confirmation and unpublishes atomically when a move would expand the guest audience', async () => {
+  const local = createFixtureRuntime(process.env.ADMIN_TEST_STATE!)
+  try {
+    const db = await local.getD1Database('DB')
+    const bucket = await fixtureGiftBucket(local, 'GALLERY_MEDIA')
+    const group = await seedGroup(db, 'Movimentação de fotos fictícias')
+    const albums = await seedGallery(db, bucket, group.eventId)
+    const origin = 'http://127.0.0.1'
+    const auth = (token: string) => sessionHeaders(token, origin, req => invitationApi(req, new URL(req.url), db))
+    const guest = await auth(group.token)
+    const other = await auth(fixture('contentOther').token)
+    const read = async (id: string) => (await (await call('/gallery/items/' + id)).json()) as PhotoAdmin
+    const publicRead = (path: string, headers?: Record<string, string>) => {
+      const url = new URL(GALLERY_API + path, origin)
+      return publicGallery(new Request(url, { headers }), url, { DB: db, GALLERY_MEDIA: bucket })
+    }
+    const moving = albums.private.items[1]
+    const original = await read(moving.id)
+    const move = (albumId: string, photo: PhotoAdmin, confirmed = false) => post(`items/${photo.id}/position`, {
+      albumId, version: photo.version, position: null, ...(confirmed && { confirmUnpublish: true }),
+    })
+    const media = '/media/' + moving.mediaId
+    expect((await publicRead(media, guest)).status).toBe(404)
+    expect((await move(albums.public.id, original)).status).toBe(409)
+    expect(await read(moving.id)).toEqual(original)
+    expect((await move(albums.public.id, original, true)).status).toBe(204)
+    const unpublished = await read(moving.id)
+    expect(unpublished).toMatchObject({ albumId: albums.public.id, published: false, visibility: 'INVITED' })
+    expect((await publicRead(media, guest)).status).toBe(404)
+    const listing = await publicRead('/albums/' + albums.public.id, guest)
+    expect(listing.status).toBe(200)
+    expect((await listing.json() as GalleryView).items.map(item => item.id)).not.toContain(moving.id)
+    expect((await post(`items/${moving.id}/publication`, { version: unpublished.version, published: true })).status).toBe(204)
+    expect((await publicRead(media, guest)).status).toBe(200)
+    expect((await publicRead(media)).status).toBe(404)
+    expect((await publicRead(media, other)).status).toBe(404)
+
+    // Legacy PUBLIC and INVITED have the same audience. Private and unpublished albums restrict it.
+    expect((await move(albums.invited.id, await read(moving.id))).status).toBe(204)
+    expect((await read(moving.id)).published).toBe(true)
+    expect((await publicRead(media, guest)).status).toBe(200)
+    expect((await move(albums.draft.id, await read(moving.id))).status).toBe(204)
+    expect((await read(moving.id)).published).toBe(true)
+    expect((await publicRead(media, guest)).status).toBe(404)
+    expect((await move(albums.invited.id, await read(moving.id))).status).toBe(409)
+    expect((await move(albums.private.id, await read(moving.id))).status).toBe(204)
+    expect((await read(moving.id)).published).toBe(true)
+    expect((await publicRead(media, guest)).status).toBe(404)
+
+    const draft = await read(albums.private.items[3].id)
+    expect((await move(albums.invited.id, draft)).status).toBe(204)
+    expect((await read(draft.id)).published).toBe(false)
+    expect((await publicRead('/media/' + draft.mediaId, guest)).status).toBe(404)
+
+    const privatePhoto = await read(albums.private.items[0].id)
+    const edit = { version: privatePhoto.version, albumId: albums.invited.id, privacy: 'INVITED',
+      title: 'Foto atualizada', label: privatePhoto.label, caption: privatePhoto.caption, alt: privatePhoto.alt }
+    expect((await call('/gallery/items/' + privatePhoto.id, {
+      method: 'PATCH', body: { ...edit, confirmUnpublish: true }, jwt: null,
+    })).status).toBe(403)
+    expect((await patch('items/' + privatePhoto.id, edit)).status).toBe(409)
+    expect(await read(privatePhoto.id)).toEqual(privatePhoto)
+    expect((await patch('items/' + privatePhoto.id, { ...edit, confirmUnpublish: true })).status).toBe(204)
+    expect(await read(privatePhoto.id)).toMatchObject({ albumId: albums.invited.id, title: edit.title,
+      visibility: 'INVITED', published: false, mediaId: privatePhoto.mediaId })
+    expect((await publicRead('/media/' + privatePhoto.mediaId, guest)).status).toBe(404)
+  } finally { await local.dispose() }
 })
 
 test('manages gallery metadata, ordering, layouts and protected media without a rebuild', async () => {
@@ -205,10 +329,21 @@ test('manages gallery metadata, ordering, layouts and protected media without a 
     expect((await post(albumPath + '/publication', { version: 5, published: true })).status).toBe(204)
     expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(200)
     expect((await post(albumPath + '/visibility', { version: 6, visibility: 'PRIVATE' })).status).toBe(204)
+    expect(await (await call('/gallery/' + albumPath + '?view=editorial')).json()).toMatchObject({ photoCount: 2, visiblePhotoCount: 0 })
     expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(404)
     expect((await call('/gallery/preview-media/' + replacement.mediaId + '?eventId=' + eventId)).status).toBe(404)
     expect(await (await call(previewPath)).json()).toBeNull()
-    expect((await call('/gallery/' + albumPath, { method: 'DELETE', body: { version: 7 } })).status).toBe(204)
+    const expose = { version: 7, published: true, audience: 'INVITED' }
+    expect((await call('/gallery/' + albumPath + '/publication', { method: 'POST', body: expose, jwt: null })).status).toBe(403)
+    expect((await post(albumPath + '/publication', { ...expose, audience: 'PUBLIC' })).status).toBe(400)
+    const attempts = await Promise.all([post(albumPath + '/publication', expose), post(albumPath + '/publication', expose)])
+    expect(attempts.map(response => response.status).sort()).toEqual([204, 409])
+    expect(await (await call('/gallery/' + albumPath)).json()).toMatchObject({ visibility: 'INVITED', published: true, version: 8 })
+    expect(await (await call('/gallery/' + albumPath + '?view=editorial')).json()).toMatchObject({ photoCount: 2, visiblePhotoCount: 2 })
+    expect(await (await publicRequest('/albums')).json()).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: album })]) })
+    expect((await publicRequest(`/media/${replacement.mediaId}`)).status).toBe(200)
+    expect((await publicRequest(`/media/${replacement.mediaId}`, false)).status).toBe(404)
+    expect((await call('/gallery/' + albumPath, { method: 'DELETE', body: { version: 8 } })).status).toBe(204)
     expect(await bucket.head(`gallery/${second.mediaId}.png`)).toBeNull()
     expect((await call(`/gallery/media/${replacement.mediaId}`)).status).toBe(404)
     const audit = await (await call('/gallery/audit?limit=50')).json() as { items: { action: string; result: string }[] }

@@ -14,9 +14,12 @@ import { adminGiftApi, type GiftAdminEnv } from '../gifts/admin'
 import { ADMIN_CONTENT_API } from '../../shared/siteContent'
 import { adminContent } from '../content/admin'
 import type { ContentBindings } from '../content/public'
+import { ADMIN_GAMES_API } from '../../shared/games'
+import { adminGames } from '../games'
 
 interface AdminEnv extends AccessBindings, GiftAdminEnv, GalleryEnv, ContentBindings {
   INVITE_CODE_PEPPER?: string
+  INVITE_SHARE_KEY?: string
   ASSETS: { fetch(request: Request): Promise<Response> }
   DB: AdminDatabase & GiftAdminEnv['DB']
 }
@@ -40,6 +43,7 @@ export default {
     if (!identity) return protect(problem(403, 'access_denied'))
 
     if (url.pathname.startsWith(`${ADMIN_CONTENT_API}/`)) return protect(await adminContent(request, url, env.DB, env, identity.actor))
+    if (url.pathname.startsWith(`${ADMIN_GAMES_API}/`)) return protect(await adminGames(request, url, env.DB, identity.actor))
     if (url.pathname.startsWith(`${ADMIN_GALLERY_API}/`)) return protect(await adminGallery(request, url, env, identity.actor))
     if (url.pathname === ADMIN_MESSAGES_API || url.pathname.startsWith(`${ADMIN_MESSAGES_API}/`)) {
       return protect(await adminMessages(request, url, env.DB, identity.actor))
@@ -48,7 +52,7 @@ export default {
       return protect(await adminGiftApi(request, url, env, identity))
     }
     if (url.pathname.startsWith(`${ADMIN_API}/`)) {
-      return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin, env.INVITE_CODE_PEPPER))
+      return protect(await adminApi(request, url, env.DB, identity.actor, config.publicOrigin, env))
     }
     const page = adminPage(url.pathname)
     const asset = /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)

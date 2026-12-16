@@ -17,10 +17,12 @@ import { GUEST_UPLOADS, GUEST_WITHDRAW } from '../../shared/guestPhotos'
 import { guestGalleryUpload, type GuestGalleryEnv } from '../gallery/guest-upload'
 import { withdrawGuestPhoto } from '../gallery/guest-moderation'
 import { publicGallery, type GalleryEnv } from '../gallery/public'
-import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
+import { CONTENT_API, HOME_MEDIA_API, INVITED_CONTENT_API, STORY_MEDIA_API, eventExtraPath, eventExtraSections } from '../../shared/siteContent'
 import { publicContent, publicCountdown, publicEventExtra, type ContentBindings } from '../content/public'
-import { publicHomeMedia } from '../content/home-media'
+import { approvedHomeImageId, publicHomeMedia, publicStoryMedia } from '../content/home-media'
 import { EVENT_COUNTDOWN_API } from '../../shared/eventCountdown'
+import { GAMES_API } from '../../shared/games'
+import { publicGames } from '../games'
 
 interface PublicWorkerEnv extends GiftPublicEnv, GiftAiBindings, GalleryEnv, ContentBindings, InviteCodeBindings, GuestGalleryEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -40,12 +42,15 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       response.headers.set('X-Frame-Options', 'DENY')
       return privateResponse(response)
     }
+    if (pathname === GAMES_API) return privateResponse(await publicGames(request, url, env.DB))
     if (pathname === CONTENT_API || pathname === INVITED_CONTENT_API) {
       const invited = pathname === INVITED_CONTENT_API
       const response = await publicContent(request, url, env.DB, env, invited)
       return invited ? privateResponse(response) : response
     }
     if (pathname.startsWith(HOME_MEDIA_API + '/')) return publicHomeMedia(request, url, env.DB, env, pathname.slice(HOME_MEDIA_API.length + 1))
+    if (pathname.startsWith(STORY_MEDIA_API + '/'))
+      return privateResponse(await publicStoryMedia(request, url, env.DB, env, pathname.slice(STORY_MEDIA_API.length + 1)))
     const extra = eventExtraSections.find(section => pathname === eventExtraPath(section))
     if (extra) return privateResponse(await publicEventExtra(request, url, env.DB, extra))
     if (pathname === GUEST_UPLOADS || pathname.startsWith(GUEST_UPLOADS + '/')) return privateResponse(await guestGalleryUpload(request, url, env))
@@ -89,8 +94,16 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
           }
         } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }
       }
-      const asset = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }))
-      if (page === '/') return asset
+      const [asset, homeImage] = await Promise.all([
+        env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method })),
+        page === '/' && request.method === 'GET' ? approvedHomeImageId(env.DB).catch(() => undefined) : undefined,
+      ])
+      if (page === '/') {
+        if (!asset.ok || !homeImage) return asset
+        const headers = new Headers(asset.headers)
+        headers.append('Link', `<${HOME_MEDIA_API}/${homeImage}>; rel=preload; as=image; fetchpriority=high`)
+        return new Response(asset.body, { status: asset.status, headers })
+      }
       const headers = new Headers(asset.headers)
       headers.set('X-Frame-Options', 'DENY')
       if (url.protocol === 'https:') {
@@ -98,7 +111,7 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
         const challenge = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com"
         headers.set('Content-Security-Policy', page === '/presentes' ? `${policy}; ${challenge}; img-src 'self' blob:`
           : invitation || page === '/privacidade' ? `${policy}; ${challenge}` : page === '/enviar-fotos' ? `${policy}; ${challenge}; img-src 'self' blob:`
-            : page === '/galeria' ? `${policy}; img-src 'self' blob:` : policy)
+            : page === '/galeria' || page === '/historia' ? `${policy}; img-src 'self' blob:` : policy)
       }
       return privateResponse(new Response(asset.body, { status: asset.status, headers }))
     }
@@ -108,6 +121,12 @@ export function createPublicWorker(fake?: MessageGenerationService) { return {
       && (pathname === '/node_modules/vite/dist/client/env.mjs'
         || /^\/(?:@vite\/|@react-refresh$|@id\/|src\/|shared\/|node_modules\/\.vite\/)/.test(pathname))) {
       return env.ASSETS.fetch(new Request(url, { method: request.method }))
+    }
+    if (/^\/visual\/games-(?:melvin|quiz|bouquet|tie)\.webp$/.test(pathname)) {
+      try {
+        if (!await hasPageSession(request, url, env.DB, Date.now())) return privateResponse(problem(404, 'invitation_unavailable'))
+        return privateResponse(await env.ASSETS.fetch(new Request(new URL(pathname, url), { method: request.method })))
+      } catch { return privateResponse(problem(503, 'temporarily_unavailable')) }
     }
     // Only build resources and explicitly approved decorative artwork are anonymous.
     if (/^\/site-assets\/[\w-]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(pathname)

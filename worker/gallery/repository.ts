@@ -1,4 +1,4 @@
-import { GALLERY_DEFAULT_LAYOUT, galleryVisibilities, type AlbumAdmin, type AlbumAdminRow, type GalleryAdminPreview, type GalleryLayout, type GalleryPhoto, type PhotoAdmin } from '../../shared/gallery'
+import { GALLERY_DEFAULT_LAYOUT, galleryVisibilities, type AlbumAdmin, type AlbumAdminRow, type GalleryAdminPreview, type GalleryLayout, type GalleryPhoto, type GalleryPosition, type PhotoAdmin } from '../../shared/gallery'
 import { guestPhotoStatuses, type GalleryAdminSummary } from '../../shared/guestPhotos'
 import { activeEvent, retainedEvent, type GiftDatabase, type GiftStatement, type Value } from '../gifts/storage'
 import { relation, visible } from './eligibility'
@@ -12,6 +12,11 @@ function visibility<T extends { visibility: number; published: number }>(item: T
 const fields = `r.id, r.title, r.event_id AS eventId, r.visibility, r.published, r.version, r.sort_order AS sortOrder`
 const albumFields = `${fields}, r.description, r.system_kind AS system`
 const itemFields = `${fields}, r.album_id AS albumId, r.media_id AS mediaId, r.label, r.caption, r.alt`
+const albumPhotoCounts = `(SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL) AS photoCount,
+  (SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL AND p.published=1) AS publishedPhotoCount,
+  (SELECT count(*) ${relation} WHERE ${visible} AND a.id=r.id) AS visiblePhotoCount,
+  (SELECT m.id FROM gallery_items p JOIN gallery_media m ON m.id=p.media_id AND m.state='ACTIVE'
+    WHERE p.album_id=r.id AND p.deleted_at IS NULL ORDER BY p.sort_order,p.id LIMIT 1) AS coverMediaId`
 type Stored<T> = Omit<T, 'visibility' | 'published'> & { visibility: number; published: number }
 type Asset = { id: string; eventId: string; key: string }
 type Target = { id: string; eventId: string }
@@ -57,8 +62,7 @@ export class GalleryRepository {
     const scope = `FROM gallery_albums r JOIN events e ON e.id = r.event_id WHERE ${retainedEvent} AND r.deleted_at IS NULL AND r.event_id = ?2`
     const filters = '(?3 IS NULL OR instr(lower(r.title), lower(?3)) > 0) AND (?4 IS NULL OR r.published = ?4)'
     const [listed, counted] = await this.db.batch([
-      this.bind(`SELECT ${albumFields},
-        (SELECT count(*) FROM gallery_items p WHERE p.album_id=r.id AND p.deleted_at IS NULL) AS photoCount
+      this.bind(`SELECT ${albumFields}, ${albumPhotoCounts}
         ${scope} AND ${filters} ORDER BY r.sort_order, r.id LIMIT ?5 OFFSET ?6`, this.now, event, search, published, limit + 1, offset),
       this.bind(`SELECT count(*) AS total ${scope} AND ${filters}`, this.now, event, search, published),
     ])
@@ -106,9 +110,9 @@ export class GalleryRepository {
     return { first: Boolean(flags?.first), last: Boolean(flags?.last) }
   }
 
-  async albumPhotoCount(album: string) {
-    const row = await this.bind('SELECT count(*) AS count FROM gallery_items WHERE album_id=?1 AND deleted_at IS NULL', album).first<{ count: number }>()
-    return row?.count ?? 0
+  albumPhotoCounts(album: AlbumAdmin) {
+    return this.bind(`SELECT ${albumPhotoCounts} FROM gallery_albums r WHERE r.id=?3`, this.now, album.eventId, album.id)
+      .first<Pick<AlbumAdminRow, 'photoCount' | 'publishedPhotoCount' | 'visiblePhotoCount' | 'coverMediaId'>>()
   }
 
   async album(id: string): Promise<AlbumAdmin | undefined> {
@@ -124,16 +128,35 @@ export class GalleryRepository {
     return { items: results.slice(0, limit).map(visibility), hasMore: results.length > limit }
   }
 
+  async editorialPhotos(album: string, limit: number, offset: number, q: string | null, published: number | null, privacy: number | null) {
+    const scope = `FROM gallery_items r JOIN events e ON e.id=r.event_id WHERE ${retainedEvent}
+      AND r.album_id=?2 AND r.deleted_at IS NULL AND (?3 IS NULL OR instr(lower(r.title),lower(?3))>0
+      OR instr(lower(r.label),lower(?3))>0) AND (?4 IS NULL OR r.published=?4)
+      AND (?5 IS NULL OR (r.visibility>0)=?5)`
+    const args = [this.now, album, q, published, privacy] as const
+    const [rows, count] = await this.db.batch([
+      this.bind(`SELECT ${itemFields} ${scope} ORDER BY r.sort_order,r.id LIMIT ?6 OFFSET ?7`, ...args, limit + 1, offset),
+      this.bind(`SELECT count(*) AS total ${scope}`, ...args),
+    ])
+    return { items: (rows.results as Stored<PhotoAdmin>[]).slice(0, limit).map(visibility),
+      hasMore: rows.results.length > limit, total: (count.results[0] as { total: number }).total }
+  }
+
   async photo(id: string): Promise<PhotoAdmin | undefined> {
     const row = await this.bind(`SELECT ${itemFields} FROM gallery_items r JOIN events e ON e.id = r.event_id
       WHERE ${retainedEvent} AND r.id = ?2 AND r.deleted_at IS NULL`, this.now, id).first<Stored<PhotoAdmin>>()
     return row ? visibility(row) : undefined
   }
 
-  createAlbum(id: string, event: string, data: AlbumContent) {
-    return this.write(this.bind(`INSERT INTO gallery_albums(id, event_id, title, description, sort_order, created_at, updated_at)
-      SELECT ?2, e.id, ?4, ?5, ?6, ?1, ?1 FROM events e WHERE e.id = ?3 AND ${activeEvent}`,
-    this.now, id, event, data.title, data.description, data.sortOrder), event, 'ALBUM_CREATE', id)
+  async createAlbum(id: string, event: string, data: AlbumContent, position?: GalleryPosition | null) {
+    const statement = this.bind(`INSERT INTO gallery_albums(id, event_id, title, description, sort_order, created_at, updated_at)
+      SELECT ?2, e.id, ?4, ?5, ?6, ?1, ?1 FROM events e WHERE e.id = ?3 AND ${activeEvent}
+      AND (?7 IS NULL OR EXISTS (SELECT 1 FROM gallery_albums a WHERE a.id=?7 AND a.event_id=e.id AND a.deleted_at IS NULL))`,
+    this.now, id, event, data.title, data.description, position === undefined ? data.sortOrder : 999999, position?.reference ?? null)
+    if (position === undefined) return this.write(statement, event, 'ALBUM_CREATE', id)
+    const [, audit] = await this.db.batch<{ result: string }>([statement, this.audit(event, 'ALBUM_CREATE', id),
+      this.relativeStatement('album', { id, eventId: event }, 1, event, position, { created: true })])
+    return audit.results[0]?.result === 'SUCCESS'
   }
 
   createItem(id: string, album: AlbumAdmin, data: ItemContent) {
@@ -163,8 +186,9 @@ export class GalleryRepository {
     return this.update(type, target, version, `${type.toUpperCase()}_VISIBILITY`, 'visibility = ?4', [level])
   }
 
-  publish(type: RecordType, target: Target, version: number, published: boolean) {
-    return this.update(type, target, version, `${type.toUpperCase()}_${published ? 'PUBLISH' : 'HIDE'}`, 'published = ?4',
+  publish(type: RecordType, target: Target, version: number, published: boolean, forInvitees = false) {
+    const set = forInvitees ? 'published = ?4, visibility = 1' : 'published = ?4'
+    return this.update(type, target, version, `${type.toUpperCase()}_${published ? 'PUBLISH' : 'HIDE'}`, set,
       [Number(published)], type === 'item' && published
         ? "AND EXISTS (SELECT 1 FROM gallery_media m WHERE m.id = gallery_items.media_id AND m.state = 'ACTIVE')" : '')
   }
@@ -190,6 +214,93 @@ export class GalleryRepository {
     ) UPDATE ${table} AS r SET sort_order = o.destination, version = r.version + 1, updated_at = ?1
       FROM ordering o WHERE r.id = o.id AND (o.moving OR r.sort_order <> o.destination)`,
     this.now, target.id, version, parentValue, distance), target.eventId, `${type.toUpperCase()}_MOVE`, target.id)
+  }
+
+  private relativeStatement(type: RecordType, target: Target, version: number, destination: string, position: GalleryPosition | null,
+    { created = false, privacy = null, confirmUnpublish = false }: { created?: boolean; privacy?: number | null; confirmUnpublish?: boolean } = {}) {
+    const table = tables[type]
+    const parent = type === 'album' ? 'event_id' : 'album_id'
+    const albums = type === 'item' ? `JOIN gallery_albums source ON source.id=r.album_id
+      JOIN gallery_albums destination ON destination.id=?5 AND destination.event_id=r.event_id
+        AND destination.deleted_at IS NULL AND destination.system_kind IS NULL` : ''
+    const canMove = type === 'item' ? `AND source.system_kind IS NULL
+      AND NOT EXISTS (SELECT 1 FROM guest_photo_submissions s WHERE s.id=?2)`
+      : 'AND r.system_kind IS NULL'
+    // INVITED and legacy PUBLIC have the same guest audience. Compare live album state inside the write.
+    const expands = type === 'item' ? `r.album_id<>?5 AND r.published=1 AND coalesce(?8,r.visibility)>0
+      AND destination.published=1 AND destination.visibility>0
+      AND NOT (r.visibility>0 AND source.published=1 AND source.visibility>0 AND source.deleted_at IS NULL)` : '0'
+    const confirmed = type === 'item' ? 'WHERE ?9=1 OR NOT unpublish' : ''
+    const setParent = type === 'item' ? ', album_id=?5, published=CASE WHEN positions.unpublish THEN 0 ELSE r.published END' : ''
+    const createdHere = created ? `AND EXISTS (SELECT 1 FROM gallery_audit WHERE id=last_insert_rowid()
+      AND action='${type.toUpperCase()}_CREATE' AND target_id=?2 AND result='SUCCESS')` : ''
+    return this.bind(`WITH ranked AS MATERIALIZED (
+      SELECT id, row_number() OVER (ORDER BY sort_order,id)-1 AS pos FROM ${table}
+      WHERE ${parent}=?5 AND event_id=?4 AND deleted_at IS NULL AND id<>?2
+    ), candidate AS MATERIALIZED (
+      SELECT CASE WHEN ?6 IS NULL THEN (SELECT count(*) FROM ranked)
+        ELSE (SELECT pos+?7 FROM ranked WHERE id=?6) END AS pos, (${expands}) AS unpublish
+      FROM ${table} r ${albums}
+      WHERE r.id=?2 AND r.version=?3 AND r.event_id=?4 AND r.deleted_at IS NULL
+        AND r.event_id IN (SELECT e.id FROM events e WHERE ${activeEvent}) ${canMove} ${createdHere}
+    ), slot AS MATERIALIZED (
+      SELECT pos,unpublish FROM candidate ${confirmed}
+    ), positions AS MATERIALIZED (
+      SELECT id, ranked.pos+(ranked.pos>=slot.pos) AS pos, 0 AS unpublish FROM ranked CROSS JOIN slot WHERE slot.pos IS NOT NULL
+      UNION ALL SELECT ?2,pos,unpublish FROM slot WHERE pos IS NOT NULL
+    ) UPDATE ${table} AS r SET sort_order=positions.pos, version=r.version+1, updated_at=?1 ${setParent}
+      FROM positions WHERE r.id=positions.id AND (r.id=?2 OR r.sort_order<>positions.pos)`,
+    this.now, target.id, version, target.eventId, destination, position?.reference ?? null, Number(position?.side === 'after'),
+    ...(type === 'item' ? [privacy, Number(confirmUnpublish)] : []))
+  }
+
+  position(type: RecordType, target: Target, version: number, destination: string, position: GalleryPosition | null, confirmUnpublish: boolean) {
+    return this.write(this.relativeStatement(type, target, version, destination, position, { confirmUnpublish }),
+      target.eventId, `${type.toUpperCase()}_MOVE`, target.id)
+  }
+
+  async editPlacement(type: RecordType, target: Target, version: number, content: AlbumContent | ItemContent,
+    privacy: number, placement?: { destination: string; position: GalleryPosition | null; confirmUnpublish: boolean }) {
+    const details = 'description' in content ? 'description=?7' : 'label=?7,caption=?8,alt=?9'
+    const values = 'description' in content ? [content.description] : [content.label, content.caption, content.alt]
+    const edit = this.bind(`UPDATE ${tables[type]} SET title=?4,visibility=?5,version=version+1,updated_at=?1,${details}
+      WHERE id=?2 AND version=?3 AND deleted_at IS NULL AND event_id=?6 AND ${active}
+      ${placement ? 'AND changes()>0' : ''}`,this.now,target.id,version + Number(Boolean(placement)),
+      content.title,privacy,target.eventId,...values)
+    const action = `${type.toUpperCase()}_EDIT`
+    if (!placement) return this.write(edit, target.eventId, action, target.id)
+    const [, , audit] = await this.db.batch<{ result: string }>([
+      this.relativeStatement(type, target, version, placement.destination, placement.position, { privacy, confirmUnpublish: placement.confirmUnpublish }),
+      edit, this.audit(target.eventId, action, target.id),
+    ])
+    return audit.results[0]?.result === 'SUCCESS'
+  }
+
+  uploadReceipt(album: AlbumAdmin, id: string) {
+    return this.bind(`SELECT 1 FROM gallery_items WHERE id=?1 AND event_id=?2 AND
+      EXISTS (SELECT 1 FROM gallery_audit WHERE event_id=?2 AND target_id=?1 AND actor_ref=?3
+        AND action='ITEM_CREATE' AND result='SUCCESS')`, id, album.eventId, this.actor).first()
+  }
+
+  stageUpload(album: AlbumAdmin, image: { data: ArrayBuffer; width: number; height: number }) {
+    const id = crypto.randomUUID()
+    return this.bind(`INSERT INTO gallery_media(id,event_id,object_key,bytes,width,height,created_at)
+      SELECT ?2,a.event_id,?4,?5,?6,?7,?1 FROM gallery_albums a JOIN events e ON e.id=a.event_id
+      WHERE a.id=?3 AND a.deleted_at IS NULL AND a.system_kind IS NULL AND ${activeEvent} RETURNING ${assetFields}`,
+    this.now,id,album.id,`gallery/${id}.png`,image.data.byteLength,image.width,image.height).first<Asset>()
+  }
+
+  async finishUpload(album: AlbumAdmin, id: string, title: string, asset: Asset, position: GalleryPosition | null) {
+    const insert = this.bind(`INSERT INTO gallery_items(id,event_id,album_id,title,label,caption,alt,sort_order,created_at,updated_at)
+      SELECT ?2,a.event_id,a.id,?4,?4,'',?4,999999,?1,?1 FROM gallery_albums a JOIN events e ON e.id=a.event_id
+      JOIN gallery_media m ON m.id=?5 AND m.event_id=a.event_id AND m.state='STAGED'
+      WHERE a.id=?3 AND a.deleted_at IS NULL AND a.system_kind IS NULL AND ${activeEvent}
+      AND (?6 IS NULL OR EXISTS (SELECT 1 FROM gallery_items p WHERE p.id=?6 AND p.album_id=a.id AND p.deleted_at IS NULL))
+      ON CONFLICT(id) DO NOTHING`,this.now,id,album.id,title,asset.id,position?.reference ?? null)
+    const attach = this.bind('UPDATE gallery_items SET media_id=?2 WHERE id=?1 AND changes()>0', id, asset.id)
+    const ordering = this.relativeStatement('item', { id, eventId: album.eventId }, 1, album.id, position, { created: true })
+    const [, , audit] = await this.db.batch<{ result: string }>([insert, attach, this.audit(album.eventId, 'ITEM_CREATE', id), ordering])
+    return audit.results[0]?.result === 'SUCCESS'
   }
 
   settings(event: string) {

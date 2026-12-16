@@ -80,7 +80,9 @@ async function verifyUpgrade(root: string) {
   const upgraded = createFixtureRuntime(state)
   try {
     const db = await upgraded.getD1Database('DB')
-    assert.equal((await db.prepare('SELECT count(*) AS count FROM d1_migrations').first<{ count: number }>())?.count, 13)
+    const expectedMigrations = readdirSync('migrations').filter(file => /^\d{4}_.*\.sql$/.test(file)).sort()
+    const { results } = await db.prepare('SELECT name FROM d1_migrations ORDER BY name').all<{ name: string }>()
+    assert.deepEqual(results.map((row: { name: string }) => row.name), expectedMigrations)
     assert.deepEqual(await db.prepare("SELECT draft_json AS draft,public_json AS published,public_revision AS revision,version FROM site_content WHERE event_id=? AND section='event'").bind(MAIN_EVENT).first(),
       { draft: savedEditorial, published: savedEditorial, revision: 2, version: 4 })
     assert.deepEqual(await db.prepare('SELECT section, action, actor_ref AS actor, requested_version AS revision FROM site_content_audit WHERE id=7').first(),
@@ -132,9 +134,9 @@ export async function smoke(root: string, headed: boolean) {
   let gardenCode = ''
   let editedInvitation = ''
   const adminReads: string[] = []
-  const editedGroup = 'Grupo fictício para expiração Nova York revisado'
+  const editedGroup = adminDemoGroups[1].name + " revisado"
   try {
-    await step('upgrade D1 0007–0013 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
+    await step('upgrade D1 desde 0007 preserva CMS, auditoria, seleção e histórico global', () => verifyUpgrade(root))
     await step('migrations, fixtures, dois Workers, Access sintético e ambos os buckets', async () => {
       assert.equal(await prepareDemo(state), true)
       workers = await runDemoWorkers(state, builds)
@@ -185,7 +187,7 @@ export async function smoke(root: string, headed: boolean) {
     await step('menu administrativo, links diretos e histórico do navegador', async () => {
       const menu = first.getByRole('navigation', { name: 'Administração' })
       await first.goto(workers!.admin.origin + '/resumo')
-      await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Sair'])
+      await expect(menu.getByRole('link')).toHaveText(['Resumo', 'Conteúdo do site', 'Convidados', 'Presentes', 'Mural', 'Galeria', 'Games', 'Sair'])
       await expect(first.getByRole('heading', { name: 'Resumo RSVP' })).toBeVisible()
       await expect(first.getByRole('region', { name: 'Convites e grupos' })).toHaveCount(0)
       await menu.getByRole('link', { name: 'Conteúdo do site' }).click()
@@ -231,6 +233,8 @@ export async function smoke(root: string, headed: boolean) {
       await dialog.getByLabel('Data de expiração').fill('2032-02-29')
       await dialog.getByLabel('Horário de expiração').fill('23:59')
       await dialog.getByRole('button', { name: 'Salvar convite' }).click()
+      await expect(dialog.getByText('Grupo salvo. Você já pode enviar o convite.')).toBeVisible()
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
       await expect(first.getByRole('dialog', { name: editedGroup })).toBeVisible()
       const current = await api<AdminInvitation>(first, '/api/admin/invitations/' + editedInvitation)
       assert.equal(new Date(current.expiresAt).toISOString(), '2032-03-01T02:59:00.000Z')
@@ -253,7 +257,7 @@ export async function smoke(root: string, headed: boolean) {
     await step('restrições anônimas, entrada digitável, duas abas e logout', async () => {
       for (const route of ['/evento', '/nossa-historia', '/hospedagem', '/presentes', '/galeria', '/rsvp', '/enviar-fotos', '/mural']) {
         await page.goto(origin + route)
-        await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
       }
       await page.getByLabel('Código do convite').fill(` ${links[0].shortCode.replace('-', '').toLowerCase()} `)
       await page.getByRole('button', { name: 'Acessar convite' }).click()
@@ -275,7 +279,8 @@ export async function smoke(root: string, headed: boolean) {
       await expect(otherTab.getByLabel('Código do convite')).toBeVisible()
       await expect(otherTab.getByRole('timer')).toHaveCount(0)
       await otherTab.goto(origin + '/hospedagem')
-      await expect(otherTab.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible()
+      await expect(otherTab.getByRole('heading', { name: 'Acesso por convite' })).toBeVisible()
+      await otherTab.goto(origin + '/convite')
       await otherTab.goto(links[5].url)
       await expect(otherTab.getByRole('heading', { name: links[5].name })).toBeVisible()
       await otherTab.goto(origin + '/evento')
@@ -430,33 +435,38 @@ export async function smoke(root: string, headed: boolean) {
         if (path === track || path === color) network.push(path)
       })
       await page.goto(origin + '/evento')
-      const playlist = page.locator('details[data-catalog=playlist]')
-      const dress = page.locator('details[data-catalog=dress-code]')
-      await expect(playlist).toBeVisible()
-      await expect(dress).toBeVisible()
+      const openPlaylist = page.getByRole('button', { name: 'Ver músicas · Playlist da festa' })
+      const openDress = page.getByRole('button', { name: 'Ver orientações · Dress-code' })
+      const playlist = page.getByRole('dialog', { name: 'Playlist da festa' })
+      const dress = page.getByRole('dialog', { name: 'Dress-code' })
+      await expect(openPlaylist).toBeVisible()
+      await expect(openDress).toBeVisible()
       assert.equal(network.length, 0)
       await api(first, routes[0] + '/preview?revision=' + current[0].revision)
       await api(first, routes[0] + '/publish', 'POST', { revision: current[0].revision, approve: true }, 204)
-      await playlist.locator('summary').click()
+      await openPlaylist.click()
       await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toBeVisible()
       assert(!network.includes(color))
-      await dress.locator('summary').click()
+      await playlist.getByRole('button', { name: 'Fechar Playlist da festa', exact: true }).click()
+      await openDress.click()
       await expect(dress.getByText('Conteúdo ainda não publicado.')).toBeVisible()
       await api(second, routes[1] + '/publish', 'POST', { revision: current[1].revision, approve: true }, 204)
-      await dress.locator('summary').click()
-      await expect(dress.locator('.event-catalog')).toHaveCount(0)
-      await dress.locator('summary').click()
+      await dress.getByRole('button', { name: 'Fechar Dress-code', exact: true }).click()
+      await expect(dress).toHaveCount(0)
+      await openDress.click()
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await expect(dress.locator('.dress-swatches > span')).toHaveCount(2)
+      await dress.getByRole('button', { name: 'Fechar Dress-code', exact: true }).click()
       await api(first, routes[0] + '/unpublish', 'POST', { revision: current[0].revision + 1 }, 204)
       const rechecked = page.waitForResponse(response => new URL(response.url()).pathname === track)
-      await playlist.evaluate((details: HTMLDetailsElement) => {
-        details.open = false
-        details.open = true
-      })
+      await openPlaylist.click()
       assert.equal((await rechecked).status(), 204)
       await expect(playlist.getByText('Conteúdo ainda não publicado.')).toBeVisible()
       await expect(playlist.getByText('Primeira faixa fictícia', { exact: true })).toHaveCount(0)
+      await playlist.getByRole('button', { name: 'Fechar Playlist da festa', exact: true }).click()
+      await openDress.click()
       await expect(dress.getByText('Azul fictício', { exact: true })).toBeVisible()
+      await dress.getByRole('button', { name: 'Fechar Dress-code', exact: true }).click()
       await expect(page.getByRole('timer')).toBeVisible()
       const anonymous = await (await demoContext(browser!, workers!)).newPage()
       try {
@@ -896,7 +906,9 @@ export async function smoke(root: string, headed: boolean) {
     })
     console.log(`Smoke concluído em Chromium ${headed ? 'visível' : 'headless'} · ${passed} etapas.`)
   } catch (cause) {
-    const firstLine = cause instanceof Error ? cause.message.split('\n').find(line => line.trim()) ?? '' : ''
+    const lines = cause instanceof Error ? cause.message.split('\n') : []
+    const firstLine = [lines.find(line => line.trim()), lines.find(line => /^\s*(Locator:|[- ]*waiting for getByRole)/.test(line))]
+      .filter(Boolean).join(' ').trim()
     const detail = firstLine.replace(/#[\w-]+/g, '#[oculto]').replace(/\b[\da-f]{64}\b/gi, '[oculto]')
     throw new Error(`Smoke interrompido em “${checkpoint || 'abertura do navegador'}”. ${detail}`, { cause })
   } finally {

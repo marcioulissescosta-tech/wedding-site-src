@@ -1,0 +1,10 @@
+.games-grid .games-card { min-width: 0; padding: 0; overflow: hidden; }
+.games-card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; background: #f9f6ef; }
+.games-card-copy { padding: 20px 22px 24px; }
+.games-card-copy h2 { margin: 9px 0; color: inherit; font: 28px/1.12 Georgia, serif; }
+.games-card-copy p { margin: 0 0 18px; color: #596157; }
+.games-card-copy button {
+  min-height: 44px; padding: 8px 22px; border: 1px solid #d9d9d1; border-radius: 4px; background: #f4f3ee;
+  color: #596157; font: inherit; opacity: 1;
+}
+.games-empty { text-align: center; }

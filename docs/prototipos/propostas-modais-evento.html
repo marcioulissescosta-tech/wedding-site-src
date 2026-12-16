@@ -1,0 +1,226 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propostas de modais | Luzia &amp; Marcio</title>
+<style>
+  :root {
+    font: 16px/1.5 system-ui, sans-serif;
+    color: #31342f;
+    background: #f4f3ed;
+    --ink: #31342f;
+    --muted: #62685d;
+    --sage: #505b49;
+    --soft: #eaece6;
+    --line: #deddd2;
+    --paper: #fffefa;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
+  .masthead { text-align: center; padding: 34px 20px 32px; border-bottom: 1px solid var(--line); }
+  .signature { margin: 0 0 16px; font: italic 20px Georgia, serif; color: var(--sage); }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1 { font: 42px/1.08 Georgia, serif; }
+  .masthead p:last-child { margin-top: 12px; color: var(--muted); }
+  .picker { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; padding: 12px 14px; }
+  .picker button {
+    min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 4px;
+  }
+  .picker [aria-pressed="true"] { border-color: var(--sage); font-weight: 650; }
+  .proposals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; max-width: 1530px; margin: auto; padding: 10px 24px 38px; }
+  .option { min-width: 0; }
+  .option-label { padding: 6px 5px 14px; }
+  .option-label h2 { font: 26px/1.15 Georgia, serif; }
+  .option-label p { margin-top: 7px; color: var(--muted); font-size: 14px; }
+  .sample {
+    position: relative; min-height: 420px; overflow-wrap: anywhere; padding: 24px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 28px;
+    box-shadow: 0 14px 32px #36393012;
+  }
+  .sample-head { position: relative; display: flex; gap: 13px; align-items: center; margin-bottom: 20px; padding-right: 38px; }
+  .sample-head h3 { font: 30px/1.12 Georgia, serif; }
+  .sample-head p { font-size: 13px; margin-top: 5px; color: var(--muted); }
+  .emblem { display: grid; place-items: center; width: 48px; height: 48px; flex: none; color: var(--sage); background: var(--soft); border-radius: 50%; font: 25px Georgia, serif; }
+  .close, .arrow {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: 1px solid var(--line); border-radius: 50%; background: var(--paper); font: 23px Georgia, serif;
+  }
+  .close { position: absolute; top: -4px; right: -5px; }
+  .modal-foot { display: flex; justify-content: center; margin-top: 18px; }
+  .modal-foot button { border: 0; padding: 7px 12px; background: transparent; color: var(--sage); text-decoration: underline; text-underline-offset: 4px; min-height: 44px; }
+  .selections { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .selections button { border: 1px solid #d6dad1; border-radius: 40px; background: transparent; padding: 6px 13px; min-height: 44px; font-size: 13px; }
+  .selections [aria-pressed="true"] { background: var(--sage); color: white; border-color: var(--sage); }
+  .rows { display: grid; gap: 7px; }
+  .row {
+    display: grid; grid-template-columns: 31px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    padding: 9px 8px; border-bottom: 1px solid #e8e7de;
+  }
+  .row h4 { font: 18px/1.18 Georgia, serif; }
+  .row p { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .mark { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: #f0efe7; font: 14px Georgia, serif; color: var(--sage); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 5px; justify-content: end; }
+  .swatch { width: 17px; height: 17px; border-radius: 50%; border: 1px solid #666d5f; }
+  .pages { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .arrow:disabled { opacity: .4; cursor: default; }
+  .reopen { display: grid; align-content: center; justify-items: center; gap: 14px; min-height: 360px; }
+  .reopen button { padding: 8px 15px; min-height: 44px; border-radius: 99px; border: 1px solid var(--sage); background: transparent; }
+  .botanica .sample { box-shadow: inset 0 0 0 7px #f6f5ef, 0 14px 32px #36393012; }
+  .botanica .sample-head { padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+  .botanica .emblem { border: 1px solid #d7dfd1; }
+  .caderno .sample { border-radius: 15px 30px 30px 15px; border-left: 5px solid #9ba38e; background: #fffdf6; }
+  .caderno .sample-head { flex-direction: column; align-items: start; gap: 9px; }
+  .caderno .sample-head .emblem { width: 38px; height: 38px; background: transparent; border: 1px solid var(--line); }
+  .caderno .row { border: 0; border-radius: 12px; background: #f5f3ec; }
+  .caderno .mark { background: transparent; border: 1px solid #d5d7ca; }
+  .caderno .selections button { border: 0; padding-inline: 8px; border-radius: 0; text-underline-offset: 5px; }
+  .caderno .selections [aria-pressed="true"] { background: transparent; color: var(--sage); font-weight: 700; text-decoration: underline; }
+  .caderno .selections button::before { content: "·"; margin-right: 5px; }
+  .caderno .catalog-body { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
+  .caderno .catalog-body .selections { align-content: start; border-right: 1px solid var(--line); }
+  .caderno .catalog-body .selections button { text-align: left; }
+  .album .sample { border-radius: 32px 32px 18px 18px; background: #fbfaf5; }
+  .album .sample-head { justify-content: center; display: grid; justify-items: center; text-align: center; padding: 0 28px; }
+  .album .emblem { border-radius: 50% 50% 12px 12px; }
+  .album .selections, .album .pages { justify-content: center; }
+  .album .selections button { border-style: dashed; }
+  .album .selections [aria-pressed="true"] { color: var(--sage); background: var(--soft); border: 1px solid #909a84; font-weight: 700; }
+  .album .row { background: white; border: 1px solid var(--line); border-radius: 17px; }
+  .album .row:nth-child(2n) { background: #f1f3ed; }
+  .album .mark { background: var(--soft); }
+  @media (max-width: 1100px) {
+    .proposals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 730px) {
+    .proposals { max-width: 510px; grid-template-columns: minmax(0, 1fr); padding-inline: 14px; }
+    .masthead { padding-top: 24px; }
+    h1 { font-size: 32px; }
+    .sample { padding: 18px; }
+    .sample-head h3 { font-size: 26px; }
+    .caderno .catalog-body { display: block; }
+    .caderno .catalog-body .selections { border-right: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <p class="signature">Luzia &amp; Marcio</p>
+  <h1>Propostas de modais</h1>
+  <p>Compare as três opções com o mesmo conteúdo ilustrativo.</p>
+</header>
+<nav class="picker" aria-label="Modal a comparar">
+  <button type="button" data-kind="lodging" aria-pressed="false">Hospedagem</button>
+  <button type="button" data-kind="playlist" aria-pressed="true">Playlist</button>
+  <button type="button" data-kind="dress" aria-pressed="false">Dress-code</button>
+</nav>
+<main class="proposals">
+  <article class="option botanica">
+    <header class="option-label"><h2>1. Papelaria botânica</h2><p>Filete de papelaria, selos redondos e abas em tom sálvia.</p></header>
+    <section class="sample" aria-label="Papelaria botânica"></section>
+  </article>
+  <article class="option caderno">
+    <header class="option-label"><h2>2. Caderno editorial</h2><p>Lombada discreta, seções como índice e fichas de leitura.</p></header>
+    <section class="sample" aria-label="Caderno editorial"></section>
+  </article>
+  <article class="option album">
+    <header class="option-label"><h2>3. Álbum de detalhes</h2><p>Emblema em arco, título centralizado e cartões delicados.</p></header>
+    <section class="sample" aria-label="Álbum de detalhes"></section>
+  </article>
+</main>
+<script>
+const examples = {
+  lodging: { title: 'Hospedagem', intro: 'Estadia e deslocamento para os convidados.', icon: '⌂', rows: [
+    ['⌂', 'Hospedagem de exemplo', 'Consulte as opções e as condições de reserva.'],
+    ['↗', 'Transporte de exemplo', 'Planeje o deslocamento com antecedência.'],
+  ] },
+  playlist: { title: 'Playlist da festa', intro: 'As músicas da celebração, por seção.', icon: '♫' },
+  dress: { title: 'Dress-code', intro: 'As cores reservadas para cada grupo.', icon: '◇', rows: [
+    ['◇', 'Noiva', 'Reservada a cor branca', ['#ffffff']],
+    ['◇', 'Noivo', 'Reservada a cor cinza cimento', ['#8b8d89']],
+    ['◇', 'Padrinhos e madrinhas', 'Reservada a cor azul', ['#001f54', '#87ceeb']],
+  ] },
+}
+const groups = [
+  { title: 'Recepção', tracks: ['Abertura', 'Encontro', 'Chegada', 'Primeiro brinde', 'Abraço', 'À mesa', 'Reencontro', 'Companhia', 'Conversa', 'Brinde final', 'Pausa', 'Despedida'] },
+  { title: 'Festa', tracks: ['Primeira dança', 'Pista aberta', 'Última dança'] },
+]
+const samples = [...document.querySelectorAll('.sample')]
+const models = samples.map(() => ({ group: 0, page: 0, closed: false }))
+let kind = 'playlist'
+
+function markupRows(rows) {
+  return '<div class="rows">' + rows.map(([mark, title, description, colors]) =>
+    '<article class="row"><span class="mark" aria-hidden="true">' + mark + '</span><div><h4>' + title + '</h4><p>' + description
+    + '</p></div>' + (colors ? '<span class="swatches" aria-hidden="true">' + colors.map(color =>
+      '<i class="swatch" style="background-color:' + color + '"></i>').join('') + '</span>' : '') + '</article>').join('') + '</div>'
+}
+
+function draw(index, focus) {
+  const model = models[index]
+  const sample = samples[index]
+  const example = examples[kind]
+  if (model.closed) {
+    sample.innerHTML = '<div class="reopen"><p>Prévia fechada</p><button type="button" data-action="reopen">Abrir ' + example.title + '</button></div>'
+  } else {
+    let body = markupRows(example.rows ?? [])
+    if (kind === 'playlist') {
+      const tracks = groups[model.group].tracks
+      const limit = 10
+      const start = model.page * limit
+      const total = Math.ceil(tracks.length / limit)
+      const controls = '<div class="selections" role="group" aria-label="Seções da playlist">' + groups.map((group, number) =>
+        '<button type="button" data-action="group-' + number + '" aria-pressed="' + (number === model.group) + '">' + group.title + '</button>').join('') + '</div>'
+      const pages = total > 1 ? '<div class="pages"><button type="button" class="arrow" data-action="previous" aria-label="Página anterior" '
+        + (model.page === 0 ? 'disabled' : '') + '>‹</button><span role="status">Página ' + (model.page + 1) + ' de ' + total
+        + '</span><button type="button" class="arrow" data-action="next" aria-label="Próxima página" '
+        + (model.page + 1 === total ? 'disabled' : '') + '>›</button></div>' : ''
+      body = '<div class="catalog-body">' + controls + '<div>' + markupRows(tracks.slice(start, start + limit).map((track, offset) =>
+        [String(start + offset + 1).padStart(2, '0'), track, 'Artista fictício'])) + pages + '</div></div>'
+    }
+    sample.innerHTML = '<header class="sample-head"><span class="emblem" aria-hidden="true">' + example.icon + '</span><div><h3>'
+      + example.title + '</h3><p>' + example.intro + '</p></div><button type="button" class="close" data-action="close" aria-label="Fechar prévia">×</button></header>'
+      + body + '<footer class="modal-foot"><button type="button" data-action="close-bottom">Fechar</button></footer>'
+  }
+  if (focus) sample.querySelector('[data-action="' + focus + '"]:not(:disabled)')?.focus()
+}
+
+samples.forEach((sample, index) => {
+  draw(index)
+  sample.addEventListener('click', event => {
+    const action = event.target.closest('button')?.dataset.action
+    if (!action) return
+    const model = models[index]
+    let focus = action
+    if (action.startsWith('group-')) {
+      model.group = Number(action.slice(6))
+      model.page = 0
+    } else if (action === 'next') {
+      model.page++
+      if ((model.page + 1) * 10 >= groups[model.group].tracks.length) focus = 'previous'
+    } else if (action === 'previous') {
+      model.page--
+      if (model.page === 0) focus = 'next'
+    } else {
+      model.closed = action !== 'reopen'
+      focus = model.closed ? 'reopen' : 'close'
+    }
+    draw(index, focus)
+  })
+})
+for (const button of document.querySelectorAll('[data-kind]')) {
+  button.addEventListener('click', () => {
+    kind = button.dataset.kind
+    for (const option of document.querySelectorAll('[data-kind]'))
+      option.setAttribute('aria-pressed', String(option === button))
+    for (const [index, model] of models.entries()) {
+      Object.assign(model, { group: 0, page: 0, closed: false })
+      draw(index)
+    }
+  })
+}
+</script>
+</body>
+</html>

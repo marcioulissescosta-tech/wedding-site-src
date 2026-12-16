@@ -10,6 +10,8 @@ import { MessagesAdmin } from './MessagesAdmin'
 import { GalleryAdmin } from './GalleryAdmin'
 import { SiteContentAdmin } from './SiteContentAdmin'
 import { GuestsPage } from './GuestsPage'
+import { GuestMetrics } from './GuestPresentation'
+import { GamesAdmin } from './GamesAdmin'
 
 type Modal = { type: 'confirm'; title: string; description: string; action: () => Promise<void> }
   | { type: 'link'; value: IssuedInvitation }
@@ -21,6 +23,7 @@ const navIcons: Record<AdminPagePath, string> = {
   '/presentes': '♡',
   '/mural': '☰',
   '/galeria': '▧',
+  '/games': '◇',
 }
 
 function revealNavigationItem(item: HTMLAnchorElement) {
@@ -36,19 +39,31 @@ function revealNavigationItem(item: HTMLAnchorElement) {
 }
 
 function SummaryPage() {
-  const summary = useQuery<AdminSummary>('/summary', 0)
-  return (
-      <section className="panel" id="resumo" aria-labelledby="summary-title">
-        <h2 id="summary-title">Resumo RSVP</h2><QueryFeedback {...summary} />
-        {summary.data && <dl className="metrics">
-          <div><dt>Convidados</dt><dd>{summary.data.nominal}</dd></div>
-          <div><dt>Acompanhantes</dt><dd>{summary.data.additionalSlots}</dd></div>
-          <div><dt>A confirmar</dt><dd>{summary.data.pendingNominal}<small>{summary.data.availableAdditionalSlots} vagas de acompanhante a preencher</small></dd></div>
-          <div><dt>Rejeitados</dt><dd>{summary.data.declined}</dd></div>
-          <div><dt>Confirmados</dt><dd>{summary.data.confirmed}<small>Nominais {summary.data.confirmedNominal} · Acompanhantes {summary.data.confirmedAdditional}</small></dd></div>
-        </dl>}
-      </section>
-  )
+  const [revision, retry] = useState(0)
+  const summary = useQuery<AdminSummary>('/summary', revision)
+  const totals = summary.data
+  return <section className="guests-workspace rsvp-summary" id="resumo" aria-labelledby="summary-title">
+    <header className="guest-context">
+      <h2 id="summary-title">Resumo RSVP</h2>
+    </header>
+    {!totals && <div className="guest-surface">
+      <div className="guest-surface-head">
+        <QueryFeedback {...(summary.refreshing ? {} : summary)} />
+        {summary.error && !summary.refreshing &&
+          <button type="button" onClick={() => retry(current => current + 1)}>Tentar novamente</button>}
+      </div>
+    </div>}
+    {totals && <>
+      {totals.nominal === 0 && totals.additionalSlots === 0 && <p className="guest-muted">Ainda não há convidados ou vagas para acompanhar.</p>}
+      <GuestMetrics stats={[
+        ['Convidados', totals.nominal],
+        ['Acompanhantes', totals.additionalSlots],
+        ['A confirmar', totals.pendingNominal, `${totals.availableAdditionalSlots} vagas de acompanhante a preencher`],
+        ['Rejeitados', totals.declined],
+        ['Confirmados', totals.confirmed, `Nominais ${totals.confirmedNominal} · Acompanhantes ${totals.confirmedAdditional}`],
+      ]} />
+    </>}
+  </section>
 }
 
 function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean; mark: (value: boolean) => void }) {
@@ -93,8 +108,9 @@ function AdminPage({ path, dirty, mark }: { path: AdminPagePath; dirty: boolean;
     {path === '/presentes' && <GiftsAdmin events={events.data ?? []} {...operations} />}
     {path === '/mural' && <MessagesAdmin events={events.data ?? []} {...operations} dirty={dirty} mark={mark} notice={notice} />}
     {path === '/galeria' && <GalleryAdmin events={events.data ?? []} {...operations} notice={notice} />}
+    {path === '/games' && <GamesAdmin events={events} {...operations} dirty={dirty} mark={mark} />}
     {modal?.type === 'confirm' && <Dialog key="confirm" title={modal.title} close={() => setModal(undefined)}
-      className={path === '/mural' ? 'mural-admin-confirmation' : undefined}>
+      className={path === '/mural' ? 'mural-admin-confirmation' : path === '/games' ? 'games-admin-confirm' : undefined}>
       <p>{modal.description}</p><div className="actions"><button autoFocus onClick={() => setModal(undefined)}>Cancelar</button>
         <button className="primary" onClick={() => { setModal(undefined); void modal.action() }}>Confirmar</button></div>
     </Dialog>}

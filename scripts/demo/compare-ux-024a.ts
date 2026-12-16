@@ -140,7 +140,7 @@ try {
 
     const summary = app.getByRole('region', { name: 'Resumo RSVP' })
     await app.goto(host + '/resumo')
-    await expect(summary.locator('dd')).toHaveCount(5)
+    await expect(summary.locator('.guest-metric-value')).toHaveCount(5)
     await capture(app, 'funcional-resumo-' + size + '-preenchido', true)
     const empty: AdminSummary = { invitations: 0, confirmed: 0, declined: 0, pending: 0, nominal: 0, additionalSlots: 0,
       availableAdditionalSlots: 0, pendingNominal: 0, confirmedNominal: 0, confirmedAdditional: 0 }
@@ -156,8 +156,8 @@ try {
       await expect(summary.getByRole('status')).toHaveText('Carregando…')
       await capture(app, 'funcional-resumo-' + size + '-carregando')
     } finally { release() }
-    await expect(summary.locator('dd')).toHaveCount(5)
-    await expect(summary.locator('dd').first()).toHaveText('0')
+    await expect(summary.locator('.guest-metric-value')).toHaveCount(5)
+    await expect(summary.locator('.guest-metric-value').first()).toHaveText('0')
     await capture(app, 'funcional-resumo-' + size + '-vazio', true)
     await app.route(endpoint, route => route.fulfill({ status: 503, json: {} }), { times: 1 })
     await app.reload()

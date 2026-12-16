@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import type { PublicPath } from '../shared/publicRoutes'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { invitationEntry, type PublicPath } from '../shared/publicRoutes'
 import { SiteLink } from './SiteLayout'
 import { EventCards } from './EventCards'
 import { RsvpPanel } from './rsvp/RsvpPanel'
@@ -7,7 +7,8 @@ import { GiftsPanel } from './gifts/GiftsPanel'
 import { Gallery } from './Gallery'
 import { Mural } from './Mural'
 import { FaqItems, StoryBlocks, useInvitationData, useSiteContent } from './SiteContentViews'
-import { INVITED_CONTENT_API, type SiteContent, type StoryContent } from '../shared/siteContent'
+import { INVITED_CONTENT_API, STORY_MEDIA_API, type SiteContent, type StoryContent, type StoryImage } from '../shared/siteContent'
+import { invitationFetch } from './rsvp/client'
 import { GIFTS_API, type GiftProtection } from '../shared/gifts'
 import { Revocation } from './gifts/Messages'
 import { GuestPhotoUpload, GuestPhotoWithdrawal } from './GuestPhotos'
@@ -17,6 +18,8 @@ import './story.css'
 import './event.css'
 import './privacy.css'
 import { HomeArtwork } from './HomeArtwork'
+import { GamesCards } from './GamesCards'
+import { GAMES_API, type GameId } from '../shared/games'
 
 const highlights = [
   { href: '/historia', title: 'Nossa história', label: 'Conheça', description: 'De onde viemos e para onde vamos.' },
@@ -51,7 +54,7 @@ export function HomePage() {
         <HomeArtwork hero={home?.hero} />
         <div className="hero-copy">
           <p className="home-eyebrow editorial-text">{home?.headline || 'Nosso casamento'}</p>
-          <h1 id="nomes" aria-label="Luzia e Marcio">Luzia <em>&amp;</em><br />Marcio</h1>
+          <h1 id="nomes" aria-label="Luzia e Marcio">Luzia <em>&amp;</em> Marcio</h1>
           <p className="hero-note editorial-text">{home?.introduction || 'Mensagem de boas-vindas provisória'}</p>
           <div className="home-hero-actions">
             <SiteLink href="/convite">Abrir meu convite</SiteLink>
@@ -101,10 +104,33 @@ function Placeholder({ title = 'Em preparação', children }: { title?: string; 
   )
 }
 
+function StoryPhoto({ image }: { image: StoryImage }) {
+  const [source, setSource] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const request = new AbortController()
+    let objectUrl: string | undefined
+    void invitationFetch(STORY_MEDIA_API + '/' + image.id, { signal: request.signal }).then(async response => {
+      if (!response.ok) throw new Error('Foto indisponível')
+      const body = await response.blob()
+      if (request.signal.aborted) return
+      objectUrl = URL.createObjectURL(body)
+      setSource(objectUrl)
+    }).catch(() => { if (!request.signal.aborted) setFailed(true) })
+    return () => {
+      request.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [image.id])
+  return !failed && source ? <img src={source} alt={image.alt} decoding="async" onError={() => setFailed(true)} />
+    : <div className="story-photo-placeholder">{failed ? 'Foto indisponível.' : 'Carregando foto…'}</div>
+}
+
 function PublishedStory({ content }: { content: StoryContent }) {
   const { home } = useSiteContent()
   return <>
-    <StoryBlocks content={content} illustration={<div className="story-photo"><HomeArtwork hero={home?.hero} /></div>} />
+    <StoryBlocks content={content} illustration={<div className="story-photo"><HomeArtwork hero={home?.hero} /></div>}
+      renderImage={image => <StoryPhoto key={image.id} image={image} />} />
     <section className="story-ending">
       <h2>O melhor ainda está por vir</h2>
       <p>Vamos celebrar juntos</p>
@@ -113,7 +139,7 @@ function PublishedStory({ content }: { content: StoryContent }) {
 }
 
 function StoryPage() {
-  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API)
+  const access = useInvitationData<SiteContent>(INVITED_CONTENT_API, true)
   if (access.status !== 'allowed') return <InvitationGate title="Nossa história" status={access.status} />
   const { story } = access.data
   return (
@@ -133,7 +159,7 @@ function EventPage() {
   return (
     <div className="event-page">
       <EditorialHeading title="O evento" intro="Tudo o que você precisa saber para comemorar com a gente." />
-      <p className="event-lead editorial-text">{event?.notice || 'Um dia preparado com carinho para compartilharmos histórias, encontros e muitos sorrisos.'}</p>
+      {event?.notice && <p className="event-lead editorial-text">{event.notice}</p>}
       <EventCards event={event} lodging={lodging} />
       <section className="event-faq faq" aria-labelledby="perguntas">
         <h2 id="perguntas">Perguntas frequentes</h2>
@@ -141,6 +167,20 @@ function EventPage() {
       </section>
     </div>
   )
+}
+
+const gameArtwork: Record<GameId, string> = {
+  melvin: '/visual/games-melvin.webp', quiz: '/visual/games-quiz.webp',
+  bouquet: '/visual/games-bouquet.webp', tie: '/visual/games-tie.webp',
+}
+
+function GamesPage() {
+  const access = useInvitationData<{ items: GameId[] }>(GAMES_API, true)
+  if (access.status !== 'allowed') return <InvitationGate title="Games" status={access.status} entry={invitationEntry('/games')} />
+  return <div className="event-page">
+    <EditorialHeading title="Games" intro="Brincadeiras para entrar no clima do casamento." />
+    <GamesCards items={access.data.items} artwork={gameArtwork} />
+  </div>
 }
 
 function GalleryPage() {
@@ -172,7 +212,7 @@ function SendPhotosPage() {
         <p><strong>1.</strong> Escolha as fotos e autorize o compartilhamento.</p>
         <p><strong>2.</strong> Os noivos analisam cada imagem.</p>
         <p><strong>3.</strong> Apenas fotos aprovadas entram no álbum.</p>
-        <p><strong>4.</strong> Você recebe <strong>um comprovante privado por foto</strong> e pode solicitar retirada em <SiteLink href="/privacidade">Privacidade</SiteLink>.</p>
+        <p><strong>4.</strong> Você recebe <strong>um comprovante privado por foto</strong>. Para solicitar a retirada, abra Privacidade pelo rodapé.</p>
         <p className="photo-journey-notice">As fotos são enviadas para análise. Guarde os comprovantes para solicitar a retirada quando precisar.</p>
       </section>
     </div>
@@ -236,6 +276,7 @@ export const pages = {
   '/': HomePage,
   '/historia': StoryPage,
   '/evento': EventPage,
+  '/games': GamesPage,
   '/galeria': GalleryPage,
   '/enviar-fotos': SendPhotosPage,
   '/presentes': GiftsPage,

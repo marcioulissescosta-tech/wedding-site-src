@@ -1,27 +1,11 @@
 import { contentLimits, eventDate, type ContentBySection, type ContentSection, type EventContent, type EventDetails } from '../../shared/siteContent'
 import { exactFields } from '../public/rsvp/validation'
 import { isOpaqueId } from '../../shared/rsvp'
+import { civilTimeInstant } from '../../shared/eventTime'
+import { text, validateLodgingItem } from '../../shared/contentValidation'
 
 function object(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
-}
-
-function text(value: unknown, maximum: number, multiline = false): string | undefined {
-  if (typeof value !== 'string') return
-  const clean = value.replace(/\r\n?/g, '\n').trim().normalize('NFC')
-  if (Array.from(clean).length > maximum || /[<>\p{Cf}]|(?:https?:\/\/|\bwww\.|\/convite(?:[/?#]|$)|\b[A-Za-z0-9_-]{43}\b)/iu.test(clean)
-    || /\p{Cc}/u.test(multiline ? clean.replaceAll('\n', '') : clean)) return
-  return clean
-}
-
-export function externalOrigin(value: unknown): string | undefined {
-  if (value === '') return ''
-  if (typeof value !== 'string' || value.length > contentLimits.origin
-    || !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\/?$/i.test(value)) return
-  const url = new URL(value)
-  const names = url.hostname.split('.')
-  if (names.some(name => name.startsWith('xn--')) || ['localhost','local','internal','test','invalid','example','onion'].includes(names.at(-1)!)) return
-  return url.origin + '/'
 }
 
 function list<T>(value: unknown, maximum: number, validate: (entry: Record<string, unknown>) => T | undefined) {
@@ -73,7 +57,13 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     const blocks = list(fields.blocks, contentLimits.story, row => {
       const title = text(row.title, contentLimits.short)
       const body = text(row.body, contentLimits.body, true)
-      if (exactFields(row, ['title','body']) && title && body) return { title, body }
+      const withImage = Object.hasOwn(row, 'image')
+      if (!exactFields(row, withImage ? ['title', 'body', 'image'] : ['title', 'body']) || !title || !body) return
+      if (!withImage) return { title, body }
+      const image = object(row.image)
+      if (!image || !exactFields(image, ['id', 'alt']) || typeof image.id !== 'string' || !isOpaqueId(image.id)) return
+      const alt = text(image.alt, 160)
+      if (alt !== undefined) return { title, body, image: { id: image.id, alt } }
     })
     if (exactFields(fields, ['blocks']) && blocks) return { blocks }
   },
@@ -82,17 +72,21 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
     const instructions = text(fields.instructions, contentLimits.body, true)
     const venue = text(fields.venue, contentLimits.short)
     const address = text(fields.address, contentLimits.address)
-    if (exactFields(fields, ['notice','instructions','venue','address','map']) && notice !== undefined && instructions !== undefined
-      && venue !== undefined && address !== undefined && typeof fields.map === 'boolean')
-      return { notice, instructions, venue, address, map: fields.map }
+    const hasSchedule = Object.hasOwn(fields, 'schedule')
+    if (!exactFields(fields, ['notice','instructions','venue','address','map', ...(hasSchedule ? ['schedule'] : [])])
+      || notice === undefined || instructions === undefined || venue === undefined || address === undefined || typeof fields.map !== 'boolean') return
+    const event: EventContent = { notice, instructions, venue, address, map: fields.map }
+    if (!hasSchedule) return event
+    const schedule = object(fields.schedule)
+    if (!schedule || !exactFields(schedule, ['date', 'time', 'timeZone']) || typeof schedule.date !== 'string'
+      || typeof schedule.time !== 'string' || typeof schedule.timeZone !== 'string' || schedule.timeZone.length > 100) return
+    const { date, time, timeZone } = schedule
+    try { civilTimeInstant(date, time, timeZone) } catch { return }
+    return { ...event, schedule: { date, time, timeZone } }
   },
   lodging(fields) {
     const items = list(fields.items, contentLimits.lodging, row => {
-      const title = text(row.title, contentLimits.short)
-      const body = text(row.body, contentLimits.body, true)
-      const url = externalOrigin(row.url)
-      if (exactFields(row, ['kind','title','body','url']) && (row.kind === 'LODGING' || row.kind === 'TRANSPORT')
-        && title && body && url !== undefined) return { kind: row.kind as 'LODGING' | 'TRANSPORT', title, body, url }
+      if (exactFields(row, ['kind','title','body','url'])) return validateLodgingItem(row).value
     })
     if (exactFields(fields, ['items']) && items) return { items }
   },
@@ -111,7 +105,7 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
       if (!exactFields(row, ['id','title','tracks'])) return
       const id = getId(row.id)
       const title = catalogText(row.title, contentLimits.short)
-      const tracks = list(row.tracks, contentLimits.extraItems, track => {
+      const tracks = list(row.tracks, contentLimits.playlistTracks, track => {
         const id = getId(track.id)
         const title = catalogText(track.title, contentLimits.short)
         const artist = catalogText(track.artist, contentLimits.short)
@@ -126,11 +120,18 @@ const validators: { [K in ContentSection]: (fields: Record<string, unknown>) => 
       const id = getId(row.id)
       const title = catalogText(row.title, contentLimits.short)
       const note = catalogText(row.note, contentLimits.extraNote, true)
-      const colors = list(row.colors, contentLimits.extraItems, color => {
+      const colors = list(row.colors, contentLimits.dressColors, color => {
         const id = getId(color.id)
         const name = catalogText(color.name, contentLimits.short)
         const note = catalogText(color.note, contentLimits.extraNote, true)
-        if (exactFields(color, ['id','name','note']) && id && name && note !== undefined) return { id, name, note }
+        const withSwatches = Object.hasOwn(color, 'swatches')
+        if (!exactFields(color, withSwatches ? ['id','name','note','swatches'] : ['id','name','note'])
+          || !id || !name || note === undefined) return
+        if (!withSwatches) return { id, name, note }
+        const { swatches } = color
+        if (!Array.isArray(swatches) || swatches.length > contentLimits.dressSwatches
+          || !swatches.every(value => typeof value === 'string' && value.length === 7 && /^#[0-9a-f]{6}$/i.test(value))) return
+        return { id, name, note, swatches: swatches.map(value => value.toLowerCase()) }
       })
       if (id && title && note !== undefined && colors) return { id, title, note, colors }
     })
@@ -147,7 +148,9 @@ export function readStored<K extends ContentSection>(section: K, value: string |
 }
 
 export function eventDetails(content: EventContent, eventAt: number | null, timeZone: string): EventDetails | undefined {
-  if (!content.venue || !content.address || eventAt === null || !Number.isSafeInteger(eventAt)
+  const completeLocation = Boolean(content.venue && content.address)
+  const scheduleOnly = Boolean(content.schedule && !content.venue && !content.address && !content.map)
+  if ((!completeLocation && !scheduleOnly) || eventAt === null || !Number.isSafeInteger(eventAt)
     || !/^(?:[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)+|UTC)$/.test(timeZone)) return
   try { eventDate(eventAt, timeZone) } catch { return }
   const map = new URL('https://www.google.com/maps/search/')

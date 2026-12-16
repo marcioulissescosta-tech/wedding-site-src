@@ -6,11 +6,12 @@ export const publicRoutes = {
   '/enviar-fotos': 'Enviar fotos',
   '/presentes': 'Presentes',
   '/mural': 'Mural',
+  '/games': 'Games',
   '/privacidade': 'Privacidade',
   '/convite': 'Meu Convite',
   '/rsvp': 'Confirmação de presença',
 } as const
-export const primaryLinks = ['/', '/historia', '/evento', '/presentes', '/mural', '/galeria', '/convite'] as const
+export const primaryLinks = ['/', '/historia', '/evento', '/galeria', '/presentes', '/mural', '/games', '/convite'] as const
 export const lodgingDestination = '/evento#hospedagem'
 export function legacyDestination(pathname: string) {
   const path = pathname.replace(/\/$/, '')

@@ -21,19 +21,21 @@ O diálogo que exibe um link recém-emitido ou rotacionado oferece um texto pron
 
 | Rota | Uso |
 |---|---|
-| `GET /api/content/site` | Projeção pública de início e história aprovados para o evento selecionado e ativo. Resposta `no-store`. |
-| `GET /api/content/invited` | Projeção de evento, hospedagem e FAQ aprovados. Exige sessão válida do evento selecionado. A interface usa placeholders após autorizar o acesso. [Regras de acesso](acesso-convites.md). |
+| `GET /api/content/site` | Projeção pública da Home aprovada para o evento selecionado e ativo. Resposta `no-store`. |
+| `GET /api/content/invited` | História, evento, hospedagem e FAQ aprovados. Exige sessão válida do evento selecionado. Playlist e Dress-code têm endpoints próprios carregados ao abrir o respectivo cartão. [Regras de acesso](acesso-convites.md) |
 | `GET/POST /api/admin/content/selection` | Consultar e selecionar o evento público. O POST exige `eventId`, `revision` e `approve: true`. |
 | `GET/PATCH/DELETE /api/admin/content/:eventId/:section` | Ler estado, salvar `{ revision, draft }` e retirar com `{ revision }`. Uma seção inédita tem revisão zero. |
 | `GET /api/admin/content/:eventId/:section/preview?revision=N` | Prévia autenticada da revisão salva. |
-| `POST /api/admin/content/:eventId/:section/publish` e `/unpublish` | Publicar com `{ revision, approve: true }` e despublicar com `{ revision }`. |
+| `POST /api/admin/content/:eventId/:section/publish` e `/unpublish` | Publicar com `{ revision, approve: true }` e despublicar com `{ revision }`. A seção `event` aceita `editorialOnly: true` para publicar exclusivamente avisos e instruções daquela revisão. |
 | `GET /api/admin/content/:eventId/audit` | Histórico paginado com ator pseudonimizado, seção, operação, horário e resultado. |
 
-As seções são `home`, `story`, `event`, `lodging` e `faq`. O Worker valida formas e limites dos campos, normaliza Unicode, rejeita markup e convites em texto, e recusa perguntas equivalentes no FAQ. Os links de hospedagem e transporte aceitam apenas a página inicial de um domínio DNS HTTPS, sem credenciais, rota, parâmetros ou fragmento. Quem publica confere o destino antes de aprovar. O navegador abre links externos com `noopener noreferrer`.
+As seções são `home`, `story`, `event`, `lodging` e `faq`. O Worker valida formas e limites dos campos, normaliza Unicode, rejeita markup e convites em texto, e recusa perguntas equivalentes no FAQ. Cada orientação aceita um link opcional para um domínio externo HTTPS, inclusive com caminho, sem credenciais, porta, parâmetros ou fragmento. Ao salvar, o painel indica a orientação, o campo e o motivo de cada erro, inclusive para orientações recolhidas. Quem publica confere o destino antes de aprovar. O navegador abre links externos com `noopener noreferrer`.
+
+Se a revisão publicada não aparecer, compare o evento do editor com o evento selecionado para o site. A publicação fica vinculada ao evento em que foi salva. Para História, Evento, Hospedagem, FAQ, Playlist e Dress-code, o convite também precisa pertencer ao evento selecionado. Quando ainda não há versão aprovada, o site usa a mensagem de conteúdo indisponível. Playlist e Dress-code consultam suas publicações ao abrir cada cartão. O binding de detalhes oficiais se aplica aos dados operacionais do casamento, enquanto as demais seções seguem suas próprias publicações.
 
 ## DEC-010, mapa e horário
 
-O CMS lê `events.event_at` e `events.time_zone` e apresenta o horário localizado em português do Brasil com fuso explícito. A edição da data operacional fica bloqueada no CMS. Para publicar local e mapa, os Workers precisam do binding `SITE_EVENT_DETAILS_APPROVED` com o ID do evento aprovado, horário e fuso válidos, nome do local e endereço completos. O backend guarda uma impressão do horário e do fuso aprovados. Se esses dados mudarem no D1, o site retira os detalhes até nova aprovação. O mapa é opcional e montado a partir do endereço aprovado. [Formato dos links do Google Maps](https://developers.google.com/maps/documentation/urls/get-started)
+O CMS lê `events.event_at` e `events.time_zone` e apresenta o horário localizado em português do Brasil com fuso explícito. A edição da data operacional fica bloqueada no CMS. Para publicar local e mapa, os Workers precisam do binding `SITE_EVENT_DETAILS_APPROVED` com o ID do evento aprovado, horário e fuso válidos, nome do local e endereço completos. O backend guarda uma impressão do horário e do fuso aprovados. Se esses dados mudarem no D1, o site retira os detalhes até nova aprovação. Enquanto a prévia não tiver os detalhes, **Publicar avisos e instruções** cria um snapshot editorial e guarda os detalhes somente no rascunho. [Formato dos links do Google Maps](https://developers.google.com/maps/documentation/urls/get-started)
 
 ## Segurança e publicação futura
 
